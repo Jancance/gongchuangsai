@@ -1,0 +1,27 @@
+{
+  "first_attempt": {
+    "exitcode": 1,
+    "evidence": "exec chunk 42fc7e and poll chunk 1a740f",
+    "preserved_failure_excerpt": "Error in turn_budget (line 42): Subscripted assignment between dissimilar structures. ERROR: MATLAB error Exit Status: 0x00000001",
+    "note": "Original first logfile was overwritten by MATLAB second invocation; this is a tool-transcript excerpt, not an original full logfile."
+  },
+  "final_attempt": {
+    "exitcode": 0,
+    "evidence": "exec chunk 01368d",
+    "matlab": "R2020a",
+    "assertions": "90deg baseline at 1.625s and 20 reference budgets passed",
+    "startup_warning": "MATLAB preference migratePref.txt denied and toolbox cache warning appeared; computation completed exit0."
+  },
+  "sha256": {
+    "turn_budget.m": "aa5db399c9c29a01bd4aa4a134c87727d21de5b7126da46203fc5a1c16d48d40",
+    "matlab_budget.json": "cde7eb26263367b43bc68629215da9ed8759f01e8031a5cd54374098d4b1db54",
+    "matlab_receipt.log": "a3736c45e2a79c953aa0ff76f828ac8f32f81a9b9e46dc854afa076e7ec1c3f7",
+    "analyze.py": "4d5da7ac8820e4899eac1f35ed2b13291283bd167bd7df33e46c2efb9286654a",
+    "result.json": "b92abe87fc450c0c12431d138f257d176a1f9ecf639b13082957e06581f17b71",
+    "REPORT.md": "ee243b0865f1a54642e6566046f853d4e6502438bb6f7c98e5ceaca4df6443b2"
+  },
+  "analysis_check": {
+    "exitcode": 0,
+    "checks": "3 forward counts/overflow/malformed; 2 raw CRC and exact telemetry equality; both sampled window exits=1"
+  }
+}
