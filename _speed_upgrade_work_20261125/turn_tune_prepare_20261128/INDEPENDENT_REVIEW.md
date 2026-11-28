@@ -57,3 +57,4 @@
 - 后续复位后单独重开调参进程，仍在PLAN21/TUNE2000后触发两次freshness拒绝，未发送D/ARM/START。根因是按相邻帧连续性无法排除重开会话后“局部连续、整体过期”的流。
 - 第二阶段主机修复把TQ1身份/计划/暂存与锁存P/D范围回读加入调参进程同一COM会话，查询拒绝或不匹配时阻止所有PLAN/P/D写入；同会话预检和拒绝故障注入测试通过，fake transport总计24项通过。代码/测试本地提交`a7ff3547`；未再次连接硬件。
 - 后续日志显示COM17一次接收块中5帧旧TMQ共享同一host_monotonic，设备重启后的新流随后出现序号/tick回退。第三阶段主机修复新增5帧、至少400ms稳定窗口，在旧帧突发后等待到新流稳定再发TUNE?；精确故障注入覆盖此恢复顺序。fake transport共25项通过，第三阶段代码/测试提交`5706df64`；无ARM/START或现场旋转。
+- 其后一次稳定窗现场验证通过TQ1/profile预检并接受PLAN、P/D同值、ARM/START，但约1.2秒后HF3 trip=1；HWT新鲜且传感器串口错误为0，backend未报告进入active/RUN，轮速反馈保持0。后续backend_cause9与STOP mask0是trip后的停止状态。HF3首因对应HeadingRuntime cancel request；PC13路径存在，但实际触发源未证实。现场首次启动结果为FAULT/NOT ACCEPTED；未重试。
