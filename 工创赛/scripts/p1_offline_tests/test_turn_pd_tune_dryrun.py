@@ -56,6 +56,7 @@ class FakeTransport:
                 self.stop=7 if self.missing_stop else 15;self.remote=3;self.sequence_state=3;self.completed=1
                 self.vm=0;self.pe2=0
             return self._tmq()
+        time.sleep(.1)
         return self._tmq()
     def write(self,data):
         line=data.decode().strip();self.commands.append(line)
@@ -178,8 +179,9 @@ class TuneTests(unittest.TestCase):
         d=self.live(fake)
         d._tmq()
         token=d._write("TUNE?")
-        self.assertEqual(token,(1466,146510))
-        self.assertIn("RC1,1466,146510,TUNE?,",fake.commands[-1])
+        self.assertGreaterEqual(token[0],1469)
+        self.assertGreater(token[1],146510)
+        self.assertIn(f"RC1,{token[0]},{token[1]},TUNE?,",fake.commands[-1])
         self.assertTrue(any('"kind": "tmq_discontinuity"' in line for line in d.log_dir.joinpath("events.jsonl").read_text().splitlines()))
     def test_live_preflight_queries_profile_before_any_write(self):
         fake=FakeTransport();fake.plan=21;d=self.live(fake)
@@ -201,8 +203,19 @@ class TuneTests(unittest.TestCase):
         d=self.live(fake)
         d._tmq()
         token=d._write("TUNE?")
-        self.assertEqual(token,(1466,146510))
+        self.assertGreaterEqual(token[0],1469)
+        self.assertGreater(token[1],146510)
         self.assertTrue(any('"kind": "stale_queued_tmq_skipped"' in line for line in d.log_dir.joinpath("events.jsonl").read_text().splitlines()))
+    def test_same_time_old_frame_burst_then_reset_waits_for_live_stream(self):
+        fake=FakeTransport()
+        fake.seq=461;fake.tick=46010;stale_burst=b"".join(fake._tmq() for _ in range(5))
+        fake.seq=364;fake.tick=36310;reset_frame=fake._tmq()
+        fake.queue=[stale_burst,reset_frame]
+        d=self.live(fake)
+        d._tmq()
+        token=d._write("TUNE?")
+        self.assertEqual(token,(369,36810))
+        self.assertLess(token[0],466)
     def test_initial_heading_warmup_sends_no_command_until_valid(self):
         fake=FakeTransport(invalid_frames=1);d=self.live(fake)
         result=mod.Sweep(d).run("cw",((2000,100),))

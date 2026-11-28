@@ -15,6 +15,8 @@ PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
+FRESH_STREAM_FRAME_COUNT = 5
+FRESH_STREAM_STABILITY_S = 0.4
 
 
 def rc1(seq, tick, verb):
@@ -137,6 +139,8 @@ class SerialDriver:
         self.latest = None
         self.latest_at = 0.0
         self.tmq_stream_synced = False
+        self.tmq_stream_streak = 0
+        self.tmq_stream_since = None
         self.initial_rejected = None
         self.start_token = None
         self.started_at = 0.0
@@ -178,15 +182,25 @@ class SerialDriver:
                     if self.latest is not None:
                         seq_delta = (record["seq"] - self.latest["seq"]) & 0xFFFFFFFF
                         tick_delta = (record["tick_ms"] - self.latest["tick_ms"]) & 0xFFFFFFFF
-                        self.tmq_stream_synced = (0 < seq_delta <= FRESH_SEQ_DELTA_MAX and
-                                                  0 < tick_delta < FRESH_TICK_DELTA_MAX_MS)
-                        if not self.tmq_stream_synced:
+                        contiguous = (0 < seq_delta <= FRESH_SEQ_DELTA_MAX and
+                                      0 < tick_delta < FRESH_TICK_DELTA_MAX_MS)
+                        if contiguous:
+                            self.tmq_stream_streak = min(FRESH_STREAM_FRAME_COUNT,
+                                                          self.tmq_stream_streak + 1)
+                        else:
+                            self.tmq_stream_streak = 1
+                            self.tmq_stream_since = now
                             self.event("tmq_discontinuity", previous_seq=self.latest["seq"],
                                        previous_tick=self.latest["tick_ms"], seq=record["seq"],
                                        tick_ms=record["tick_ms"], seq_delta=seq_delta,
                                        tick_delta=tick_delta)
                     else:
-                        self.tmq_stream_synced = False
+                        self.tmq_stream_streak = 1
+                        self.tmq_stream_since = now
+                    self.tmq_stream_synced = (
+                        self.tmq_stream_streak >= FRESH_STREAM_FRAME_COUNT and
+                        self.tmq_stream_since is not None and
+                        now - self.tmq_stream_since >= FRESH_STREAM_STABILITY_S)
                     self.latest, self.latest_at = record, now
                     self.event("telemetry", record=record)
                     self.events.append(("TMQ", record))
