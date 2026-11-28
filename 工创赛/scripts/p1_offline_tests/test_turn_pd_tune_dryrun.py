@@ -19,11 +19,11 @@ TMQ_FIELDS=(FIELDS+SEQUENCE_FIELDS+CAN_DIAG_FIELDS+ACTION_FIELDS+DISPLAY_FIELDS+
             DISTANCE_FIELDS+["distance_fault_reason","can_stack_words","debug_plan_id"])
 
 class FakeTransport:
-    def __init__(self,bad_profile=False,missing_stop=False,serial_loss=False,invalid_frames=0):
+    def __init__(self,bad_profile=False,missing_stop=False,serial_loss=False,invalid_frames=0,reject_query=False):
         self.bad_profile=bad_profile;self.missing_stop=missing_stop;self.serial_loss=serial_loss
-        self.invalid_frames=invalid_frames
+        self.invalid_frames=invalid_frames;self.reject_query=reject_query
         self.queue=[];self.commands=[];self.seq=10;self.tick=1000;self.plan=0;self.stage=2000;self.locked=2000;self.stage_d=100;self.locked_d=100
-        self.remote=0;self.phase=0;self.backend=0;self.active=0;self.result=0;self.stop=0
+        self.remote=0;self.phase=0;self.backend=0;self.active=0;self.result=0;self.stop=0;self.remote_result=0
         self.vm=0;self.pe2=0;self.sequence_state=0;self.completed=0;self.running_reads=0
         self.token=(0,0);self.keep_count=0;self.closed=False
         self.coalesce_tq_tmq=False
@@ -35,7 +35,7 @@ class FakeTransport:
         if self.invalid_frames:self.invalid_frames-=1
         r.update(seq=self.seq,tick_ms=self.tick,phase=self.phase,source_valid=source_valid,angle_age_ms=1,rate_age_ms=1,
             vm_request=self.vm,pe2_active=self.pe2,backend_state=self.backend,backend_active=self.active,
-            backend_result=self.result,stop_mask=self.stop,remote_state=self.remote,remote_result=2 if self.remote==3 else 0,
+            backend_result=self.result,stop_mask=self.stop,remote_state=self.remote,remote_result=2 if self.remote==3 else self.remote_result,
             token_seq=self.token[0],token_tick=self.token[1],debug_plan_id=self.plan,remote_rejected=self.rejected,
             sequence_state=self.sequence_state,sequence_completed=self.completed)
         prefix=b"TMQ,"+b",".join(str(r[k]).encode() for k in TMQ_FIELDS)+b","
@@ -63,9 +63,12 @@ class FakeTransport:
         if verb.startswith("PLAN"):
             self.plan=int(verb[4:]);self.queue.append(self._tmq())
         elif verb=="TUNE?":
-            tq=self._tq1()
-            if self.coalesce_tq_tmq:self.coalesce_tq_tmq=False;self.queue.append(tq+self._tmq())
-            else:self.queue.append(tq)
+            if self.reject_query:
+                self.rejected+=1;self.remote_result=5;self.queue.append(self._tmq())
+            else:
+                tq=self._tq1()
+                if self.coalesce_tq_tmq:self.coalesce_tq_tmq=False;self.queue.append(tq+self._tmq())
+                else:self.queue.append(tq)
         elif verb.startswith("TUNED"):
             if self.remote in (1,2) or self.rearm_pending:self.rejected+=1
             else:self.stage_d=int(verb[5:])
@@ -178,6 +181,18 @@ class TuneTests(unittest.TestCase):
         self.assertEqual(token,(1466,146510))
         self.assertIn("RC1,1466,146510,TUNE?,",fake.commands[-1])
         self.assertTrue(any('"kind": "tmq_discontinuity"' in line for line in d.log_dir.joinpath("events.jsonl").read_text().splitlines()))
+    def test_live_preflight_queries_profile_before_any_write(self):
+        fake=FakeTransport();fake.plan=21;d=self.live(fake)
+        profile=d.preflight("cw")
+        self.assertTrue(mod.valid_profile_readback(profile,"cw"))
+        verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
+        self.assertEqual(verbs,["TUNE?"])
+    def test_preflight_query_rejection_stops_before_plan_or_parameter_write(self):
+        fake=FakeTransport(reject_query=True);fake.plan=21;d=self.live(fake)
+        with self.assertRaisesRegex(RuntimeError,"remote command rejected"):
+            d.preflight("cw")
+        verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
+        self.assertEqual(verbs,["TUNE?"])
     def test_stale_queued_tmq_is_skipped_when_newer_status_is_in_same_chunk(self):
         fake=FakeTransport()
         fake.seq=893;fake.tick=89210;stale=fake._tmq()

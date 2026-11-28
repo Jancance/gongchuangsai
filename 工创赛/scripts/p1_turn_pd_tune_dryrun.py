@@ -46,6 +46,15 @@ def valid_readback(record, direction, candidate):
             record["staged_d_milli"] == kd_milli)
 
 
+def valid_profile_readback(record, direction):
+    kp = record["staged_milli"]
+    kd = record["staged_d_milli"]
+    return (valid_readback(record, direction, (kp, kd)) and
+            2000 <= record["locked_milli"] <= 3000 and
+            100 <= record["locked_d_milli"] <= 1000 and
+            record["remote_state"] == 0 and record["combined_state"] == 0)
+
+
 class Sweep:
     """One candidate per direction; stops on first failed transaction.
 
@@ -276,6 +285,7 @@ class SerialDriver:
             self.event("set_failed", error=str(exc)); return False
 
     def readback(self):
+        rejected_before = self.latest["remote_rejected"] if self.latest else None
         self._write("TUNE?")
         deadline = time.monotonic() + 1.0
         while True:
@@ -283,6 +293,9 @@ class SerialDriver:
             if left <= 0: raise TimeoutError("TQ1 timeout")
             kind, record = self._next_event(left)
             if self.started: self._keep_if_due()
+            if (kind == "TMQ" and record is self.latest and rejected_before is not None and
+                    record["remote_rejected"] != rejected_before):
+                raise RuntimeError("remote command rejected")
             if kind == "TQ1":
                 seq_gap = (self.latest["seq"] - record["tmq_seq"]) & 0xFFFFFFFF
                 tick_age = (self.latest["tick_ms"] - record["tmq_tick"]) & 0xFFFFFFFF
@@ -291,6 +304,17 @@ class SerialDriver:
                     raise RuntimeError("TQ1 is not tied to latest TMQ token")
                 self._tmq(0.5) # TQ1 does not refresh TMQ freshness; wait for the next real status frame.
                 return record
+
+    def preflight(self, direction):
+        if direction not in PLANS: raise ValueError("invalid direction")
+        if self.latest is None:
+            self._tmq(5.0, allow_heading_warmup=True)
+        self._fresh_token()
+        if not self._idle(self.latest): raise RuntimeError("not idle before tune preflight")
+        record = self.readback()
+        if not valid_profile_readback(record, direction):
+            raise RuntimeError("initial profile readback mismatch")
+        return record
 
     def _keep_if_due(self):
         now = time.monotonic()
@@ -413,7 +437,18 @@ def main():
         for direction in directions:
             driver = SerialDriver(args.port, args.log_dir, direction)
             try:
-                result["results"].append(Sweep(driver).run(direction, candidate_pairs))
+                try:
+                    driver.preflight(direction)
+                    direction_result = Sweep(driver).run(direction, candidate_pairs)
+                except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+                    driver.event("preflight_failed", error=str(exc))
+                    direction_result = {"direction":direction,"runs_per_candidate":1,
+                        "candidate_limit":len(candidate_pairs),
+                        "results":[{"kp_milli":candidate_pairs[0][0],
+                                    "kd_milli":candidate_pairs[0][1],
+                                    "status":"preflight_failed","error":str(exc)}],
+                        "best_in_this_batch_only":None}
+                result["results"].append(direction_result)
             finally:
                 driver.close()
             # A failed candidate ends this direction. Do not automatically retry or
