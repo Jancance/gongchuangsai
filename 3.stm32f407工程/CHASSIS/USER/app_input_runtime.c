@@ -324,7 +324,7 @@ void AppInput_KeyStep(void)
         }
         taskEXIT_CRITICAL();
     }
-#elif APP_ZONE2_NAV_ENABLE
+#elif APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
     uint32_t now=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
     RadarZoneSwitch_Service(now);
     if (Key_GetEvent()!=0U) {
@@ -334,6 +334,10 @@ void AppInput_KeyStep(void)
 #else
         AppZone2_RequestStart();
 #endif
+    }
+#elif APP_TURN_TUNE_ACTIVE
+    if (Key_GetEvent()!=0U) {
+        g_start_key_count++;taskENTER_CRITICAL();g_combined_test.request=2U;taskEXIT_CRITICAL();
     }
 #elif APP_BASELINE40_ACTIVE
     if (Key_GetEvent()!=0U) {

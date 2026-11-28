@@ -1,5 +1,6 @@
 #include "app_heading_runtime.h"
 #include "app_motion_internal.h"
+#include "app_serial_internal.h"
 #include "app_can_diagnostics.h"
 #include "heading_source.h"
 #include "freertos_hooks.h"
@@ -326,6 +327,11 @@ void App_HeadingRuntimeStep(const AppHeadingRuntimeInputs *inputs)
             input.now_ms = now;
 #if APP_TEST_MODE == 3U
             input.max_rpm = (*inputs->turn_max_rpm);
+#if APP_TURN_TUNE_ACTIVE
+            input.tail_kp_milli = g_turn_tune_locked_kp_milli;
+#else
+            input.tail_kp_milli = 2000U;
+#endif
 #endif
             input.sample_ms = heading.sample_ms;
             input.sequence = heading.sequence;

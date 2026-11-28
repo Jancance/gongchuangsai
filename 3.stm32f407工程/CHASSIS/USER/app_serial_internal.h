@@ -4,6 +4,10 @@
 #include <stdint.h>
 uint8_t App_DebugSendString(const char *text);
 #if APP_SERIAL_MOTION_CONTROL
+#if APP_TURN_TUNE_ACTIVE
+extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
+extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
+#endif
 extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
 extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
 typedef struct {

@@ -93,7 +93,7 @@ void AppChassis_CanStep(void)
 #endif
         #if APP_HEADING_SESSION_TEST
                 #if APP_TEST_MODE == 3U
-#if APP_BASELINE40_ACTIVE
+#if APP_BASELINE40_ACTIVE || APP_TURN_TUNE_ACTIVE
                 App_CombinedTestStep();
 #else
                 StartupAxes_Service(g_safety_ready && g_can_test_result==1U,g_can_guard_ready);
@@ -184,7 +184,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
     ChassisAuto_Zone2SafetyReport();
     AppMotion_StepOdometry();
     AppZone2_Step();
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_TURN_TUNE_ACTIVE
     RegionDispatch_MapService(slot_ms);
     if ((!g_chassis_auto_active && RegionDispatch_WantsService()) ||
         RegionDispatch_MotionAllowed() || RegionDispatch_StopServiceNeeded()) {

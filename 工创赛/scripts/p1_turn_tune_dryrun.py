@@ -1,0 +1,376 @@
+"""Bounded turn-only Kp sweep. Defaults to dry-run; live serial needs --execute and --port."""
+import argparse
+from collections import deque
+from datetime import datetime
+import json
+from pathlib import Path
+import binascii
+import sys
+import time
+
+CANDIDATES = (2000, 2250, 2500, 2750, 3000)
+PLANS = {"cw": 21, "ccw": 20}
+IDENTITY = "TURN90M1"
+
+
+def rc1(seq, tick, verb):
+    prefix = f"RC1,{seq},{tick},{verb},".encode("ascii")
+    return prefix + f"{binascii.crc_hqx(prefix, 0xFFFF):04X}\n".encode("ascii")
+
+
+def parse_tq1(line):
+    line = line.rstrip(b"\r\n")
+    prefix, comma, crc_text = line.rpartition(b",")
+    if not comma or len(crc_text) != 4 or binascii.crc_hqx(prefix + b",", 0xFFFF) != int(crc_text, 16):
+        raise ValueError("TQ1 CRC")
+    fields = prefix.decode("ascii").split(",")
+    if len(fields) != 17 or fields[:2] != ["TQ1", IDENTITY]:
+        raise ValueError("TQ1 schema or identity")
+    keys = ("field_mode", "integrated_enable", "stage1_enable", "test_mode", "turn90_active",
+            "max_rpm", "rpm_to_raw", "plan", "staged_milli", "locked_milli",
+            "tmq_seq", "tmq_tick", "backend_session", "remote_state", "combined_state")
+    return {"identity": fields[1], **dict(zip(keys, map(int, fields[2:])))}
+
+
+def valid_readback(record, direction, candidate):
+    return (record["identity"] == IDENTITY and record["field_mode"] == 3 and
+            record["integrated_enable"] == 0 and record["stage1_enable"] == 0 and
+            record["test_mode"] == 3 and record["turn90_active"] == 1 and
+            record["max_rpm"] == 82 and record["rpm_to_raw"] == 1 and
+            record["plan"] == PLANS[direction] and record["staged_milli"] == candidate)
+
+
+class Sweep:
+    """One candidate per direction; stops on first failed transaction.
+
+    A live adapter's run_once(plan, candidate) must return TQ1 lock confirmation
+    and terminal evidence: backend DONE/result1/inactive, STOP mask15, four
+    cached wheel feedbacks all zero, and trip/cause zero. It must not return
+    complete from TMQ completion flags alone.
+    """
+    def __init__(self, driver):
+        self.driver = driver
+
+    def run(self, direction, candidates=CANDIDATES):
+        if direction not in PLANS or len(candidates) > len(CANDIDATES) or len(set(candidates)) != len(candidates):
+            raise ValueError("sweep bound")
+        out = []
+        for candidate in candidates:
+            if candidate not in CANDIDATES:
+                raise ValueError("candidate outside approved bounded set")
+            if not self.driver.set(candidate):
+                out.append({"kp_milli": candidate, "status": "set_failed"})
+                break
+            try:
+                readback = self.driver.readback()
+            except Exception as exc:
+                out.append({"kp_milli": candidate, "status": "readback_failed", "error": str(exc)})
+                break
+            if not valid_readback(readback, direction, candidate):
+                out.append({"kp_milli": candidate, "status": "readback_mismatch"})
+                break
+            result = self.driver.run_once(PLANS[direction], candidate)
+            locked = (result.get("parameter_locked") is True and
+                      result.get("identity") == IDENTITY and
+                      result.get("field_mode") == 3 and result.get("plan") == PLANS[direction] and
+                      result.get("locked_milli") == candidate)
+            terminal = (result.get("backend_state") == 9 and result.get("backend_result") == 1 and
+                        result.get("backend_active") == 0 and result.get("stop_mask") == 15 and
+                        result.get("feedback_rpm") == [0, 0, 0, 0] and
+                        result.get("trip") == 0 and result.get("cause") == 0)
+            if not locked or not terminal:
+                out.append({"kp_milli": candidate, "status": "lock_or_terminal_evidence_missing", "evidence": result})
+                break
+            if result.get("complete") is not True:
+                out.append({"kp_milli": candidate, "status": "run_failed", "evidence": result})
+                break
+            if not self.driver.rearm():
+                out.append({"kp_milli": candidate, "status": "rearm_failed"})
+                break
+            out.append({"kp_milli": candidate, "status": "complete", **result})
+        passing = [r for r in out if r["status"] == "complete"]
+        if passing:
+            best = min(passing, key=lambda r: (r.get("duration_ms", float("inf")), r.get("final_error_mdeg", 2**31)))
+            return {"direction": direction, "runs_per_candidate": 1, "candidate_limit": len(candidates),
+                    "results": out, "best_in_this_batch_only": best["kp_milli"]}
+        return {"direction": direction, "runs_per_candidate": 1, "candidate_limit": len(candidates),
+                "results": out, "best_in_this_batch_only": None}
+
+
+class SerialDriver:
+    """Explicit WindowsSerial adapter. Construct only after both live CLI flags pass."""
+    def __init__(self, port, log_dir, direction, transport=None, run_timeout_s=22.0):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from p1_serial_motion import WindowsSerial, parse_telemetry
+        self.parse_telemetry = parse_telemetry
+        self.direction = direction
+        self.plan = PLANS[direction]
+        self.log_dir = Path(log_dir) / datetime.now().strftime("turn-tune-%Y%m%d-%H%M%S-%f")
+        self.log_dir.mkdir(parents=True, exist_ok=False)
+        self.rx = (self.log_dir / "rx.raw").open("ab")
+        self.tx = (self.log_dir / "tx.raw").open("ab")
+        self.log = (self.log_dir / "events.jsonl").open("a", encoding="utf-8")
+        try:
+            self.serial = transport if transport is not None else WindowsSerial(port)
+        except Exception:
+            self.rx.close(); self.tx.close(); self.log.close()
+            raise
+        self.pending = b""
+        self.events = deque()
+        self.latest = None
+        self.latest_at = 0.0
+        self.initial_rejected = None
+        self.start_token = None
+        self.started_at = 0.0
+        self.last_keep = 0.0
+        self.selected_plan = None
+        self.started = False
+        self.stopped = False
+        self.run_timeout_s = run_timeout_s
+        self.live_console = transport is None
+
+    def close(self):
+        try: self.serial.close()
+        finally:
+            self.rx.close(); self.tx.close(); self.log.close()
+
+    def event(self, kind, **fields):
+        self.log.write(json.dumps({"host_monotonic": time.monotonic(), "kind": kind, **fields}) + "\n")
+        self.log.flush()
+
+    def _next_event(self, timeout):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.events: return self.events.popleft()
+            chunk = self.serial.read()
+            now = time.monotonic()
+            if chunk:
+                self.rx.write(chunk); self.rx.flush(); self.pending += chunk
+                self.event("rx_chunk", hex=chunk.hex())
+                if len(self.pending) > 4096: raise RuntimeError("unterminated UART line")
+            while b"\n" in self.pending:
+                line, self.pending = self.pending.split(b"\n", 1)
+                self.event("rx_line", ascii=line.decode("ascii", errors="replace"))
+                try:
+                    record = self.parse_telemetry(line)
+                except (ValueError, UnicodeError) as exc:
+                    self.event("parse_error", error=str(exc))
+                    continue
+                if record is not None:
+                    self.latest, self.latest_at = record, now
+                    self.event("telemetry", record=record)
+                    self.events.append(("TMQ", record))
+                    continue
+                if line.startswith(b"TQ1,"):
+                    self.events.append(("TQ1", parse_tq1(line)))
+            if self.pending and len(self.pending) > 4096:
+                raise RuntimeError("unterminated UART line")
+        raise TimeoutError("serial response timeout")
+
+    def _healthy(self, r):
+        faults = ("trip", "can_fault", "rtos_fault", "safety_fault", "backend_cause",
+                  "can_guard_cause", "link_lost")
+        return (r.get("source_valid") == 1 and r.get("angle_age_ms", 1000) < 100 and
+                r.get("rate_age_ms", 1000) < 100 and
+                not any(r.get(k, 0) for k in faults) and r.get("remote_result", 0) < 4)
+
+    @staticmethod
+    def _idle(r):
+        return (r["phase"] == 0 and r["backend_active"] == 0 and r["backend_result"] == 0 and
+                r["vm_request"] == 0 and r["pe2_active"] == 0 and r["remote_state"] == 0 and
+                all(r[f"rpm{i}"] == 0 for i in range(1,5)))
+
+    def _tmq(self, timeout=1.0):
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0: raise TimeoutError("TMQ timeout")
+            kind, record = self._next_event(left)
+            if kind == "TMQ":
+                if not self._healthy(record): raise RuntimeError("telemetry fault or stale heading")
+                if self.initial_rejected is None: self.initial_rejected = record["remote_rejected"]
+                elif record["remote_rejected"] != self.initial_rejected:
+                    raise RuntimeError("remote command rejected")
+                return record
+            if self.started: self._keep_if_due()
+
+    def _fresh_token(self):
+        if self.latest is None or time.monotonic() - self.latest_at >= 0.5:
+            self._tmq(1.0)
+        return (self.latest["seq"], self.latest["tick_ms"])
+
+    def _write(self, verb, token=None):
+        if token is None: token = self._fresh_token()
+        packet = rc1(token[0], token[1], verb)
+        self.tx.write(packet); self.tx.flush()
+        self.event("tx_attempt", verb=verb, token=list(token), ascii=packet.decode("ascii").strip())
+        self.serial.write(packet)
+        self.event("tx_written", verb=verb, token=list(token))
+        if self.live_console and verb not in ("KEEP",): print(verb, token, flush=True)
+        return token
+
+    def _select_plan(self):
+        if self.selected_plan == self.plan: return True
+        if self.latest is None: self._tmq(1.0)
+        if not self._idle(self.latest): return False
+        before = self.latest["remote_rejected"] if self.latest else None
+        self._write(f"PLAN{self.plan}")
+        r = self._tmq(1.0)
+        if r["debug_plan_id"] != self.plan or (before is not None and r["remote_rejected"] != before):
+            return False
+        self.selected_plan = self.plan
+        return True
+
+    def set(self, candidate):
+        try:
+            if not self._select_plan(): return False
+            before = self.latest["remote_rejected"]
+            self._write(f"TUNE{candidate}")
+            r = self._tmq(1.0)
+            return r["remote_rejected"] == before
+        except (OSError, TimeoutError, RuntimeError) as exc:
+            self.event("set_failed", error=str(exc)); return False
+
+    def readback(self):
+        self._write("TUNE?")
+        deadline = time.monotonic() + 1.0
+        while True:
+            left = deadline-time.monotonic()
+            if left <= 0: raise TimeoutError("TQ1 timeout")
+            kind, record = self._next_event(left)
+            if self.started: self._keep_if_due()
+            if kind == "TQ1":
+                seq_gap = (self.latest["seq"] - record["tmq_seq"]) & 0xFFFFFFFF
+                tick_age = (self.latest["tick_ms"] - record["tmq_tick"]) & 0xFFFFFFFF
+                if (seq_gap > 5 or seq_gap >= 0x80000000 or tick_age >= 500 or
+                        tick_age >= 0x80000000):
+                    raise RuntimeError("TQ1 is not tied to latest TMQ token")
+                self._tmq(0.5) # TQ1 does not refresh TMQ freshness; wait for the next real status frame.
+                return record
+
+    def _keep_if_due(self):
+        now = time.monotonic()
+        if self.started and now - self.last_keep >= 0.2:
+            self._write("KEEP", self.start_token)
+            self.last_keep = now
+
+    def _query_locked(self, candidate):
+        record = self.readback()
+        seq_gap = (self.latest["seq"] - record["tmq_seq"]) & 0xFFFFFFFF
+        tick_age = (self.latest["tick_ms"] - record["tmq_tick"]) & 0xFFFFFFFF
+        if (not valid_readback(record, self.direction, candidate) or
+                record["locked_milli"] != candidate or record["remote_state"] not in (2, 3) or
+                seq_gap > 5 or seq_gap >= 0x80000000 or tick_age >= 500 or tick_age >= 0x80000000):
+            raise RuntimeError("locked parameter/profile readback mismatch")
+        return record
+
+    def _stop_best_effort(self):
+        if self.started and not self.stopped and self.start_token:
+            self.stopped = True
+            try: self._write("STOP", self.start_token)
+            except Exception as exc: self.event("stop_write_failed", error=repr(exc))
+
+    def run_once(self, plan, candidate):
+        before = self.latest["remote_rejected"] if self.latest else None
+        try:
+            if plan != self.plan or not self._select_plan(): raise RuntimeError("plan selection failed")
+            if not self._idle(self.latest):
+                raise RuntimeError("not idle before ARM")
+            self.start_token = self._write("ARM")
+            r = self._tmq(1.5)
+            if r["remote_state"] != 1 or (r["token_seq"],r["token_tick"]) != self.start_token:
+                raise RuntimeError("ARM token ACK mismatch")
+            self.started = True; self.started_at = self.last_keep = time.monotonic()
+            self._write("START", self.start_token)
+            locked = False
+            deadline = self.started_at + self.run_timeout_s
+            while time.monotonic() < deadline:
+                r = self._tmq(0.25)
+                if r["remote_state"] == 2 and not locked:
+                    self._query_locked(candidate); locked = True
+                terminal = (r["sequence_state"]==3 and r["sequence_completed"]==1 and r["phase"]==3 and
+                    r["backend_state"]==9 and r["backend_result"]==1 and r["backend_active"]==0 and
+                    r["stop_mask"]==15 and [r[f"rpm{i}"] for i in range(1,5)]==[0,0,0,0] and
+                    r["trip"]==0 and r["backend_cause"]==0 and r["remote_state"]==3 and
+                    r["remote_result"]==2 and r["debug_plan_id"]==plan)
+                if terminal:
+                    if not locked: self._query_locked(candidate)
+                    return {"complete":True,"parameter_locked":True,"identity":IDENTITY,
+                        "field_mode":3,"plan":plan,"locked_milli":candidate,
+                        "backend_state":9,"backend_result":1,"backend_active":0,"stop_mask":15,
+                        "feedback_rpm":[0,0,0,0],"trip":0,"cause":0,
+                        "duration_ms":round((time.monotonic()-self.started_at)*1000),
+                        "final_error_mdeg":r["error_mdeg"]}
+                self._keep_if_due()
+            raise TimeoutError("single rotation timeout")
+        except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+            self._stop_best_effort()
+            self.event("run_failed", error=str(exc))
+            return {"complete":False,"parameter_locked":False,"identity":IDENTITY,
+                    "field_mode":3,"plan":plan,"locked_milli":None,
+                    "backend_state":self.latest.get("backend_state") if self.latest else None,
+                    "backend_result":self.latest.get("backend_result") if self.latest else None,
+                    "backend_active":self.latest.get("backend_active") if self.latest else None,
+                    "stop_mask":self.latest.get("stop_mask") if self.latest else None,
+                    "feedback_rpm":[self.latest.get(f"rpm{i}") for i in range(1,5)] if self.latest else None,
+                    "trip":self.latest.get("trip") if self.latest else None,
+                    "cause":self.latest.get("backend_cause") if self.latest else None,"error":str(exc)}
+        finally:
+            self.started=False
+
+    def rearm(self):
+        try:
+            self._write("REARM")
+            deadline=time.monotonic()+4.0
+            while time.monotonic()<deadline:
+                r=self._tmq(0.5)
+                if (r["remote_state"]==0 and r["phase"]==0 and r["backend_state"]==0 and
+                    r["backend_result"]==0 and r["backend_active"]==0 and not r["vm_request"] and
+                    not r["pe2_active"] and [r[f"rpm{i}"] for i in range(1,5)]==[0,0,0,0]):
+                    self.start_token=None;self.stopped=False
+                    return True
+            self.event("rearm_timeout");return False
+        except (OSError,TimeoutError,RuntimeError,ValueError) as exc:
+            self.event("rearm_failed",error=str(exc));return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="both")
+    ap.add_argument("--max-candidates", type=int, choices=range(1, 6), default=5)
+    ap.add_argument("--runs-per-candidate", type=int, choices=(1,), default=1)
+    ap.add_argument("--execute", action="store_true", help="Open serial only with an explicit --port")
+    ap.add_argument("--port", help="Explicit Windows COM port; no default port")
+    ap.add_argument("--log-dir", type=Path, default=Path(__file__).resolve().parent / "turn_tune_logs")
+    ap.add_argument("--output", type=Path)
+    args = ap.parse_args()
+    if bool(args.execute) != bool(args.port):
+        ap.error("live use requires both --execute and --port; default is dry-run")
+    directions = ("cw", "ccw") if args.direction == "both" else (args.direction,)
+    if not args.execute:
+        result = {"mode": "dry_run_only", "port_opened": False, "commands_written": False,
+            "directions": [{"direction": d, "plan": PLANS[d], "candidates_milli": list(CANDIDATES[:args.max_candidates]),
+                            "runs_per_candidate": 1} for d in directions],
+            "stop_on_first_set_readback_run_or_rearm_failure": True,
+            "ranking": "best in this tested batch only; no global optimum claim"}
+    else:
+        result = {"mode":"explicit_live_request","port":args.port,"results":[]}
+        for direction in directions:
+            driver = SerialDriver(args.port, args.log_dir, direction)
+            try:
+                result["results"].append(Sweep(driver).run(direction, CANDIDATES[:args.max_candidates]))
+            finally:
+                driver.close()
+            # A failed candidate ends this direction. Do not automatically retry or
+            # carry a failed session into the next direction.
+            item=result["results"][-1]
+            if item["results"] and item["results"][-1]["status"] not in ("complete",):
+                break
+    data = json.dumps(result, indent=2)
+    if args.output:
+        args.output.write_text(data + "\n", encoding="utf-8")
+    print(data)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,211 @@
+{
+  "main_axf_before": {
+    "Vehicle_Integrated": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452",
+    "Vehicle_Offline": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+  },
+  "prepared_at_unix": 1795807770.6815443,
+  "source_head": "31fa7832c771ce358ce097274a5bc61fa3f4ae59",
+  "candidate_overrides": {
+    "USER/vehicle_parameters.h": {
+      "VEHICLE_FIELD_MODE": "VEHICLE_FIELD_MODE_TURN_DEBUG",
+      "VEHICLE_TURN_TUNE_ENABLE": "1U",
+      "VEHICLE_INTEGRATED_ENABLE": "0U"
+    },
+    "CHASSIS/USER/vehicle_tuning.h": {
+      "VEHICLE_STAGE1_ENABLE": "0U"
+    }
+  },
+  "candidate_target_defines": {
+    "Vehicle_Integrated": [
+      "ICM45686_SAMPLE_ONLY=0",
+      "APP_CONTINUOUS_MAP_ENABLE=1",
+      "APP_MAP_NAV_RESIDUAL_ENABLE=1",
+      "APP_ZONE2_NAV_ENABLE=1",
+      "APP_ZONE2_NAV_MOTION_ENABLE=1",
+      "APP_ZONE2_MISSION_ENABLE=1",
+      "APP_ZONE2_UNVERIFIED_TRIAL_ENABLE=0",
+      "STARTUP_EXTENSION_HOME_TEST_ONLY=0",
+      "APP_ZONE2_POSE_TRACE_ENABLE=1",
+      "STM32F40_41xxx",
+      "USE_STDPERIPH_DRIVER",
+      "HSE_VALUE=8000000",
+      "APP_MOTOR_OFFLINE_ONLY=0"
+    ],
+    "Vehicle_Offline": [
+      "ICM45686_SAMPLE_ONLY=0",
+      "APP_CONTINUOUS_MAP_ENABLE=1",
+      "APP_MAP_NAV_RESIDUAL_ENABLE=1",
+      "APP_ZONE2_NAV_ENABLE=1",
+      "APP_ZONE2_NAV_MOTION_ENABLE=1",
+      "APP_ZONE2_MISSION_ENABLE=1",
+      "APP_ZONE2_UNVERIFIED_TRIAL_ENABLE=0",
+      "STARTUP_EXTENSION_HOME_TEST_ONLY=0",
+      "APP_ZONE2_POSE_TRACE_ENABLE=1",
+      "STM32F40_41xxx",
+      "USE_STDPERIPH_DRIVER",
+      "HSE_VALUE=8000000",
+      "APP_MOTOR_OFFLINE_ONLY=1"
+    ]
+  },
+  "candidate_profile_note": "Zone2/Nav/Mission defines retain isolated project compile-dependency values; runtime tune branch uses no Zone2 motion scheduling and no mission/arm service.",
+  "source_hashes": {
+    "CHASSIS/USER/main.c": {
+      "main": "2048b757efeb6aca759acca5bca3735a565a074ef5e3b959fcace8936cb97b03",
+      "candidate": "2048b757efeb6aca759acca5bca3735a565a074ef5e3b959fcace8936cb97b03"
+    },
+    "CHASSIS/USER/app_input_runtime.c": {
+      "main": "805256d244b49d4a80fe8399553469c2f12ea5a4658cc2ae45fc8c0156a6ef63",
+      "candidate": "805256d244b49d4a80fe8399553469c2f12ea5a4658cc2ae45fc8c0156a6ef63"
+    },
+    "CHASSIS/USER/app_config.h": {
+      "main": "915f3e875038fa9d62ee9438f326c5f6513a49bc538fe7250dfc811876ca26d4",
+      "candidate": "915f3e875038fa9d62ee9438f326c5f6513a49bc538fe7250dfc811876ca26d4"
+    },
+    "CHASSIS/USER/app_entry.c": {
+      "main": "4df6ad7f9f4f3eb2230a639076a3c67cffc90d1aeaa1f5f531286f54f881444c",
+      "candidate": "4df6ad7f9f4f3eb2230a639076a3c67cffc90d1aeaa1f5f531286f54f881444c"
+    },
+    "CHASSIS/USER/app_heading_runtime.c": {
+      "main": "11cfd9527f36637c5f0631ad8a6d4fc841c6f56e1b724c370a7bd204612147a5",
+      "candidate": "11cfd9527f36637c5f0631ad8a6d4fc841c6f56e1b724c370a7bd204612147a5"
+    },
+    "CHASSIS/USER/app_motion_runtime.c": {
+      "main": "ebb1b832c1a17e45f8c4407f14e987b5f839b5708951a52f32c941080c4496b3",
+      "candidate": "ebb1b832c1a17e45f8c4407f14e987b5f839b5708951a52f32c941080c4496b3"
+    },
+    "CHASSIS/USER/app_serial_internal.h": {
+      "main": "71764a7e494342b5cf12d226c7b5f2421a543c59109f5f00fe4ce4bb061abd3d",
+      "candidate": "71764a7e494342b5cf12d226c7b5f2421a543c59109f5f00fe4ce4bb061abd3d"
+    },
+    "CHASSIS/USER/app_serial_runtime.c": {
+      "main": "465bccb12eefb97572f87325da5e19d54edb33bab614e834396aedb485ad5a88",
+      "candidate": "465bccb12eefb97572f87325da5e19d54edb33bab614e834396aedb485ad5a88"
+    },
+    "CHASSIS/USER/app_chassis_service.c": {
+      "main": "35cc9d4efd0ca4aab5a4627a20d5d6e43ca409cceca400a62a9c4a0f65e180da",
+      "candidate": "35cc9d4efd0ca4aab5a4627a20d5d6e43ca409cceca400a62a9c4a0f65e180da"
+    },
+    "CHASSIS/USER/heading_session.c": {
+      "main": "f9eff0332ac938593814df92dd86c923087c84939372561ff8d0a1aded1fe9c4",
+      "candidate": "f9eff0332ac938593814df92dd86c923087c84939372561ff8d0a1aded1fe9c4"
+    },
+    "CHASSIS/USER/heading_session.h": {
+      "main": "0a1de28dbd21b49f7875cb213ac93ba352b389bc3707dbcf7fc9b7f9b508990c",
+      "candidate": "0a1de28dbd21b49f7875cb213ac93ba352b389bc3707dbcf7fc9b7f9b508990c"
+    },
+    "CHASSIS/USER/turn_brake.h": {
+      "main": "c31189129abccfb5b5a70857ba99a230a1bb3f1ddfb1fc59e49ee7e498f47597",
+      "candidate": "c31189129abccfb5b5a70857ba99a230a1bb3f1ddfb1fc59e49ee7e498f47597"
+    },
+    "CHASSIS/USER/turn_debug_link_support.c": {
+      "main": "998b87be38728c4a835ee6a46b49d86bb886b69cf8ac0632daedb52c474b1aab",
+      "candidate": "998b87be38728c4a835ee6a46b49d86bb886b69cf8ac0632daedb52c474b1aab"
+    },
+    "CHASSIS/USER/integration10_complete.inc": {
+      "main": "183425ae15791bd72869a2b0ea54d0c91b5df2cb4e8b60c3424c843ac058a8f2",
+      "candidate": "183425ae15791bd72869a2b0ea54d0c91b5df2cb4e8b60c3424c843ac058a8f2"
+    },
+    "CHASSIS/USER/pzq_commit_overlap.inc": {
+      "main": "aafd19358d3640801df27b2222d94c0d22ebe35bf376bc4b71f84cf50c841a34",
+      "candidate": "aafd19358d3640801df27b2222d94c0d22ebe35bf376bc4b71f84cf50c841a34"
+    },
+    "CHASSIS/USER/source_mcu_cycle.inc": {
+      "main": "363a947b7ceaa18f5cf7edb7cf925a1dae41df1a4f5fa383f2bc0bce9e4f1ea3",
+      "candidate": "363a947b7ceaa18f5cf7edb7cf925a1dae41df1a4f5fa383f2bc0bce9e4f1ea3"
+    }
+  },
+  "candidate_project_sha256": "92e87e65712859cc9ea18368f94801298a0ead236959a3560a038b52e1045897",
+  "candidate_parameter_sha256": {
+    "USER/vehicle_parameters.h": "6364710a023324aa86cbd31272ccc60de6e88c8dbea09d92fe1212059a5656d7",
+    "CHASSIS/USER/vehicle_tuning.h": "9903f62448b23dc7003d5a32b14c394e42c8fefa55eff35863bc8dc3660a2d54"
+  },
+  "default_copy": {
+    "path": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_default\\3.stm32f407工程",
+    "no_parameter_overrides": true,
+    "parameters": {
+      "USER/vehicle_parameters.h": "71ce963185df8e1940ba4961734dc05e7efd6ec62b2fcf56645873b0f0e3d413",
+      "CHASSIS/USER/vehicle_tuning.h": "bc692eb0bf6d3c7f55c45e3b28ec0e81eb1e41f77db9120a7ce1549c16dcbb37"
+    },
+    "project_sha256": "2c87f7f70878230b933c91db347b60b4a8fbf0a836fd25045280859594ca8587",
+    "built": false
+  },
+  "hardware_accessed": false,
+  "keil_invoked_by_script": false,
+  "candidate_axf_before_build": {
+    "Vehicle_Integrated": "d0fb193bea7e0a7d0f2206ac0342ed306cc66e7e0dff8c2ce4a0901bd52077e6",
+    "Vehicle_Offline": "a8d7415246401c3eb24f6f1bee6f657100f0c5451cd8410b7dadbd0fe0af755a"
+  },
+  "candidate_manifest_note": "build_candidate/candidate_manifest.json predates final synchronization; this receipt owns current hashes.",
+  "historical_logs_note": "Root directory candidate_*build.log and before_* logs contain historical failed attempts. Final builds must be read from Objects/<target>/<target>.build_log.htm and checked for freshness.",
+  "main_axf_after_prepare": {
+    "Vehicle_Integrated": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452",
+    "Vehicle_Offline": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+  },
+  "candidate_source_still_synced": true,
+  "candidate_config_still_synced": true,
+  "builds": [
+    {
+      "profile": "candidate",
+      "target": "Vehicle_Integrated",
+      "log": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.build_log.htm",
+      "built": true,
+      "log_sha256": "ebe589d190c874dff770b55bcefe4b38c523dd30914991fab733535c1e05b12a",
+      "log_mtime": 1795807832.1527004,
+      "fresh": true,
+      "errors": 0,
+      "warnings": 4,
+      "axf_sha256": "1b5a3ab437a48e55c0ef7a50a6dae4c954ceabcc5bc1fa300887cd32460dd35d",
+      "axf_mtime": 1795807831.4845984
+    },
+    {
+      "profile": "candidate",
+      "target": "Vehicle_Offline",
+      "log": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\Objects\\Vehicle_Offline\\Vehicle_Offline.build_log.htm",
+      "built": true,
+      "log_sha256": "9a188756696e811fab9fdf39f267c890341be73db4bd41e557f8568009e848c5",
+      "log_mtime": 1795807855.7700193,
+      "fresh": true,
+      "errors": 0,
+      "warnings": 3,
+      "axf_sha256": "596af33255a5403fb0c73b725bb9bf5905dc35ae2687c1e9e029dd19dd7a173c",
+      "axf_mtime": 1795807855.3713198
+    },
+    {
+      "profile": "default",
+      "target": "Vehicle_Integrated",
+      "log": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_default\\3.stm32f407工程\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.build_log.htm",
+      "built": true,
+      "log_sha256": "695a157ece4cefb677ef3bf61a8b93684b400bff5b87d29333644e9b369bf53d",
+      "log_mtime": 1795807862.5374956,
+      "fresh": true,
+      "errors": 0,
+      "warnings": 1,
+      "axf_sha256": "94b5b598560301537bc73424177f0c3348d110b4a14c0e7b04a266c1030c75cf",
+      "axf_mtime": 1795807862.2058876
+    },
+    {
+      "profile": "default",
+      "target": "Vehicle_Offline",
+      "log": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_default\\3.stm32f407工程\\Objects\\Vehicle_Offline\\Vehicle_Offline.build_log.htm",
+      "built": true,
+      "log_sha256": "958627d97b1c5c128642eb2ffc0fbca9151b5ecac43fa11259ef5c7c73461889",
+      "log_mtime": 1795807868.8171625,
+      "fresh": true,
+      "errors": 0,
+      "warnings": 0,
+      "axf_sha256": "36dbe7e5c4dc8b474108b727df38a79170dfed611901dc32a9752565884a79d5",
+      "axf_mtime": 1795807868.4371223
+    }
+  ],
+  "host_tests": {
+    "exit_code": 0,
+    "log_sha256": "13ae35446a9c5fc08cade2bd9fe5566137ac9689575988fb2937b60cd4089ce9",
+    "script_sha256": "8593607c9d90bdfba254971efd616e44489b378121a0d3c25abb8d51749c2697",
+    "test_sha256": "1821f125b15ac6acf875f8e08fb8e95fd94879682e74402827a007e27a6547e3"
+  },
+  "main_axf_after_collect": {
+    "Vehicle_Integrated": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452",
+    "Vehicle_Offline": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+  },
+  "main_axf_unchanged": true
+}

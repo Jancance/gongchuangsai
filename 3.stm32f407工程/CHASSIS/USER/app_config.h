@@ -1,6 +1,7 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 #include "../../USER/vehicle_parameters.h"
+#include "vehicle_tuning.h"
 #ifndef APP_ZONE2_NAV_ENABLE
 #define APP_ZONE2_NAV_ENABLE 0U
 #endif
@@ -240,17 +241,24 @@
 #define APP_BASELINE40_JERK_MM_S3 300.0f
 #define APP_BASELINE40_FEEDBACK_RPM 130U
 #define APP_BASELINE40_RUN_MS 12779U
-#define APP_PERIMETER_TRIAL_ACTIVE 1U
+#define APP_PERIMETER_TRIAL_ACTIVE (APP_TURN_TUNE_ACTIVE ? 0U : 1U)
 #define APP_PERIMETER_GROUP_MS 300000U
 #include "route_config.h"
+#define APP_TURN_TUNE_ACTIVE (VEHICLE_TURN_TUNE_ENABLE && (VEHICLE_FIELD_MODE == VEHICLE_FIELD_MODE_TURN_DEBUG) && APP_IS_DEBUG && (APP_TEST_MODE == 3U) && !VEHICLE_INTEGRATED_ENABLE && !VEHICLE_STAGE1_ENABLE)
+#if APP_TURN_TUNE_ACTIVE && (!APP_ZONE2_NAV_ENABLE || !APP_ZONE2_NAV_MOTION_ENABLE || !APP_ZONE2_MISSION_ENABLE || APP_ZONE2_UNVERIFIED_TRIAL_ENABLE)
+#error Turn_tune_requires_shared_compile_dependencies_with_zone_runtime_disabled
+#endif
+#if VEHICLE_TURN_TUNE_ENABLE > 1U || (VEHICLE_TURN_TUNE_ENABLE && VEHICLE_FIELD_MODE != VEHICLE_FIELD_MODE_TURN_DEBUG)
+#error Turn_tune_requires_isolated_turn_debug_field_mode
+#endif
 #ifndef APP_TURN90_90_ENABLE
 #define APP_TURN90_90_ENABLE 0U
 #endif
 #if APP_TURN90_90_ENABLE > 1U
 #error Turn90_90_enable_invalid
 #endif
-#define APP_TURN90_90_ACTIVE (APP_TURN90_90_ENABLE && APP_BASELINE40_ACTIVE)
-#if APP_TURN90_90_ENABLE && !APP_BASELINE40_ACTIVE
+#define APP_TURN90_90_ACTIVE ((APP_TURN90_90_ENABLE && APP_BASELINE40_ACTIVE) || APP_TURN_TUNE_ACTIVE)
+#if APP_TURN90_90_ENABLE && !APP_BASELINE40_ACTIVE && !APP_TURN_TUNE_ACTIVE
 #error Turn90_90_requires_baseline40_debug
 #endif
 /* Explicit single-turn debug candidate. Ordinary rotation remains capped at5RPM. */

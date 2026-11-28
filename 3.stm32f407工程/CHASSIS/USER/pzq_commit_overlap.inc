@@ -414,6 +414,7 @@ static void Low_Service(uint32_t now)
        (float)SOURCE_OBSERVE_PULSES)>SOURCE_TOP_TOLERANCE_DEG*(3200.0f/360.0f)){
    Low_Fail(14U);return;
   }
+#if !APP_TURN_TUNE_ACTIVE
   if(low_last_piece && low_mission_piece){
    ChassisZone2CanStatus body;uint32_t i,moving=0U;
    /* The removed Z move used to provide this handoff window. Keep phase7
@@ -424,6 +425,7 @@ static void Low_Service(uint32_t now)
    for(i=0U;i<4U;i++)if(body.wheel_decirpm[i])moving=1U;
    if(!moving)return; /* 4310 returns only after actual chassis motion feedback. */
   }
+#endif /* !APP_TURN_TUNE_ACTIVE */
   low_top_done_sequence=low_group_sequence;low_top_done_piece=g_low_accepted_sequence;
   Low_PublishLift(1U);
   /* Release PWM+200ms already completed. Open during the empty return,

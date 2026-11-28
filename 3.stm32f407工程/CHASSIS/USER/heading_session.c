@@ -62,7 +62,7 @@ uint32_t HeadingSession_Start(HeadingSession *s, const HeadingSessionInput *in,
         in->yaw_deg, in->rate_dps, 1U, &calculated);
     if (s->turn_trial) {
         TurnBrake_Init(&s->brake, in->now_ms, in->yaw_deg, relative_deg,
-            (float)APP_TURN_BRAKE_MAX_RPM * (6.0f*77.0f/418.0f));
+            (float)APP_TURN_BRAKE_MAX_RPM * (6.0f*77.0f/418.0f), in->tail_kp_milli);
 #if APP_TURN90_90_ACTIVE
         if(!s->brake.profile.valid){HS_Fail(s,HS_CAUSE_INPUT,out);return 0U;}
 #endif
@@ -95,7 +95,7 @@ uint32_t HeadingSession_StartReference(HeadingSession *s, const HeadingSessionIn
     s->controller.target_deg = HeadingController_WrapDeg(target_deg);
     s->controller.error_deg = HeadingController_ErrorDeg(target_deg,in->yaw_deg);
     TurnBrake_Init(&s->brake,in->now_ms,in->yaw_deg,actual,
-        (float)APP_TURN_BRAKE_MAX_RPM * (6.0f*77.0f/418.0f));
+        (float)APP_TURN_BRAKE_MAX_RPM * (6.0f*77.0f/418.0f), in->tail_kp_milli);
     /* Reference turns cover 87..93deg; preview braking earlier, same speed/jerk caps. */
     s->brake.lookahead_s=0.85f;
     HS_Out(s,HS_ACTION_BEGIN,out);

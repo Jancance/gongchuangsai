@@ -1,10 +1,18 @@
 #ifndef VEHICLE_PARAMETERS_H
 #define VEHICLE_PARAMETERS_H
 #include <stdint.h>
+/* 现场模式：0无雷达默认；1 VM标定；2直线调试；3旋转闭环调试。 */
 #define VEHICLE_FIELD_MODE_NO_RADAR 0U
 #define VEHICLE_FIELD_MODE_VM_CALIBRATION 1U
 #define VEHICLE_FIELD_MODE_STRAIGHT_DEBUG 2U
+#define VEHICLE_FIELD_MODE_TURN_DEBUG 3U
+/* 专用档保留Zone2宏作编译依赖；运行入口转为单次旋转，不启动导航/机构服务。 */
+/* 调参只用于隔离候选项目；活动Integrated正式工程不能仅靠切宏运行。
+ * 专用候选须Integrated=0、Stage1=0、Debug test3并通过编译门禁。 */
 #define VEHICLE_FIELD_MODE VEHICLE_FIELD_MODE_NO_RADAR
+#ifndef VEHICLE_TURN_TUNE_ENABLE /* 在线调参候选临时置1；调完恢复NO_RADAR及0并重建原目标。 */
+#define VEHICLE_TURN_TUNE_ENABLE 0U
+#endif
 #define VEHICLE_SPEED_TRIAL160_MODE 0U
 #define VEHICLE_SPEED_TRIAL160_DIRECTION 0U
 #define VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY 0U
