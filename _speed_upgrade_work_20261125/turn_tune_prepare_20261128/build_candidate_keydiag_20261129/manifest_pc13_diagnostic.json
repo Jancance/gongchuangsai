@@ -1,80 +1,78 @@
 {
   "date": "2026-11-29",
-  "purpose": "Isolated PC13 cancel-event diagnostic for TURN90PD2; control law and stop behavior unchanged.",
-  "candidate_identity": "TURN90PD2",
-  "source_base_axf_sha256": "00045c79ed2eb3a60cf5b60d63f2c547828ee75313caec7c071313a08a791324",
-  "diagnostic_project": {
+  "purpose": "isolated TURN90PD2 CW90 single-run candidate with PC13 start, in-motion abort, successful-completion VM hold, second-PC13 disable, and D=0",
+  "source_base": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程",
+  "source_base_integrated_axf_sha256": "00045c79ed2eb3a60cf5b60d63f2c547828ee75313caec7c071313a08a791324",
+  "project": {
     "path": "3.stm32f407工程/gongxun-f407.uvprojx",
     "sha256": "92e87e65712859cc9ea18368f94801298a0ead236959a3560a038b52e1045897"
   },
-  "download_artifact": {
-    "path": "3.stm32f407工程/Objects/Vehicle_Integrated/Vehicle_Integrated.axf",
-    "sha256": "74b05002c5af16b77181a9a04fc4f64680808e66decef5fb7b54c71d416fc137",
-    "bytes": 1865416,
-    "target": "Vehicle_Integrated"
-  },
   "changed_source_files": {
     "CHASSIS/HARDWARE/KEY/key.c": {
-      "base_sha256": "0407e094690deb370d779ed245a7b6234256bac423dd3a6fdc96f0bf7dad65b3",
-      "diagnostic_sha256": "ff93ee3cad6f1da456a6f733ff732b8e5c6bfbcf62944f9a8b632a8e4a1034d6"
+      "bytes": 3615,
+      "sha256": "ff93ee3cad6f1da456a6f733ff732b8e5c6bfbcf62944f9a8b632a8e4a1034d6"
     },
     "CHASSIS/HARDWARE/KEY/key.h": {
-      "base_sha256": "d2baa17a627930dbada11b79375988fb014a18fe9565ed72519b55883dc47a67",
-      "diagnostic_sha256": "feb553ea2177154b3c1c3fa263661c86c8f15f5982eff15030c6092a883b2fb4"
+      "bytes": 343,
+      "sha256": "feb553ea2177154b3c1c3fa263661c86c8f15f5982eff15030c6092a883b2fb4"
     },
     "CHASSIS/USER/app_input_runtime.c": {
-      "base_sha256": "805256d244b49d4a80fe8399553469c2f12ea5a4658cc2ae45fc8c0156a6ef63",
-      "diagnostic_sha256": "6708c10f9029a87ec652ac2f9faf978cca974ad039399fd3f731006e9385e3c0"
+      "bytes": 17586,
+      "sha256": "500ff007565456197fb4394ed118cdef3b0d9dae2aff929fec76d6285358c3a4"
+    },
+    "CHASSIS/USER/app_motion_runtime.c": {
+      "bytes": 52740,
+      "sha256": "cf016b0b30a86aefe5db43a5ba8fdf45576a1fed956149e0c2edd3b3897187b3"
+    },
+    "CHASSIS/USER/app_serial_internal.h": {
+      "bytes": 1622,
+      "sha256": "de63c48a1b0b212a2a35ed261243a5d3e8627f8a802f47d8547c8bfd0d7b8f4e"
+    },
+    "CHASSIS/USER/app_serial_runtime.c": {
+      "bytes": 56560,
+      "sha256": "28569f06d9a7484a70059a72521e5981c689e67151134ba5dc79eb09c188616f"
+    },
+    "CHASSIS/USER/turn_brake.h": {
+      "bytes": 5154,
+      "sha256": "2109f0e3a6999a97b581287acfd3cbb563c511f132415eab23be0507534ff3b7"
     }
-  },
-  "key1_frame": {
-    "fields": [
-      "tick_ms",
-      "raw_pc13",
-      "last_raw_edge_tick",
-      "press_tick",
-      "release_tick",
-      "event_tick",
-      "key_event_count",
-      "start_key_count",
-      "combined_state",
-      "combined_request",
-      "heading_phase",
-      "heading_trip"
-    ],
-    "crc": "CRC16-CCITT; event-only frame; no control command"
-  },
-  "source_project_comparison": {
-    "source_like_files_compared": 1815,
-    "changed_files": [
-      "CHASSIS/HARDWARE/KEY/key.c",
-      "CHASSIS/HARDWARE/KEY/key.h",
-      "CHASSIS/USER/app_input_runtime.c"
-    ]
   },
   "builds": {
     "Vehicle_Integrated": {
       "errors": 0,
-      "warnings": 0,
-      "log_sha256": "ca33f60da41db64a56ff8e05127da9cc0cfa1ebadcd1166a14a6aa54eee87aa9"
+      "warnings": 4,
+      "axf_sha256": "84067750a854836325fe9306761595776d680310795c9d6e60d0c206fa4e0bcc",
+      "axf_bytes": 1599572,
+      "log_sha256": "5abdc6658e502d67af585c69c140946f2aa7eefde9709c91e6f6a0f7a344adf7",
+      "warning_sources": [
+        "CHASSIS/USER/lift_ruler_adapter.c x3",
+        "CHASSIS/USER/source_prepare.inc x1"
+      ]
     },
     "Vehicle_Offline": {
       "errors": 0,
       "warnings": 3,
-      "log_sha256": "b91cb465ab886a078fda1bb9e7ab2f77a45534052f6d49ac95994e9aa8258f90",
-      "warnings_are_in_untouched_file": "CHASSIS/USER/lift_ruler_adapter.c"
+      "axf_sha256": "554090c50c8a5d49e36817c30b40968db2f1e3679d9ea096d0e661b18df44f3d",
+      "axf_bytes": 1517272,
+      "log_sha256": "b3d67e1749744ba0853c222c006fbeb9aa3bf7cdafee1390b9573922f1ba9af2",
+      "warning_sources": [
+        "CHASSIS/USER/lift_ruler_adapter.c x3"
+      ]
     }
   },
   "verification": {
-    "turn_pd_fake_transport_tests": "25/25 passed on isolated rerun",
-    "key1_crc_sample": "passed",
-    "existing_telemetry_parser": "ignores unknown KEY1 line; raw UART capture retains bytes",
-    "matlab": "not run; instrumentation-only change with no motion/control model change"
+    "source_contract_checks": "15/15 passed",
+    "monitor_parser": "CRC16 and wrap-safe tick test passed, including 750 ms synthetic boundary",
+    "matlab": "R2020a existing D=0 P-first sweep reused; 18 modeled cases, 6 terminal passes; first arrival 1.79-2.04 s; none meet 0.75 s",
+    "serial_or_download": "not performed"
   },
-  "deployment_status": {
-    "downloaded": false,
-    "vehicle_tested": false,
-    "serial_commands_sent_during_this_change": false
+  "runtime_semantics": {
+    "plan": "TURN90PD2 / CW90 plan 21 / one action",
+    "P_milli": 2000,
+    "D_milli": 0,
+    "wireless_TUNE_numeric_writes": "rejected; TUNE? remains read-only",
+    "pc13": "first accepted event starts once; event while running cancels via existing safe stop; successful done holds VM/session; next event only clears VM request and calls Power_Disable; no rearm or session clear",
+    "measurement": "KEY1 accepted-event device tick to TURN1 validated-completion device tick, uint32 wrap-safe milliseconds; 750 ms is field measurement target, not model/build claim"
   },
   "requirements": {
     "R": [
@@ -93,5 +91,44 @@
       "OBS-03",
       "QR-04"
     ]
+  },
+  "deployment": {
+    "downloaded": false,
+    "serial_port_opened": false,
+    "host_monitor_started": false,
+    "hardware_run": false,
+    "committed": false
+  },
+  "verification_artifacts": {
+    "source_contract_check.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\source_contract_check.py",
+      "bytes": 3368,
+      "sha256": "282caec185e505394f7fef7f4e382e4fed888ca3057ce45a1a26c0eef7c20b8a"
+    },
+    "source_contract_check.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\source_contract_check.log",
+      "bytes": 1205,
+      "sha256": "7289f841c4b9d834d7c9e6c0ef46d137bc369fa6ff64fe4406c70827ff6d3598"
+    },
+    "test_turn_monitor.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\test_turn_monitor.py",
+      "bytes": 1024,
+      "sha256": "dac1146bdcb33f05d8e08ee48b8018b607b9ef419d70890a25b86748742b179b"
+    },
+    "test_turn_monitor.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\test_turn_monitor.log",
+      "bytes": 52,
+      "sha256": "b6325a665e0fced75b06c3127e02990eb479e5b7b9a592701757a8654ab5ea0a"
+    },
+    "summarize_turn_monitor.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\summarize_turn_monitor.py",
+      "bytes": 1782,
+      "sha256": "33585440c4e6d6a6ce72c01eb90f0a5b9ad4323d550de96aa29fa9fc74eb45dc"
+    },
+    "REPORT.md": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\REPORT.md",
+      "bytes": 2535,
+      "sha256": "95f4f7d8487bc174fc1688d5a528bf274a3a583961df468fa12d5701b9ed3f23"
+    }
   }
 }

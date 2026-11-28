@@ -1,27 +1,32 @@
-# PD075 PC13 取消事件诊断候选
+# TURN90PD2 PC13 单趟旋转候选
 
-此副本从 `build_candidate/3.stm32f407工程` 派生，只增加 PC13 消抖事件诊断帧 `KEY1`。原有 PC13 取消请求和停车逻辑保留；90°曲线、P/D、速度限制、HWT门限和无线协议没有改动。原 PD075 AXF 未修改。
+候选从隔离副本 `build_candidate_keydiag_20261129/3.stm32f407工程` 构建，主工程未触碰。当前计划固定为 CW90、PLAN21、单动作，P=2000、D=0。目标副本的 `turn_brake.h` 已将D下限放到0且保留大于1000时回退300；运行时 staged/locked D 默认都是0。无线数字 `TUNE` 和 `TUNED` 均拒绝，`TUNE?` 仍只读。原始KEY1诊断信息保留。
 
-## 下载
+## PC13 状态
 
-用本工程打开 `3.stm32f407工程/gongxun-f407.uvprojx`，选择 `Vehicle_Integrated` target。下载文件为 `3.stm32f407工程/Objects/Vehicle_Integrated/Vehicle_Integrated.axf`。`Vehicle_Offline.axf` 不用于车体。
+- 首个有效短按事件只在计划21、单动作、底盘和姿态处于安全idle、无故障时接受。它锁存P/D并通过原 CombinedTest 安全及电源流程启动唯一一趟CW90。
+- 运行中再按PC13会进入原取消/停车故障出口。程序不启动host KEEP watchdog，也不依赖任何串口命令。
+- 正常完成后保留VM、电机使能、完成态及session供只读日志采集。完成态下一次PC13只清除VM请求并调用 `Power_Disable()`，不调用MotionFinish/Rearm、不清状态、不再启动。
+- 完成保持期间若安全、RTOS或CAN守卫故障，程序撤销VM并失能。运行故障仍走现有abort与Power_Disable路径。
 
-诊断 Integrated AXF SHA-256：`74b05002c5af16b77181a9a04fc4f64680808e66decef5fb7b54c71d416fc137`
+KEY1用小队列保存按键事件和原始PC13边沿/按下/释放数据，USART忙时保留原帧并在后续诊断窗口重试。TURN1以独立CRC帧携带start_tick和经过有效STOP状态确认后的done_tick。离线工具按32位设备tick回绕计算差值。750ms只作为实测目标，不把profile参考时间当作实测。
 
-## KEY1 记录
+## 验证
 
-只有固件接受 PC13 短按事件时才发送一条 CRC16-CCITT 帧：
+Integrated构建0错误、4条既有不可达警告，其中3条来自 `lift_ruler_adapter.c`，1条来自 `source_prepare.inc`。Offline构建0错误、3条既有 `lift_ruler_adapter.c` 不可达警告。15项源合同检查和TURN1 CRC/回绕边界测试通过。Integrated AXF SHA-256为 `84067750a854836325fe9306761595776d680310795c9d6e60d0c206fa4e0bcc`。Offline AXF SHA-256为 `554090c50c8a5d49e36817c30b40968db2f1e3679d9ea096d0e661b18df44f3d`。完整清单、日志SHA、源码SHA及差异见 `manifest_pc13_diagnostic.json` 和 `keydiag_pc13.patch`。
 
-`KEY1,tick_ms,raw_pc13,last_raw_edge_tick,press_tick,release_tick,event_tick,event_count,start_key_count,combined_state,combined_request,heading_phase,heading_trip,crc16`
+MATLAB R2020a的D=0 P-first结果复用既有 `_speed_upgrade_work_20261125/heading_turn_analysis_20261128/target075_p_first_sweep/REPORT.md`。18个模型方向/电机工况中6个达到软件终态，首次到位1.79至2.04秒，均未达到0.75秒目标。模型结果不证明现场旋转时间。D=0模型记录来自既有R2020a仿真；目标固件副本本身已能接受D=0，MATLAB报告中“当前固件不支持D=0”的文字针对更早基线，不能套用到本隔离副本。
 
-`press_tick` 与 `release_tick` 可用于判断低电平持续区间；`combined_request=2` 表示取消请求已置位。若之后仍出现 `trip=1` 却没有 `KEY1`，应继续查其他 `App_CombinedTestStop(1)` 路径。无线采集器不解析 KEY1，但会保留在 `uart1.raw`。
+## 规则分类与边界
 
-## 验证和边界
+R检查 `RUN-01/04/07`、`FIELD-06`、`PWR-01`。此固件属于隔离调试入口，不能据此改变比赛自主运行规则或场地限制。E检查 `MOT-02`、`RUN-06`。Q `FIELD-05`、`OBS-03`、`QR-04` 继续待技术答疑确认。
 
-- `Vehicle_Integrated`：0 错误、0 警告。
-- `Vehicle_Offline`：0 错误、3 条未修改的 `lift_ruler_adapter.c` 不可达语句警告。
-- 无线 fake-transport 测试：单独重跑 25/25 通过；KEY1 CRC 样例检查通过，原 TMQ parser 会忽略 KEY1，原始串口记录保留其字节。
-- 仅为诊断改动，没有运行 MATLAB，因为控制律、轨迹和运动参数都未改变。
-- 尚未下载、尚未做车辆测试。下载后仍需同会话核验 `TURN90PD2`、HWT、VM/PE2 和四轮零速，再只运行一趟；失败后不自动重试。
+未开串口、未下载、未复位、未操作硬件、未提交。候选等待独立源码和构建复核。现场运行应由用户通过PC13执行，host端只用既有 `p1_serial_motion.py --action monitor --port COM17 --mode 3` 被动保存原始日志。当前轮没有启动monitor。
 
-需求：R `RUN-01/04/07`、`FIELD-06`、`PWR-01`；E `MOT-02`、`RUN-06`；Q `FIELD-05`、`OBS-03`、`QR-04` 仍待官方答疑。
+## 文件
+
+- 隔离Keil工程：`3.stm32f407工程/gongxun-f407.uvprojx`
+- Integrated构建日志：`3.stm32f407工程/turn_candidate_integrated_20261129.log`
+- Offline构建日志：`3.stm32f407工程/turn_candidate_offline_20261129.log`
+- 源合同检查：`../../turn_cw_live_20261127/software_check_20261129/source_contract_check.py`
+- 被动日志解析和样例测试：`../../turn_cw_live_20261127/software_check_20261129/summarize_turn_monitor.py`、`test_turn_monitor.py`
