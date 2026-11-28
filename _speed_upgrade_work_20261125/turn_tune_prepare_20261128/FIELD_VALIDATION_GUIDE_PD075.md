@@ -35,10 +35,11 @@ Codex执行实车串口时使用明确的COM端口和`--execute`。后续单项�
 ## 验证状态
 
 - MATLAB曲线/闭环敏感性：R2020a运行通过，记录`heading_turn_analysis_20261128/turn_target075_envelope_sweep.m`及其输出。
-- Host无线P/D协议：22项fake-transport测试全部通过，测试`工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py`。
+- Host无线P/D协议：24项fake-transport测试全部通过，测试`工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py`。
 - 2026-11-29 COM17预检发现首次`TUNE?`使用了缓存旧TMQ：token`(894,89310)`到达车端时设备已推进至约`(1465,146410)`，设备按freshness规则拒绝，主机记录`remote_result=5`。未写P/D、未ARM/START、未动车。
-- 主机工具现要求相邻有效TMQ的序号差1–5、设备tick差1–499，并丢弃同一接收块中已被较新状态取代的旧帧；初始HWT `source_valid=0`时最多等待5秒，不通过则不发命令。fake-transport回归22项通过。当前设备的拒绝结果仍在，**本批停止**；需清除该拒绝状态并重新完成被动预检后，才可开始新的现场趟次。
+- 第一次修复只检查相邻帧连续性，未挡住两个旧帧后才到达的长间隔跳变。复位后只读预检通过，但调参进程重新打开COM17，又先后发出PLAN21和TUNE2000；设备因token过期两次拒绝，工具在D写入、ARM/START之前停止，没有旋转。
+- 主机工具现把TQ1身份/计划/P/D范围回读放在同一COM会话的任何PLAN/P/D写入之前，并在TUNE?等待期间监测拒绝计数；拒绝或回读失败时不发送写命令。相邻TMQ仍要求序号差1–5、设备tick差1–499；初始HWT `source_valid=0`最多等待5秒。fake-transport回归24/24通过。设备当前`remote_result=5`、拒绝计数2，**本批停止**；下一批前需要再次复位清除拒绝状态，再走同会话预检。
 - Keil隔离构建：Integrated 0错误0警告，Offline 0错误0警告。构建日志与AXF哈希见同目录`manifest_pd075.json`。
-- 用户已于2026-11-29确认下载候选。随后仅有一次只读`TUNE?`尝试，被设备以旧token freshness拒绝；未写P/D、未ARM/START、未复位或动车。当前设备`remote_result=5`，本批停止。实车角速度、超调、位置偏差和停车时间仍待新的现场会话验证。
+- 用户已于2026-11-29确认下载候选。两次现场会话均在运动前因旧token被拒绝；第二次只尝试PLAN21/TUNE2000，未发D/ARM/START，车体未旋转。第二次之后未复位。实车角速度、超调、位置偏差和停车时间仍待新的现场会话验证。
 
 规则核对：R `RUN-01/04/07`、`FIELD-06`、`PWR-01`；E `MOT-02`、`RUN-06`；Q `FIELD-05`、`OBS-03`、`QR-04`待官方技术答疑。
