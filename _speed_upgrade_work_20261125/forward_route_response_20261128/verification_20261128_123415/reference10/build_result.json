@@ -1,0 +1,23 @@
+{
+  "name": "reference10",
+  "target": "Vehicle_Integrated",
+  "macro": 1,
+  "field2": true,
+  "axf": "reference10\\project\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "sha256": "55a073ec12ef46fb226edeacc33441fca3eac66083a07b7f00ab14284ef28699",
+  "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=0,APP_FORWARD_RESPONSE_TRIAL=1",
+  "build_log": "reference10\\build.log",
+  "errors": 0,
+  "warnings": 4,
+  "warning_detail": [
+    "source_prepare.inc(229): existing unreachable path",
+    "lift_ruler_adapter.c(124): configuration-excluded unreachable path",
+    "lift_ruler_adapter.c(136): configuration-excluded unreachable path",
+    "lift_ruler_adapter.c(184): configuration-excluded unreachable path"
+  ],
+  "linked_trial_symbols": [
+    "s_trial_heading_hold",
+    "SpeedTrial_Step"
+  ],
+  "ctrl_identity_in_axf": true
+}

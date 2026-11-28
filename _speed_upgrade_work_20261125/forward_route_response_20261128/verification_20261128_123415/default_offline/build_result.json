@@ -1,0 +1,13 @@
+{
+  "name": "default_offline",
+  "target": "Vehicle_Offline",
+  "macro": 0,
+  "field2": false,
+  "axf": "default_offline\\project\\Objects\\Vehicle_Offline\\Vehicle_Offline.axf",
+  "sha256": "ed0f50d1f3c4480152a34ffa230fd8870b8b4ccfcfacea704390cd9c39e3e023",
+  "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=1,APP_FORWARD_RESPONSE_TRIAL=0",
+  "build_log": "default_offline\\build.log",
+  "errors": 0,
+  "warnings": 0,
+  "warning_detail": []
+}

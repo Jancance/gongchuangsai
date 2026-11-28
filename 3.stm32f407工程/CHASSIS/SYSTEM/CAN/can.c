@@ -518,6 +518,29 @@ uint32_t CAN1_ReadStatus(uint8_t address, CanRxMsg *reply)
     }
     return result;
 }
+#if APP_SPEED_TRIAL160
+uint32_t CAN1_ReadWheelOptionsBounded(uint8_t address, uint32_t slot_ms,
+                                      uint16_t *flags, uint32_t *reply_ms)
+{
+    const uint8_t request[2] = {0x1AU, 0x6BU};
+    CAN1_EmmSpeedReceipt receipt = {0};
+    CanRxMsg reply = {0};
+    uint32_t result;
+    if (address<1U || address>4U || !flags || !reply_ms) return 7U;
+    *flags=0U;
+    *reply_ms=0U;
+    result=CAN1_ExchangeSingleWindow(address,request,2U,4U,&reply,slot_ms,&receipt);
+    if (result==1U && (receipt.reply_ms-slot_ms>CAN1_NAV_COMPLETION_MS ||
+        CAN1_NowMs()-slot_ms>CAN1_NAV_COMPLETION_MS)) result=CAN1_TIMING_WINDOW;
+    if (result==1U) {
+        if (reply.Data[0]!=0x1AU || reply.Data[3]!=0x6BU) result=6U;
+        else *flags=(uint16_t)(((uint16_t)reply.Data[1]<<8)|reply.Data[2]);
+        if (result==1U) *reply_ms=receipt.reply_ms;
+    }
+    return result;
+}
+#endif
+
 uint32_t CAN1_ReadStatusBounded(uint8_t address, uint32_t slot_ms,
                                 CanRxMsg *reply, uint32_t *reply_ms)
 {

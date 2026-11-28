@@ -1,0 +1,18 @@
+java.io.FileNotFoundException: C:\Users\lenovo\AppData\Roaming\MathWorks\MATLAB\R2016b\matlab.prf (拒绝访问。)
+	at java.io.FileInputStream.open(Native Method)
+	at java.io.FileInputStream.<init>(Unknown Source)
+	at com.mathworks.services.Prefs.load(Prefs.java:256)
+	at com.mathworks.services.Prefs.<clinit>(Prefs.java:174)
+	at java.lang.Class.forName0(Native Method)
+	at java.lang.Class.forName(Unknown Source)
+	at com.mathworks.util.PostVMInit$StartupClass.init(PostVMInit.java:156)
+	at com.mathworks.util.PostVMInit.perform(PostVMInit.java:231)
+ 
+要开始，请键入以下项之一: helpwin、helpdesk 或 demo。
+有关产品信息，请访问 www.mathworks.com。
+ 
+Shadow replay on fixed measured yaw/rate traces.
+left120 141303 1.50/0.30 match=31/32 peak=5 atLimit=0 2.00/0.40 match=21/32 peak=7 atLimit=0 
+left120 141535 1.50/0.30 match=32/32 peak=5 atLimit=0 2.00/0.40 match=19/32 peak=6 atLimit=0 
+left120 141858 1.50/0.30 match=32/32 peak=5 atLimit=0 2.00/0.40 match=14/32 peak=7 atLimit=0 
+PASS: direction, wheel-sum, speed and correction-budget assertions.

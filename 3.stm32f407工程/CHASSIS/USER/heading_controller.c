@@ -69,7 +69,12 @@ uint32_t HeadingController_HoldStepRoute(HeadingHoldController *hold,
     if(Heading_Abs(error)<=0.3f && Heading_Abs(filtered)<=0.3f) desired=0.0f;
     if(desired>max_correction_rpm) desired=max_correction_rpm;
     if(desired < -max_correction_rpm) desired=-max_correction_rpm;
-    step=0.01f*(float)elapsed; difference=desired-hold->command_rpm;
+#if defined(APP_FORWARD_RESPONSE_TRIAL) && APP_FORWARD_RESPONSE_TRIAL == 2U
+    step=0.02f*(float)elapsed;
+#else
+    step=0.01f*(float)elapsed;
+#endif
+    difference=desired-hold->command_rpm;
     if(difference>step) difference=step;
     if(difference < -step) difference=-step;
     hold->command_rpm+=difference;

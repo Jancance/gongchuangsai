@@ -1,0 +1,43 @@
+The following file can't be accessed C:\Users\lenovo\AppData\Roaming\MathWorks\MATLAB\R2020a\migratePref.txt
+java.io.FileNotFoundException: C:\Users\lenovo\AppData\Roaming\MathWorks\MATLAB\R2020a\migratePref.txt (拒绝访问。)
+	at java.io.FileInputStream.open0(Native Method)
+	at java.io.FileInputStream.open(FileInputStream.java:195)
+	at java.io.FileInputStream.<init>(FileInputStream.java:138)
+	at java.io.FileInputStream.<init>(FileInputStream.java:93)
+	at java.io.FileReader.<init>(FileReader.java:58)
+	at com.mathworks.services.Prefs.readMigrateFlag(Prefs.java:2160)
+	at com.mathworks.services.Prefs.createTwoWayMapPrefsSettings(Prefs.java:373)
+	at com.mathworks.services.Prefs.<clinit>(Prefs.java:214)
+	at java.lang.Class.forName0(Native Method)
+	at java.lang.Class.forName(Class.java:264)
+	at com.mathworks.util.PostVMInit$StartupClass.init(PostVMInit.java:156)
+	at com.mathworks.util.PostVMInit.perform(PostVMInit.java:187)
+java.lang.IllegalArgumentException: File migratePref.txt should only contain 'T' or 'F'!
+java.lang.IllegalArgumentException: File migratePref.txt should only contain 'T' or 'F'!
+	at com.mathworks.services.Prefs.readMigrateFlag(Prefs.java:2182)
+	at com.mathworks.services.Prefs.createTwoWayMapPrefsSettings(Prefs.java:373)
+	at com.mathworks.services.Prefs.<clinit>(Prefs.java:214)
+	at java.lang.Class.forName0(Native Method)
+	at java.lang.Class.forName(Class.java:264)
+	at com.mathworks.util.PostVMInit$StartupClass.init(PostVMInit.java:156)
+	at com.mathworks.util.PostVMInit.perform(PostVMInit.java:187)
+[警告: 无法加载工具箱路径缓存 C:\Users\lenovo\AppData\Local\MathWorks\MATLAB\R2020a\toolbox_cache-9.8.0-345199666-win64.xml。该缓存文件的格式不
+正确。退出 MATLAB 时将重新生成该文件。] 
+122813 dir=0 sha=31f0318f76 ov=1 yaw=[-3.06 -0.00] last=-0.91 dur=3060 tailRPM=0.0
+bodyF=+1659.1 bodyL=-0.4 yawF=+0.0 worldF=+1659.2 worldL=-35.3 yawL=-34.9 short=225
+123035 dir=0 sha=31f0318f76 ov=1 yaw=[-3.60 -0.00] last=-1.08 dur=3300 tailRPM=0.0
+bodyF=+1658.4 bodyL=-7.8 yawF=-0.2 worldF=+1658.2 worldL=-48.5 yawL=-40.6 short=220
+123312 dir=0 sha=31f0318f76 ov=0 yaw=[-3.82 0.08] last=-1.38 dur=2900 tailRPM=0.0
+bodyF=+1652.5 bodyL=-2.2 yawF=-0.1 worldF=+1652.4 worldL=-41.5 yawL=-39.4 short=212.5
+123731 dir=2 sha=0d84ff3efe ov=13 yaw=[-4.40 15.61] last=-1.64 dur=3420 tailRPM=0.0
+bodyF=+4.1 bodyL=+1654.7 yawF=-221.6 worldF=-217.4 worldL=+1634.2 yawL=+3.2 short=300
+123937 dir=2 sha=0d84ff3efe ov=1 yaw=[-3.81 11.55] last=-1.44 dur=3140 tailRPM=0.0
+bodyF=-27.9 bodyL=+1694.9 yawF=-149.2 worldF=-177.0 worldL=+1686.1 yawL=+3.0 short=302.5
+124241 dir=2 sha=0d84ff3efe ov=13 yaw=[-4.71 14.76] last=-2.52 dur=3380 tailRPM=0.0
+bodyF=+24.6 bodyL=+1646.8 yawF=-207.9 worldF=-183.4 worldL=+1628.7 yawL=+2.9 short=295
+124842 dir=3 sha=224f1f3f58 ov=0 yaw=[-6.99 4.30] last=1.49 dur=2820 tailRPM=0.0
+bodyF=-2.7 bodyL=-1639.9 yawF=-49.9 worldF=-52.6 worldL=-1636.5 yawL=+0.2 short=275
+125206 dir=3 sha=224f1f3f58 ov=0 yaw=[-6.80 4.84] last=1.75 dur=2900 tailRPM=0.0
+bodyF=-15.8 bodyL=-1665.4 yawF=-46.0 worldF=-61.8 worldL=-1662.1 yawL=-0.2 short=270
+125602 dir=3 sha=224f1f3f58 ov=1 yaw=[-7.19 3.53] last=1.18 dur=2980 tailRPM=0.0
+bodyF=+6.7 bodyL=-1640.2 yawF=-58.0 worldF=-51.3 worldL=-1637.1 yawL=-0.6 short=285
