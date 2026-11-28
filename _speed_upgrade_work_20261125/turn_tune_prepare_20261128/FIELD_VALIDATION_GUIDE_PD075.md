@@ -35,10 +35,11 @@ Codex执行实车串口时使用明确的COM端口和`--execute`。后续单项�
 ## 验证状态
 
 - MATLAB曲线/闭环敏感性：R2020a运行通过，记录`heading_turn_analysis_20261128/turn_target075_envelope_sweep.m`及其输出。
-- Host无线P/D协议：24项fake-transport测试全部通过，测试`工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py`。
+- Host无线P/D协议：25项fake-transport测试全部通过，测试`工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py`。
 - 2026-11-29 COM17预检发现首次`TUNE?`使用了缓存旧TMQ：token`(894,89310)`到达车端时设备已推进至约`(1465,146410)`，设备按freshness规则拒绝，主机记录`remote_result=5`。未写P/D、未ARM/START、未动车。
 - 第一次修复只检查相邻帧连续性，未挡住两个旧帧后才到达的长间隔跳变。复位后只读预检通过，但调参进程重新打开COM17，又先后发出PLAN21和TUNE2000；设备因token过期两次拒绝，工具在D写入、ARM/START之前停止，没有旋转。
-- 主机工具现把TQ1身份/计划/P/D范围回读放在同一COM会话的任何PLAN/P/D写入之前，并在TUNE?等待期间监测拒绝计数；拒绝或回读失败时不发送写命令。相邻TMQ仍要求序号差1–5、设备tick差1–499；初始HWT `source_valid=0`最多等待5秒。fake-transport回归24/24通过。设备当前`remote_result=5`、拒绝计数2，**本批停止**；下一批前需要再次复位清除拒绝状态，再走同会话预检。
+- 实测发现5条旧TMQ可在同一个Windows接收块内以相同主机时间成批到达，后面才出现序号倒退的当前启动流；只检相邻设备帧仍可能把旧批次当作当前状态。主机预检现要求至少5条连续TMQ且跨越400ms稳定窗口，任何序号/tick跳变都会重置窗口；同会话TQ1预检仍必须先通过，之后才能写参数或计划。25项fake-transport测试全部通过。
+- 最新一次预检只发送只读`TUNE?`，车端仍以旧token拒绝；没有PLAN/P/D/ARM/START命令或车体动作。当前仍处于拒绝锁定，下一次现场批次必须先确认F407真实重启后状态序号与拒绝计数已清，再用同会话预检。
 - Keil隔离构建：Integrated 0错误0警告，Offline 0错误0警告。构建日志与AXF哈希见同目录`manifest_pd075.json`。
 - 用户已于2026-11-29确认下载候选。两次现场会话均在运动前因旧token被拒绝；第二次只尝试PLAN21/TUNE2000，未发D/ARM/START，车体未旋转。第二次之后未复位。实车角速度、超调、位置偏差和停车时间仍待新的现场会话验证。
 

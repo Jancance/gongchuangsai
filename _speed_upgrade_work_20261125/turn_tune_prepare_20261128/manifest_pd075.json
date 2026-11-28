@@ -30,15 +30,15 @@
     "start_locks_both": true,
     "host_tool": {
       "path": "工创赛\\scripts\\p1_turn_pd_tune_dryrun.py",
-      "bytes": 25326,
-      "sha256": "8a387d35866296e9894c082195a539c09ff7feb57d82cc678cadc5d81c331f83"
+      "bytes": 26059,
+      "sha256": "99df69d11ae6dfc2c10ed9815fab53c601012b1eefe9d3d4e4fa1cb6789d1eed"
     },
     "host_test": {
       "path": "工创赛\\scripts\\p1_offline_tests\\test_turn_pd_tune_dryrun.py",
-      "bytes": 18650,
-      "sha256": "5720a1f639b84d641136f8d8b33758d245e1595e7d1bd2f05d2c780e6f95ae3b"
+      "bytes": 19247,
+      "sha256": "926e746a596b1d59eb1fcb84034e974e4464c32955ef58751812cb4ffa541b45"
     },
-      "fake_transport_test_count": 24,
+      "fake_transport_test_count": 25,
     "first_run": {
       "direction": "cw",
       "plan": 21,
