@@ -15,4 +15,14 @@
 
 原始证据在 `run_01/` 和 `run_02/`，其中运行结论为各自 `result.json`，复位与 Flash 证据为 `run_02/probe_readonly_20261130_012049.json`。
 
+## 第三次请求停在预检
+
+用户另授权一次重试。COM17 只读预检收到 45 帧有效 TMQ，末 12 帧连续，均为待机、HWT 新鲜、VM/PE2 关闭、四轮零反馈。该连续段仍带 `remote_result=4`、`remote_rejected=13`、`remote_accepted=0`。启动工具随后单独打开 COM17，首帧 seq 437、tick 43611 的协议状态相同。固件用结果 4 报告非法命令、帧格式或 CRC 等协议拒绝，现有数据没有此前 13 次拒绝的输入字节。启动工具因此在 `preflight_failed` 退出，`tx.raw` 为 0 字节，本次无 START、无新转动结果、无人工复位。证据位于 `retry03_preflight/` 与 `run_03/`。下一次检查先核对连接端是否持续发数据，并确认新的待机流 `remote_result=0`。
+
+## 软件复核
+
+重新对照旧 `build_candidate_keydiag_20261129` 与平顺版的 2011 个源码、库和工程文件，唯一差异为 `turn_brake.h` 参考 A/J 数值。`App_HeadingRuntimeStep` 先请求 VM，随后通过 `App_HeadingPowerReady` 才在 `HeadingSession_Start/StartReference` 中初始化旋转参考曲线。两次复位证据落在启动阶段，具体触发环节仍待确认。复位原因标志本身只能描述 MCU 的复位类型，不能据此认定某个硬件部件故障。
+
+主机工具此前把设备协议拒绝兼并报告为 `telemetry fault or stale heading`。已在原判定分支里单独报告 `remote_result` 和拒绝次数，原预检拒绝和零发送行为保持。新增回归覆盖设备带已有拒绝状态的冷启动，旋转工具 35 项离线测试通过。回放本次真实串口 RX 得到 `device protocol rejection: remote_result=4, remote_rejected=13`，TX 仍为 0 字节。只改主机诊断信息，未修改 STM32 固件，无运动行为变化或新增 MATLAB 需求。
+
 已核 R `RUN-01/04/07`、`FIELD-06`、`PWR-01`，E `MOT-02/04`、`RUN-06`，Q `FIELD-05`、`OBS-03`、`QR-04` 仍待技术答疑确认。

@@ -325,10 +325,14 @@ class SerialDriver:
                 if not self._healthy(record):
                     if allow_stopped_fault and self._software_stop_confirmed(record):
                         return record
+                    remote_result = record.get("remote_result", 0)
+                    if remote_result in (4, 5, 6, 9):
+                        raise RuntimeError(f"device protocol rejection: remote_result={remote_result}, "
+                                           f"remote_rejected={record['remote_rejected']}")
                     faults = ("trip", "can_fault", "rtos_fault", "safety_fault", "backend_cause",
                               "can_guard_cause", "link_lost")
                     warming = (allow_heading_warmup and record.get("source_valid") == 0 and
-                               record.get("remote_result", 0) < 4 and
+                               remote_result < 4 and
                                not any(record.get(k, 0) for k in faults))
                     if warming:
                         self.event("heading_source_warmup", seq=record["seq"],

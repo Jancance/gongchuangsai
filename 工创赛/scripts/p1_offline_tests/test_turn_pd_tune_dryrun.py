@@ -266,6 +266,16 @@ class TuneTests(unittest.TestCase):
         t.feed(r)
         with self.assertRaisesRegex(RuntimeError,"did not advance"):
             t.feed(r.copy())
+    def test_preflight_reports_existing_protocol_rejection_without_writing(self):
+        fake=FakeTransport()
+        fake.plan=21
+        fake.remote_result=4
+        fake.rejected=13
+        d=self.live(fake)
+        with self.assertRaisesRegex(RuntimeError,"protocol rejection: remote_result=4, remote_rejected=13"):
+            d.preflight("cw")
+        self.assertEqual(fake.commands,[])
+
     def test_preflight_query_rejection_stops_before_plan_or_parameter_write(self):
         fake=FakeTransport(reject_query=True);fake.plan=21;d=self.live(fake)
         with self.assertRaisesRegex(RuntimeError,"remote command rejected"):
