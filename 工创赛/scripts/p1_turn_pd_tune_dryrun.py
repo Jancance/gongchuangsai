@@ -14,8 +14,10 @@ CANDIDATES = tuple((kp, kd) for kp in P_CANDIDATES for kd in D_CANDIDATES)
 PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
 SEQUENTIAL_P_IDENTITY = "TURN90PSEQ200"
+SEQUENTIAL_P_SETTLE_300_IDENTITY = "TURN90PSEQ300"
 SEQUENTIAL_P_IDENTITIES = {2400: SEQUENTIAL_P_IDENTITY, 2500: "TURN90PSEQ25"}
 SEQUENTIAL_P_PROFILES = {identity: ((gain, 0),) for gain, identity in SEQUENTIAL_P_IDENTITIES.items()}
+SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_SETTLE_300_IDENTITY] = ((2400, 0),)
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -572,6 +574,7 @@ def main():
     ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="cw")
     ap.add_argument("--sequential-p", type=int, nargs="?", const=2400, choices=SEQUENTIAL_P_IDENTITIES,
                     help="Clockwise sequential P-only firmware gain in milli-units (default 2400)")
+    ap.add_argument("--settle-300", action="store_true", help="Select the 300 ms sequential P=2.400 firmware")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
     ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
@@ -588,12 +591,16 @@ def main():
     if args.execute and (args.direction == "both" or args.max_candidates != 1):
         ap.error("live use runs exactly one direction and one PD candidate per invocation")
     directions = ("cw", "ccw") if args.direction == "both" else (args.direction,)
-    identity = SEQUENTIAL_P_IDENTITIES.get(args.sequential_p, IDENTITY)
-    if args.sequential_p and (args.direction != "cw" or args.tune_axis != "p" or args.fixed_d != 0):
+    if args.settle_300 and args.sequential_p not in (None, 2400):
+        ap.error("--settle-300 uses P=2400")
+    sequential_p = 2400 if args.settle_300 else args.sequential_p
+    identity = (SEQUENTIAL_P_SETTLE_300_IDENTITY if args.settle_300 else
+                SEQUENTIAL_P_IDENTITIES.get(sequential_p, IDENTITY))
+    if sequential_p and (args.direction != "cw" or args.tune_axis != "p" or args.fixed_d != 0):
         ap.error("--sequential-p requires clockwise P tuning with D=0")
     axis_values = P_CANDIDATES if args.tune_axis=="p" else D_CANDIDATES
-    if args.sequential_p:
-        axis_values = (args.sequential_p,)
+    if sequential_p:
+        axis_values = (sequential_p,)
     if args.start_index < 0 or args.start_index >= len(axis_values):
         ap.error("--start-index is outside the selected tuning axis")
     axis_batch = axis_values[args.start_index:args.start_index+args.max_candidates]
@@ -630,7 +637,7 @@ def main():
             item=result["results"][-1]
             if item["results"] and item["results"][-1]["status"] not in ("complete",):
                 break
-    if args.sequential_p:
+    if sequential_p:
         result.update(firmware_identity=identity, max_rpm=200)
     data = json.dumps(result, indent=2)
     if args.output:

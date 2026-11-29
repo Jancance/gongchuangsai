@@ -344,3 +344,10 @@ Keil 两目标全量重建均 0 错，Integrated/Offline 分别 4/3 条既有警
 HWT 起转后可见指令 200、192、152 RPM。设备 tick 22340 ms 最后一个健康 TMQ 角速度 -225.708°/s，随后 tick 22379 ms 记录第一故障 HF3 trip6、后端 cause0、姿态有效、角度/角速度年龄 12/13 ms。冻结角差和上一帧变化 9.448°，用相隔 39 ms 粗算约 242.26°/s。这个比较支持最可能触发内部 240°/s 检查，HF3 未存故障点实际角速度，无法确证具体分支。主机 STOP 在首故障之后。后续 trip5/backend cause9 是中止后的状态，无四轮 STOP ACK。
 
 VM 请求与 PE2 在随后遥测为低。HWT 末端角速度 0，目标 -86.868°、停后 -102.892°，顺时针越过目标 16.024°。故障态角差栏冻结，最终角差由末帧航向与目标重算。四轮反馈栏为冻结的非零历史值。保留 198 帧故障尾，未复位、未重试或发 REARM。实测以 P2.400/D0 为当前可用对照。查证 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06，Q FIELD-05、OBS-03、QR-04 待答疑。见[分析](sequential_p2500_cw_20261130_065159/analysis.json)和[测试结果](sequential_p2500_cw_20261130_065159/result.json)。
+
+## 2026-11-30 逐轮 P2.400、300 ms 到位确认版交付
+
+- 以 P2.400/D0 已实车通过的 700 ms 版为基线。顺时针 PLAN21、200 RPM 上限、逐轮 CAN，转向调参分支的连续低角速度确认从 700 ms 缩到 300 ms。原角差与角速度阈值、四轮 STOP 与零速确认、故障与断 VM 路径沿用。串口身份 TURN90PSEQ300。
+- MATLAB R2020a 对首趟 TMQ 回放，停车请求时点由 74650 ms 到 74249 ms，提前 401 ms。回放时点角差约 0.411°、指令已经为零。回放复用原始轨迹，实车换段时长仍待测。见[回放日志](../heading_turn_analysis_20261128/sequential_p2400_settle300_20261130/matlab.log)。
+- 两个 Keil 目标 0 错，Integrated/Offline 分别有既有 4/3 条警告。Integrated AXF SHA-256 为 `64973e95607c6c2221c27cc4c1e579f01e5393fbea040cd451c04db4aa064194`。主机 `--settle-300` 指定本版，37 项原离线测试通过，模拟串口已核对锁参、一次 START 与错版拒绝。
+- 由用户下载 Vehicle_Integrated。当前未替用户下载或发车，实车需比较起转到首次进窗、首次进窗到 STOP 确认与最终 HWT 误差。R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06，Q FIELD-05、OBS-03、QR-04 待技术答疑。正式无雷达路线尚待移植与验收。见[验证工程](../turn_tune_prepare_20261128/build_turn_sequential_p2400_settle300_20261130/3.stm32f407工程/gongxun-f407.uvprojx)。
