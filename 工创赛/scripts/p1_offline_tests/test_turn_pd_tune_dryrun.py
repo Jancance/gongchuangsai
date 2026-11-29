@@ -20,6 +20,7 @@ TMQ_FIELDS=(FIELDS+SEQUENCE_FIELDS+CAN_DIAG_FIELDS+ACTION_FIELDS+DISPLAY_FIELDS+
 
 class FakeTransport:
     def __init__(self,bad_profile=False,missing_stop=False,serial_loss=False,invalid_frames=0,reject_query=False):
+        self.identity=mod.IDENTITY;self.max_rpm=172
         self.bad_profile=bad_profile;self.missing_stop=missing_stop;self.serial_loss=serial_loss
         self.invalid_frames=invalid_frames;self.reject_query=reject_query
         self.queue=[];self.commands=[];self.seq=10;self.tick=1000;self.plan=0;self.stage=2000;self.locked=2000;self.stage_d=100;self.locked_d=100
@@ -52,8 +53,8 @@ class FakeTransport:
         return prefix+f"{binascii.crc_hqx(prefix,0xFFFF):04X}\r\n".encode()
     def _tq1(self):
         field=0 if self.bad_profile else 3
-        vals=[field,0,0,3,1,172,1,self.plan,self.stage,self.locked,self.stage_d,self.locked_d,self.seq,self.tick,1,self.remote,3 if self.remote==3 else self.remote]
-        prefix=("TQ1,TURN90PD2,"+",".join(map(str,vals))+",").encode()
+        vals=[field,0,0,3,1,self.max_rpm,1,self.plan,self.stage,self.locked,self.stage_d,self.locked_d,self.seq,self.tick,1,self.remote,3 if self.remote==3 else self.remote]
+        prefix=(f"TQ1,{self.identity},"+",".join(map(str,vals))+",").encode()
         return prefix+f"{binascii.crc_hqx(prefix,0xFFFF):04X}\r\n".encode()
     def read(self):
         if self.queue:return self.queue.pop(0)
@@ -200,10 +201,10 @@ class TuneTests(unittest.TestCase):
             fake.write(mod.rc1(fake.seq,fake.tick,"TUNED0500"))
             self.assertEqual((fake.stage,fake.locked,fake.stage_d,fake.locked_d),(2250,2000,700,100))
             self.assertEqual(fake.rejected,2)
-    def live(self,fake,timeout=1.0):
+    def live(self,fake,timeout=1.0,identity=mod.IDENTITY):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        d=mod.SerialDriver(None,temp.name,"cw",transport=fake,run_timeout_s=timeout)
+        d=mod.SerialDriver(None,temp.name,"cw",transport=fake,run_timeout_s=timeout,identity=identity)
         self.addCleanup(d.close)
         return d
     def test_fake_transport_complete_set_arm_start_keep_lock_rearm_flow(self):
@@ -241,6 +242,35 @@ class TuneTests(unittest.TestCase):
         self.assertEqual(fake.stage_d,0)
         verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
         self.assertIn("TUNED0000",verbs)
+    def test_sequential_p_validates_fixed_p_and_d(self):
+        fake=FakeTransport()
+        fake.identity=mod.SEQUENTIAL_P_IDENTITY
+        fake.plan=21
+        fake.max_rpm=200
+        fake.stage=fake.locked=2400
+        fake.stage_d=fake.locked_d=0
+        driver=self.live(fake,identity=fake.identity)
+        self.assertEqual(driver.preflight("cw")["locked_milli"],2400)
+        result=mod.Sweep(driver,fake.identity).run("cw",((2400,0),))
+        self.assertEqual(result["results"][0]["status"],"complete")
+        verbs=[line.split(",")[3] for line in fake.commands]
+        self.assertIn("TUNE2400",verbs)
+        self.assertIn("TUNED0000",verbs)
+        self.assertEqual(verbs.count("START"),1)
+        self.assertEqual(fake.locked,2400)
+
+    def test_sequential_p_preflight_refuses_sync_identity_before_motion(self):
+        fake=FakeTransport()
+        fake.identity="TURN90P200"
+        fake.plan=21
+        fake.max_rpm=200
+        fake.stage=fake.locked=2400
+        fake.stage_d=fake.locked_d=0
+        driver=self.live(fake,identity=mod.SEQUENTIAL_P_IDENTITY)
+        with self.assertRaisesRegex(ValueError,"TQ1 schema or identity"):
+            driver.preflight("cw")
+        self.assertEqual([line.split(",")[3] for line in fake.commands],["TUNE?"])
+
     def test_motion_timing_excludes_powerup_and_is_wrap_safe(self):
         t=mod.TurnMotionTiming()
         def row(tick,yaw,err,rate):

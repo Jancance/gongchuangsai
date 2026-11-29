@@ -13,6 +13,8 @@ D_CANDIDATES = (0, 100, 200, 300, 500, 700, 1000)
 CANDIDATES = tuple((kp, kd) for kp in P_CANDIDATES for kd in D_CANDIDATES)
 PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
+SEQUENTIAL_P_IDENTITY = "TURN90PSEQ200"
+SEQUENTIAL_P_CANDIDATES = ((2400, 0),)
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -26,13 +28,13 @@ def rc1(seq, tick, verb):
     return prefix + f"{binascii.crc_hqx(prefix, 0xFFFF):04X}\n".encode("ascii")
 
 
-def parse_tq1(line):
+def parse_tq1(line, identity=IDENTITY):
     line = line.rstrip(b"\r\n")
     prefix, comma, crc_text = line.rpartition(b",")
     if not comma or len(crc_text) != 4 or binascii.crc_hqx(prefix + b",", 0xFFFF) != int(crc_text, 16):
         raise ValueError("TQ1 CRC")
     fields = prefix.decode("ascii").split(",")
-    if len(fields) != 19 or fields[:2] != ["TQ1", IDENTITY]:
+    if len(fields) != 19 or fields[:2] != ["TQ1", identity]:
         raise ValueError("TQ1 schema or identity")
     keys = ("field_mode", "integrated_enable", "stage1_enable", "test_mode", "turn90_active",
             "max_rpm", "rpm_to_raw", "plan", "staged_milli", "locked_milli",
@@ -40,22 +42,26 @@ def parse_tq1(line):
     return {"identity": fields[1], **dict(zip(keys, map(int, fields[2:])))}
 
 
-def valid_readback(record, direction, candidate):
+def valid_readback(record, direction, candidate, identity=IDENTITY):
     kp_milli, kd_milli = candidate
-    return (record["identity"] == IDENTITY and record["field_mode"] == 3 and
+    sequential_p = identity == SEQUENTIAL_P_IDENTITY
+    if sequential_p and (direction != "cw" or candidate not in SEQUENTIAL_P_CANDIDATES):
+        return False
+    return (record["identity"] == identity and record["field_mode"] == 3 and
             record["integrated_enable"] == 0 and record["stage1_enable"] == 0 and
             record["test_mode"] == 3 and record["turn90_active"] == 1 and
-            record["max_rpm"] == 172 and record["rpm_to_raw"] == 1 and
+            record["max_rpm"] == (200 if sequential_p else 172) and record["rpm_to_raw"] == 1 and
             record["plan"] == PLANS[direction] and record["staged_milli"] == kp_milli and
             record["staged_d_milli"] == kd_milli)
 
 
-def valid_profile_readback(record, direction):
+def valid_profile_readback(record, direction, identity=IDENTITY):
     kp = record["staged_milli"]
     kd = record["staged_d_milli"]
-    return (valid_readback(record, direction, (kp, kd)) and
-            2000 <= record["locked_milli"] <= 3000 and
-            0 <= record["locked_d_milli"] <= 1000 and
+    locked_p, locked_d = record["locked_milli"], record["locked_d_milli"]
+    locked_valid = ((locked_p, locked_d) in SEQUENTIAL_P_CANDIDATES if identity == SEQUENTIAL_P_IDENTITY else
+                    2000 <= locked_p <= 3000 and 0 <= locked_d <= 1000)
+    return (valid_readback(record, direction, (kp, kd), identity) and locked_valid and
             record["remote_state"] == 0 and record["combined_state"] == 0)
 
 
@@ -135,15 +141,18 @@ class Sweep:
     cached wheel feedbacks all zero, and trip/cause zero. It must not return
     complete from TMQ completion flags alone.
     """
-    def __init__(self, driver):
+    def __init__(self, driver, identity=IDENTITY):
         self.driver = driver
+        self.identity = identity
 
     def run(self, direction, candidates=CANDIDATES):
-        if direction not in PLANS or len(candidates) > len(CANDIDATES) or len(set(candidates)) != len(candidates):
+        approved = SEQUENTIAL_P_CANDIDATES if self.identity == SEQUENTIAL_P_IDENTITY else CANDIDATES
+        if (direction not in PLANS or (approved is SEQUENTIAL_P_CANDIDATES and direction != "cw") or
+                len(candidates) > len(approved) or len(set(candidates)) != len(candidates)):
             raise ValueError("sweep bound")
         out = []
         for candidate in candidates:
-            if candidate not in CANDIDATES:
+            if candidate not in approved:
                 raise ValueError("candidate outside approved bounded set")
             kp_milli, kd_milli = candidate
             if not self.driver.set(kp_milli, kd_milli):
@@ -154,12 +163,12 @@ class Sweep:
             except Exception as exc:
                 out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "readback_failed", "error": str(exc)})
                 break
-            if not valid_readback(readback, direction, candidate):
+            if not valid_readback(readback, direction, candidate, self.identity):
                 out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "readback_mismatch"})
                 break
             result = self.driver.run_once(PLANS[direction], kp_milli, kd_milli)
             locked = (result.get("parameter_locked") is True and
-                      result.get("identity") == IDENTITY and
+                      result.get("identity") == self.identity and
                       result.get("field_mode") == 3 and result.get("plan") == PLANS[direction] and
                       result.get("locked_milli") == kp_milli and
                       result.get("locked_d_milli") == kd_milli)
@@ -192,11 +201,12 @@ class Sweep:
 
 class SerialDriver:
     """Explicit WindowsSerial adapter. Construct only after both live CLI flags pass."""
-    def __init__(self, port, log_dir, direction, transport=None, run_timeout_s=22.0):
+    def __init__(self, port, log_dir, direction, transport=None, run_timeout_s=22.0, identity=IDENTITY):
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from p1_serial_motion import WindowsSerial, parse_telemetry
         self.parse_telemetry = parse_telemetry
         self.direction = direction
+        self.identity = identity
         self.plan = PLANS[direction]
         self.log_dir = Path(log_dir) / datetime.now().strftime("turn-tune-%Y%m%d-%H%M%S-%f")
         self.log_dir.mkdir(parents=True, exist_ok=False)
@@ -288,7 +298,7 @@ class SerialDriver:
                     self.events.append(("TMQ", record))
                     continue
                 if line.startswith(b"TQ1,"):
-                    self.events.append(("TQ1", parse_tq1(line)))
+                    self.events.append(("TQ1", parse_tq1(line, self.identity)))
             if self.pending and len(self.pending) > 4096:
                 raise RuntimeError("unterminated UART line")
         raise TimeoutError("serial response timeout")
@@ -379,7 +389,7 @@ class SerialDriver:
         try:
             if not self._select_plan(): return False
             before = self.latest["remote_rejected"]
-            self._write(f"TUNE{kp_milli}")
+            self._write(f"TUNE{kp_milli:04d}")
             r = self._tmq(1.0)
             if r["remote_rejected"] != before: return False
             self._write(f"TUNED{kd_milli:04d}")
@@ -416,7 +426,7 @@ class SerialDriver:
         self._fresh_token()
         if not self._idle(self.latest): raise RuntimeError("not idle before tune preflight")
         record = self.readback()
-        if not valid_profile_readback(record, direction):
+        if not valid_profile_readback(record, direction, self.identity):
             raise RuntimeError("initial profile readback mismatch")
         return record
 
@@ -430,7 +440,7 @@ class SerialDriver:
         record = self.readback()
         seq_gap = (self.latest["seq"] - record["tmq_seq"]) & 0xFFFFFFFF
         tick_age = (self.latest["tick_ms"] - record["tmq_tick"]) & 0xFFFFFFFF
-        if (not valid_readback(record, self.direction, (kp_milli,kd_milli)) or
+        if (not valid_readback(record, self.direction, (kp_milli,kd_milli), self.identity) or
                 record["locked_milli"] != kp_milli or record["locked_d_milli"] != kd_milli or record["remote_state"] not in (2, 3) or
                 seq_gap > 5 or seq_gap >= 0x80000000 or tick_age >= 500 or tick_age >= 0x80000000):
             raise RuntimeError("locked parameter/profile readback mismatch")
@@ -509,7 +519,7 @@ class SerialDriver:
                 if terminal:
                     if not locked: self._query_locked(kp_milli,kd_milli)
                     self.run_completed = True
-                    return {"complete":True,"parameter_locked":True,"identity":IDENTITY,
+                    return {"complete":True,"parameter_locked":True,"identity":self.identity,
                         "field_mode":3,"plan":plan,"locked_milli":kp_milli,"locked_d_milli":kd_milli,
                         "backend_state":9,"backend_result":1,"backend_active":0,"stop_mask":15,
                         "feedback_rpm":[0,0,0,0],"trip":0,"cause":0,
@@ -521,7 +531,7 @@ class SerialDriver:
             self._stop_best_effort()
             stop_confirmed = self._confirm_stop()
             self.event("run_failed", error=str(exc), stop_confirmed=stop_confirmed)
-            return {"complete":False,"parameter_locked":False,"identity":IDENTITY,
+            return {"complete":False,"parameter_locked":False,"identity":self.identity,
                     "field_mode":3,"plan":plan,"locked_milli":None,"locked_d_milli":None,
                     "backend_state":self.latest.get("backend_state") if self.latest else None,
                     "backend_result":self.latest.get("backend_result") if self.latest else None,
@@ -557,6 +567,7 @@ class SerialDriver:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="cw")
+    ap.add_argument("--sequential-p", action="store_true", help="Clockwise 200 RPM sequential P-only firmware")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
     ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
@@ -573,7 +584,12 @@ def main():
     if args.execute and (args.direction == "both" or args.max_candidates != 1):
         ap.error("live use runs exactly one direction and one PD candidate per invocation")
     directions = ("cw", "ccw") if args.direction == "both" else (args.direction,)
+    identity = SEQUENTIAL_P_IDENTITY if args.sequential_p else IDENTITY
+    if args.sequential_p and (args.direction != "cw" or args.tune_axis != "p" or args.fixed_d != 0):
+        ap.error("--sequential-p requires clockwise P tuning with D=0")
     axis_values = P_CANDIDATES if args.tune_axis=="p" else D_CANDIDATES
+    if args.sequential_p:
+        axis_values = tuple(kp for kp, _ in SEQUENTIAL_P_CANDIDATES)
     if args.start_index < 0 or args.start_index >= len(axis_values):
         ap.error("--start-index is outside the selected tuning axis")
     axis_batch = axis_values[args.start_index:args.start_index+args.max_candidates]
@@ -589,11 +605,11 @@ def main():
     else:
         result = {"mode":"explicit_live_request","port":args.port,"results":[]}
         for direction in directions:
-            driver = SerialDriver(args.port, args.log_dir, direction)
+            driver = SerialDriver(args.port, args.log_dir, direction, identity=identity)
             try:
                 try:
                     driver.preflight(direction)
-                    direction_result = Sweep(driver).run(direction, candidate_pairs)
+                    direction_result = Sweep(driver, identity).run(direction, candidate_pairs)
                 except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
                     driver.event("preflight_failed", error=str(exc))
                     direction_result = {"direction":direction,"runs_per_candidate":1,
@@ -610,6 +626,8 @@ def main():
             item=result["results"][-1]
             if item["results"] and item["results"][-1]["status"] not in ("complete",):
                 break
+    if args.sequential_p:
+        result.update(firmware_identity=identity, max_rpm=200)
     data = json.dumps(result, indent=2)
     if args.output:
         args.output.write_text(data + "\n", encoding="utf-8")
