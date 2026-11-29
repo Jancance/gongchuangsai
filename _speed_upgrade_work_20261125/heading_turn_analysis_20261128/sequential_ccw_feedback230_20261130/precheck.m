@@ -1,0 +1,20 @@
+% Check the same recorded wheel sample against both firmware thresholds.
+here=fileparts(mfilename('fullpath'));
+run=fullfile(here,'..','..','turn_smooth_live_20261130','sequential_p2430_ccw_20261130_072124','analysis.json');
+A=jsondecode(fileread(run));
+ok=@(sample,limit) sample>=-limit & sample<=limit;
+assert(A.first_fault.backend_fault_reason==9 && A.first_fault.backend_address==1);
+rpm=A.fault_sample_rpm;
+assert(rpm==-223 && A.fault_sample_age_at_cut_ms==214);
+assert(~ok(rpm,220) && ok(rpm,230));
+samples=[-231 -230 0 230 231 NaN];
+assert(isequal(ok(samples,230),[false true true true false false]));
+fprintf('Wheel 1 %.1f RPM: 220 RPM check rejects, 230 RPM check accepts. Age %d ms.\n',rpm,A.fault_sample_age_at_cut_ms);
+fprintf('Signed boundary and NaN checks pass. Observed HWT peak %.3f deg/s. Replay cannot predict post-cut motion.\n',A.peak_hwt_rate_mdps/1000);
+assert(isequal(ok([-246 -245 0 245 246 NaN],245),[false true true true false false]));
+scale=6*77/418;
+cmd=@(angle,p,cap) floor(min(cap,p*angle/scale)+.5);
+assert(cmd(90,2.43,200)==198 && cmd(90,2.43,210)==198);
+assert(cmd(90,2.45,210)==200 && cmd(90,2.6,210)==210);
+assert(cmd(90,2.6,200)==200);
+fprintf('90 deg modeled first command: P2.430 198 RPM under either cap, P2.450 200 RPM. The new 210 RPM cap is enforced.\n');
