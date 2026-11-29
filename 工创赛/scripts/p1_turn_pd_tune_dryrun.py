@@ -14,7 +14,8 @@ CANDIDATES = tuple((kp, kd) for kp in P_CANDIDATES for kd in D_CANDIDATES)
 PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
 SEQUENTIAL_P_IDENTITY = "TURN90PSEQ200"
-SEQUENTIAL_P_CANDIDATES = ((2400, 0),)
+SEQUENTIAL_P_IDENTITIES = {2400: SEQUENTIAL_P_IDENTITY, 2500: "TURN90PSEQ25"}
+SEQUENTIAL_P_PROFILES = {identity: ((gain, 0),) for gain, identity in SEQUENTIAL_P_IDENTITIES.items()}
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -44,8 +45,8 @@ def parse_tq1(line, identity=IDENTITY):
 
 def valid_readback(record, direction, candidate, identity=IDENTITY):
     kp_milli, kd_milli = candidate
-    sequential_p = identity == SEQUENTIAL_P_IDENTITY
-    if sequential_p and (direction != "cw" or candidate not in SEQUENTIAL_P_CANDIDATES):
+    sequential_p = SEQUENTIAL_P_PROFILES.get(identity)
+    if sequential_p and (direction != "cw" or candidate not in sequential_p):
         return False
     return (record["identity"] == identity and record["field_mode"] == 3 and
             record["integrated_enable"] == 0 and record["stage1_enable"] == 0 and
@@ -59,7 +60,8 @@ def valid_profile_readback(record, direction, identity=IDENTITY):
     kp = record["staged_milli"]
     kd = record["staged_d_milli"]
     locked_p, locked_d = record["locked_milli"], record["locked_d_milli"]
-    locked_valid = ((locked_p, locked_d) in SEQUENTIAL_P_CANDIDATES if identity == SEQUENTIAL_P_IDENTITY else
+    sequential_p = SEQUENTIAL_P_PROFILES.get(identity)
+    locked_valid = ((locked_p, locked_d) in sequential_p if sequential_p else
                     2000 <= locked_p <= 3000 and 0 <= locked_d <= 1000)
     return (valid_readback(record, direction, (kp, kd), identity) and locked_valid and
             record["remote_state"] == 0 and record["combined_state"] == 0)
@@ -146,8 +148,9 @@ class Sweep:
         self.identity = identity
 
     def run(self, direction, candidates=CANDIDATES):
-        approved = SEQUENTIAL_P_CANDIDATES if self.identity == SEQUENTIAL_P_IDENTITY else CANDIDATES
-        if (direction not in PLANS or (approved is SEQUENTIAL_P_CANDIDATES and direction != "cw") or
+        sequential_p = SEQUENTIAL_P_PROFILES.get(self.identity)
+        approved = sequential_p or CANDIDATES
+        if (direction not in PLANS or (sequential_p and direction != "cw") or
                 len(candidates) > len(approved) or len(set(candidates)) != len(candidates)):
             raise ValueError("sweep bound")
         out = []
@@ -567,7 +570,8 @@ class SerialDriver:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="cw")
-    ap.add_argument("--sequential-p", action="store_true", help="Clockwise 200 RPM sequential P-only firmware")
+    ap.add_argument("--sequential-p", type=int, nargs="?", const=2400, choices=SEQUENTIAL_P_IDENTITIES,
+                    help="Clockwise sequential P-only firmware gain in milli-units (default 2400)")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
     ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
@@ -584,12 +588,12 @@ def main():
     if args.execute and (args.direction == "both" or args.max_candidates != 1):
         ap.error("live use runs exactly one direction and one PD candidate per invocation")
     directions = ("cw", "ccw") if args.direction == "both" else (args.direction,)
-    identity = SEQUENTIAL_P_IDENTITY if args.sequential_p else IDENTITY
+    identity = SEQUENTIAL_P_IDENTITIES.get(args.sequential_p, IDENTITY)
     if args.sequential_p and (args.direction != "cw" or args.tune_axis != "p" or args.fixed_d != 0):
         ap.error("--sequential-p requires clockwise P tuning with D=0")
     axis_values = P_CANDIDATES if args.tune_axis=="p" else D_CANDIDATES
     if args.sequential_p:
-        axis_values = tuple(kp for kp, _ in SEQUENTIAL_P_CANDIDATES)
+        axis_values = (args.sequential_p,)
     if args.start_index < 0 or args.start_index >= len(axis_values):
         ap.error("--start-index is outside the selected tuning axis")
     axis_batch = axis_values[args.start_index:args.start_index+args.max_candidates]

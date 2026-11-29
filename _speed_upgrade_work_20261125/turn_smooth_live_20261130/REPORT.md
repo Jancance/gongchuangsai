@@ -327,3 +327,12 @@ Keil 两目标全量重建均 0 错，Integrated/Offline 分别 4/3 条既有警
 无雷达生产工程当前使用 `VEHICLE_FIELD_MODE_NO_RADAR`，应在实测选定控制参数后，把纯 P 计算和到位逻辑接到正式转向动作，复用现有逐轮 CAN 路径。调参串口身份、PLAN21 门禁以及验证工程配置属于隔离测试。移植后单独验收转完接直线的停车及换段用时。
 
 已核 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06。Q FIELD-05、OBS-03、QR-04 待技术答疑确认。
+
+## 2026-11-30 逐轮纯 P 首趟及 P2.500 单因素对照
+
+- 当前首趟使用 TURN90PSEQ200、P2.400/D0、顺时针 PLAN21，实车一次 START。发令到明显起转 1.968 s，明显起转至首次到位 1.103 s，HWT 停稳少转 0.434°，可见峰值 229.187°/s，采样未见过冲。16 个可见 BTQ 批次四轮应答齐全，首轮发送至末轮应答 67 ms。四轮 STOP mask15、零反馈、VM/PE2 低，无 trip。尾段采集 199 帧，REARM 计数已接受但未回待机。用户称起步冲击可以接受。见[首趟分析](sequential_p2400_cw_20261130_063753/analysis.json)与[首趟原始结果](sequential_p2400_cw_20261130_063753/result.json)。
+- 用户优先试更高 P。P2.500 候选与实车基线仅差 P 常量和固件标识 TURN90PSEQ25，保持 D0、200 RPM、逐轮 CAN、700 ms 到位低角速度确认和停车后端。90° 首次请求 195→200 RPM。主机 `--sequential-p 2500` 验证身份、P/D 和上限。
+- MATLAB R2020a 参数边界断言通过，筛选的 4 个近似首趟实测工况均停在 ±1°，模型的首次到位快 60–100 ms，峰值角速度增加约 7.6°/s。全覆盖假设中 10/96 工况停在 ±1°，最大峰速 242.2°/s。模型为对照，实车单趟仍需验证最终精度、重复性和 240°/s 保护余量。见[模型日志](../heading_turn_analysis_20261128/sequential_p2500_field_followup_20261130/matlab.log)。
+- P2.500 Keil 双目标 0 错，既有警告 Integrated 4、Offline 3。Integrated AXF SHA-256 `af33af5a59e6577ac313d77b0e8db34527e28684888760126c53e0c27a85910d`。串口模拟锁存、单 START 和新旧版识别通过。P2.500 待下载及实车。见[验证工程](../turn_tune_prepare_20261128/build_turn_sequential_p2500_20261130/3.stm32f407工程/gongxun-f407.uvprojx)。
+- 另有 P2.400 的 300 ms 到位确认对照。MATLAB 实录回放显示首次请求 STOP 提前 401 ms，独立副本双目标通过。该项暂独立保留，下一趟优先验证 P2.500。
+- 已核 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06。Q FIELD-05、OBS-03、QR-04 待技术答疑确认。正式无雷达路线和转完接直线待验收。
