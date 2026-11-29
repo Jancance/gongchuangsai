@@ -268,3 +268,13 @@ START 至明显转动约 2.016 s，峰值航向角速度 129.821°/s。TMQ 起�
 五组均在假设模型的 ±1° 窗内。首拍直给时，四轮逐个切换目标，批内最大轮速目标差为 108.5 RPM。该值是命令差。结合既有 1 号轮堵转记录和用户对机械臂顿挫的关注，现阶段暂保留 500°/s²。此对照只评估上升限率，GongXun2025 的同步触发、参数单位及换段方式与本车不同。无固件改动、下载或实车动作。[MATLAB 回执](../heading_turn_analysis_20261128/direct_pd_launch_20261130/summary.csv)。
 
 已核 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06。Q FIELD-05、OBS-03、QR-04 待技术答疑确认。
+
+## 逐轮直接 PD 无升速斜坡对照版
+
+用户再次指定参考 GongXun2025 的纯右转代码。该仓库 e65eaa79 的 Chassis_TurnRight 将限幅后的 PD 输出交给轮速解算；驱动侧使用四轮缓存和同步触发。为单独比较升速限制，隔离工程 build_turn_direct_pd_no_rise_20261130 在逐轮减速限斜率版上只改 turn_brake.h 的一行。调参档从首拍起使用限幅后 PD 请求作为升速目标，剩余大于 10° 的正常减速继续按 500°/s²，末段和故障停车走原控制。首测顺时针 PLAN21，按上次实测参数 P=2.000、D=1.000，指令上限 120°/s，最大约 108.5 轮 RPM。
+
+编辑前复跑 MATLAB R2020a，直给升速 48 个假设轮端工况均满足 ±1°，相对限斜率版起转提前中位数 95 ms、首次到位提前 150 ms，最大单批改变 108.5 RPM。仿真未拟合车辆，无法确认堵转及机械臂摆动。2158 个非构建产物文件逐项比对，只有一行源码有变化，原编码与 CRLF 保留。
+
+Keil 两目标全量重建均 0 错，Integrated/Offline 分别 4/3 条既有警告。Integrated AXF SHA-256 1bcd963bb9d741d86df2d8a54fd7841e902c1327d5071b66ada4c3b2bdca17eb。现场入口为 [隔离工程](../turn_tune_prepare_20261128/build_turn_direct_pd_no_rise_20261130/3.stm32f407工程/gongxun-f407.uvprojx) 的 Vehicle_Integrated。未下载或发车。待核对起转响应、顿挫、到位误差和停车反馈。
+
+已核 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06。Q FIELD-05、OBS-03、QR-04 待技术答疑确认。
