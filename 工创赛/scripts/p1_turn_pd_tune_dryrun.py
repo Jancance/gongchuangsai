@@ -15,9 +15,11 @@ PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
 SEQUENTIAL_P_IDENTITY = "TURN90PSEQ200"
 SEQUENTIAL_P_SETTLE_300_IDENTITY = "TURN90PSEQ300"
+SEQUENTIAL_P_CCW_IDENTITY = "TURN90PSEQCCW"
 SEQUENTIAL_P_IDENTITIES = {2400: SEQUENTIAL_P_IDENTITY, 2500: "TURN90PSEQ25"}
 SEQUENTIAL_P_PROFILES = {identity: ((gain, 0),) for gain, identity in SEQUENTIAL_P_IDENTITIES.items()}
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_SETTLE_300_IDENTITY] = ((2400, 0),)
+SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_IDENTITY] = ((2400, 0),)
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -48,7 +50,8 @@ def parse_tq1(line, identity=IDENTITY):
 def valid_readback(record, direction, candidate, identity=IDENTITY):
     kp_milli, kd_milli = candidate
     sequential_p = SEQUENTIAL_P_PROFILES.get(identity)
-    if sequential_p and (direction != "cw" or candidate not in sequential_p):
+    allowed_direction = "ccw" if identity == SEQUENTIAL_P_CCW_IDENTITY else "cw"
+    if sequential_p and (direction != allowed_direction or candidate not in sequential_p):
         return False
     return (record["identity"] == identity and record["field_mode"] == 3 and
             record["integrated_enable"] == 0 and record["stage1_enable"] == 0 and
@@ -152,7 +155,8 @@ class Sweep:
     def run(self, direction, candidates=CANDIDATES):
         sequential_p = SEQUENTIAL_P_PROFILES.get(self.identity)
         approved = sequential_p or CANDIDATES
-        if (direction not in PLANS or (sequential_p and direction != "cw") or
+        allowed_direction = "ccw" if self.identity == SEQUENTIAL_P_CCW_IDENTITY else "cw"
+        if (direction not in PLANS or (sequential_p and direction != allowed_direction) or
                 len(candidates) > len(approved) or len(set(candidates)) != len(candidates)):
             raise ValueError("sweep bound")
         out = []
@@ -574,7 +578,7 @@ def main():
     ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="cw")
     ap.add_argument("--sequential-p", type=int, nargs="?", const=2400, choices=SEQUENTIAL_P_IDENTITIES,
                     help="Clockwise sequential P-only firmware gain in milli-units (default 2400)")
-    ap.add_argument("--settle-300", action="store_true", help="Select the 300 ms sequential P=2.400 firmware")
+    ap.add_argument("--settle-300", action="store_true", help="Select the direction-specific 300 ms sequential P=2.400 firmware")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
     ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
@@ -594,10 +598,12 @@ def main():
     if args.settle_300 and args.sequential_p not in (None, 2400):
         ap.error("--settle-300 uses P=2400")
     sequential_p = 2400 if args.settle_300 else args.sequential_p
-    identity = (SEQUENTIAL_P_SETTLE_300_IDENTITY if args.settle_300 else
-                SEQUENTIAL_P_IDENTITIES.get(sequential_p, IDENTITY))
-    if sequential_p and (args.direction != "cw" or args.tune_axis != "p" or args.fixed_d != 0):
-        ap.error("--sequential-p requires clockwise P tuning with D=0")
+    identity = SEQUENTIAL_P_IDENTITIES.get(sequential_p, IDENTITY)
+    if args.settle_300:
+        identity = SEQUENTIAL_P_CCW_IDENTITY if args.direction == "ccw" else SEQUENTIAL_P_SETTLE_300_IDENTITY
+    allowed_direction = "ccw" if identity == SEQUENTIAL_P_CCW_IDENTITY else "cw"
+    if sequential_p and (args.direction != allowed_direction or args.tune_axis != "p" or args.fixed_d != 0):
+        ap.error("Sequential P tuning requires one supported direction and D=0")
     axis_values = P_CANDIDATES if args.tune_axis=="p" else D_CANDIDATES
     if sequential_p:
         axis_values = (sequential_p,)
