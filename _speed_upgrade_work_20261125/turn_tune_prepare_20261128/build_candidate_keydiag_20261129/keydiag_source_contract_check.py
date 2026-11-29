@@ -23,6 +23,7 @@ checks={
  'pc13_tagged_and_local_start_resets': 'g_cancel_source_tag=APP_CANCEL_SOURCE_PC13;' in serial and 'g_cancel_source_tag=APP_CANCEL_SOURCE_UNKNOWN;' in serial,
  'serial_stop_tagged_and_serial_start_resets': 'g_cancel_source_tag=APP_CANCEL_SOURCE_SERIAL_STOP;' in serial and serial.count('g_cancel_source_tag=APP_CANCEL_SOURCE_UNKNOWN;')>=2,
  'motion_stop_tagged': 'g_cancel_source_tag=APP_CANCEL_SOURCE_MOTION_STOP;' in motion,
+ 'isolated_turn_skips_radar_servo_departure': 'if (!APP_BASELINE40_ACTIVE && !APP_TURN_TUNE_ACTIVE && g_combined_test.index==0U && phase==HR_RUN' in motion,
  'unknown_source_zero': 'APP_CANCEL_SOURCE_UNKNOWN 0U' in header,
 }
 for name,ok in checks.items(): print(('PASS' if ok else 'FAIL'),name)

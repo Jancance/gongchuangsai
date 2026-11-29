@@ -188,6 +188,15 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      g_combined_test.request = 0U;
      if (APP_IS_COMPETITION && !AppCompetitionEntry_MotionAllowed())
      {
+@@ -802,7 +826,7 @@ void App_CombinedTestStep(void)
+         if (phase == HR_FAULT || phase == HR_CANCELLED)
+         { App_CombinedTestStop(5U); taskEXIT_CRITICAL(); return; }
+         /* 首段实际开始运行后，只展开PA1锁定的一套，不在上电或ARM时动作。 */
+-        if (!APP_BASELINE40_ACTIVE && g_combined_test.index==0U && phase==HR_RUN && !g_radar_servo_departure_done &&
++        if (!APP_BASELINE40_ACTIVE && !APP_TURN_TUNE_ACTIVE && g_combined_test.index==0U && phase==HR_RUN && !g_radar_servo_departure_done &&
+             (s_combined_turn || g_forward_hold.run_started))
+         {
+             if (!RadarServo_OnDeparture(RadarZoneSwitch_Lock()))
 @@ -845,7 +869,13 @@ void App_CombinedTestStep(void)
                  if(!g_stage1_stop_requested || status.distance_reached) g_combined_test.completed++;
                  s_combined_gap_ms = now;
