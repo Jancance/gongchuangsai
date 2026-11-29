@@ -19,13 +19,16 @@ SEQUENTIAL_P_CCW_IDENTITY = "TURN90PSEQCCW"
 SEQUENTIAL_P_CCW_TUNE_IDENTITY = "TURN90PCCWTUNE"
 SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY = "TURN90PCCW210"
 SEQUENTIAL_P_CCW_TUNE_GAINS = (2400, 2430, 2450)
-SEQUENTIAL_P_CCW_PROFILES = (SEQUENTIAL_P_CCW_IDENTITY, SEQUENTIAL_P_CCW_TUNE_IDENTITY, SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY)
+SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES = {2450: SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY, 2480: "TURN90PCCW248"}
+SEQUENTIAL_P_CCW_PROFILES = (SEQUENTIAL_P_CCW_IDENTITY, SEQUENTIAL_P_CCW_TUNE_IDENTITY, *SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.values())
 SEQUENTIAL_P_IDENTITIES = {2400: SEQUENTIAL_P_IDENTITY, 2500: "TURN90PSEQ25"}
 SEQUENTIAL_P_PROFILES = {identity: ((gain, 0),) for gain, identity in SEQUENTIAL_P_IDENTITIES.items()}
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_SETTLE_300_IDENTITY] = ((2400, 0),)
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_IDENTITY] = ((2400, 0),)
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_TUNE_IDENTITY] = tuple((gain, 0) for gain in SEQUENTIAL_P_CCW_TUNE_GAINS)
-SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY] = SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_TUNE_IDENTITY]
+for gain_limit, firmware_identity in SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.items():
+    gains = SEQUENTIAL_P_CCW_TUNE_GAINS if gain_limit == 2450 else (*SEQUENTIAL_P_CCW_TUNE_GAINS, gain_limit)
+    SEQUENTIAL_P_PROFILES[firmware_identity] = tuple((gain, 0) for gain in gains)
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -59,7 +62,7 @@ def valid_readback(record, direction, candidate, identity=IDENTITY):
     allowed_direction = "ccw" if identity in SEQUENTIAL_P_CCW_PROFILES else "cw"
     if sequential_p and (direction != allowed_direction or candidate not in sequential_p):
         return False
-    max_rpm = 210 if identity == SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY else (200 if sequential_p else 172)
+    max_rpm = 210 if identity in SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.values() else (200 if sequential_p else 172)
     return (record["identity"] == identity and record["field_mode"] == 3 and
             record["integrated_enable"] == 0 and record["stage1_enable"] == 0 and
             record["test_mode"] == 3 and record["turn90_active"] == 1 and
@@ -586,9 +589,10 @@ def main():
     ap.add_argument("--sequential-p", type=int, nargs="?", const=2400, choices=SEQUENTIAL_P_IDENTITIES,
                     help="Clockwise sequential P-only firmware gain in milli-units (default 2400)")
     ap.add_argument("--settle-300", action="store_true", help="Select the direction-specific 300 ms sequential P=2.400 firmware")
-    ap.add_argument("--ccw-tune", type=int, choices=SEQUENTIAL_P_CCW_TUNE_GAINS,
+    ap.add_argument("--ccw-tune", type=int, choices=(*SEQUENTIAL_P_CCW_TUNE_GAINS, 2480),
                     help="Select one gain on the adjustable counterclockwise 300 ms firmware")
-    ap.add_argument("--limits-210", action="store_true", help="Select the 210 RPM command-limit image with --ccw-tune")
+    ap.add_argument("--limits-210", type=int, nargs="?", const=2450, choices=SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES,
+                    help="Select the 210 RPM image by its maximum P in milli-units (default 2450)")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
     ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
@@ -617,7 +621,9 @@ def main():
         if args.settle_300 or args.sequential_p:
             ap.error("--ccw-tune already selects the adjustable 300 ms firmware")
         sequential_p = args.ccw_tune
-        identity = SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY if args.limits_210 else SEQUENTIAL_P_CCW_TUNE_IDENTITY
+        identity = SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.get(args.limits_210, SEQUENTIAL_P_CCW_TUNE_IDENTITY)
+        if (sequential_p, 0) not in SEQUENTIAL_P_PROFILES[identity]:
+            ap.error("Gain unavailable in the selected CCW tuning firmware")
     allowed_direction = "ccw" if identity in SEQUENTIAL_P_CCW_PROFILES else "cw"
     if sequential_p and (args.direction != allowed_direction or args.tune_axis != "p" or args.fixed_d != 0):
         ap.error("Sequential P tuning requires one supported direction and D=0")
