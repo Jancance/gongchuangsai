@@ -19,7 +19,7 @@ SEQUENTIAL_P_CCW_IDENTITY = "TURN90PSEQCCW"
 SEQUENTIAL_P_CCW_TUNE_IDENTITY = "TURN90PCCWTUNE"
 SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY = "TURN90PCCW210"
 SEQUENTIAL_P_CCW_TUNE_GAINS = (2400, 2430, 2450)
-SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES = {2450: SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY, 2480: "TURN90PCCW248"}
+SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES = {2450: SEQUENTIAL_P_CCW_LIMITS_210_IDENTITY, 2480: "TURN90PCCW248", 2500: "TURN90PCCW250"}
 SEQUENTIAL_P_CCW_PROFILES = (SEQUENTIAL_P_CCW_IDENTITY, SEQUENTIAL_P_CCW_TUNE_IDENTITY, *SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.values())
 SEQUENTIAL_P_IDENTITIES = {2400: SEQUENTIAL_P_IDENTITY, 2500: "TURN90PSEQ25"}
 SEQUENTIAL_P_PROFILES = {identity: ((gain, 0),) for gain, identity in SEQUENTIAL_P_IDENTITIES.items()}
@@ -27,8 +27,8 @@ SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_SETTLE_300_IDENTITY] = ((2400, 0),)
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_IDENTITY] = ((2400, 0),)
 SEQUENTIAL_P_PROFILES[SEQUENTIAL_P_CCW_TUNE_IDENTITY] = tuple((gain, 0) for gain in SEQUENTIAL_P_CCW_TUNE_GAINS)
 for gain_limit, firmware_identity in SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES.items():
-    gains = SEQUENTIAL_P_CCW_TUNE_GAINS if gain_limit == 2450 else (*SEQUENTIAL_P_CCW_TUNE_GAINS, gain_limit)
-    SEQUENTIAL_P_PROFILES[firmware_identity] = tuple((gain, 0) for gain in gains)
+    SEQUENTIAL_P_PROFILES[firmware_identity] = tuple(
+        (gain, 0) for gain in (2400, 2430, *SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES) if gain <= gain_limit)
 FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
@@ -589,7 +589,7 @@ def main():
     ap.add_argument("--sequential-p", type=int, nargs="?", const=2400, choices=SEQUENTIAL_P_IDENTITIES,
                     help="Clockwise sequential P-only firmware gain in milli-units (default 2400)")
     ap.add_argument("--settle-300", action="store_true", help="Select the direction-specific 300 ms sequential P=2.400 firmware")
-    ap.add_argument("--ccw-tune", type=int, choices=(*SEQUENTIAL_P_CCW_TUNE_GAINS, 2480),
+    ap.add_argument("--ccw-tune", type=int, choices=(2400, 2430, *SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES),
                     help="Select one gain on the adjustable counterclockwise 300 ms firmware")
     ap.add_argument("--limits-210", type=int, nargs="?", const=2450, choices=SEQUENTIAL_P_CCW_LIMITS_210_IDENTITIES,
                     help="Select the 210 RPM image by its maximum P in milli-units (default 2450)")
