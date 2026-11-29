@@ -25,4 +25,12 @@
 
 主机工具此前把设备协议拒绝兼并报告为 `telemetry fault or stale heading`。已在原判定分支里单独报告 `remote_result` 和拒绝次数，原预检拒绝和零发送行为保持。新增回归覆盖设备带已有拒绝状态的冷启动，旋转工具 35 项离线测试通过。回放本次真实串口 RX 得到 `device protocol rejection: remote_result=4, remote_rejected=13`，TX 仍为 0 字节。只改主机诊断信息，未修改 STM32 固件，无运动行为变化或新增 MATLAB 需求。
 
+## 旧版同参数对照完成
+
+用户确认已下载旧版 `build_candidate_keydiag_20261129` 的 `Vehicle_Integrated`，并要求跳过 Flash 回读。版本依据为用户下载确认。第一次打开 COM17 得到之前流中的 `remote_result=4/rejected=13`，工具退出且 TX 为 0 字节。被动监听随后取得 `remote_result=0/rejected=0` 的连续新帧，车端待机、HWT 新鲜、VM/PE2 关闭、四轮零反馈。第二个会话再次通过新鲜状态和 TQ1 预检，仅发送一个 START。
+
+旧版这趟 CW PLAN21 锁存 P=2.750、D=0，无复位、无 trip，板端正常完成，STOP mask 15，四轮反馈 0，VM/PE2 关闭，随后 REARM 回待机。主机发 START 至收到明显偏转为 2.016 s，设备首活动帧至明显偏转为 1.912 s。明显偏转至首次到位 1.702 s，三帧稳定 1.902 s，软件终态 4.207 s，板端终态误差 −0.076°，峰值角速度 216.796°/s。工具仍按历史 750 ms 指标标记 `target_missed`，本趟 `complete=true`，该指标已退出本轮验收口径。现场主观平顺性、实物角度和中心漂移待用户反馈。
+
+结果为平顺版先前两次 START 后约 47 ms 复位，用户确认的旧版这次完整跑完。新版复位都发生在旋转曲线初始化前，目前证据支持关注两版现场启动表现差异，仍需定位触发环节。一次旧版通过未建立重复性，也无法单独分离镜像和未记录的现场条件。此次保留旧版作为当前板载对照，没有改参数或追加动作。原始数据在 `old_baseline_01/`，本趟结果 `old_baseline_01/result_synced.json`。
+
 已核 R `RUN-01/04/07`、`FIELD-06`、`PWR-01`，E `MOT-02/04`、`RUN-06`，Q `FIELD-05`、`OBS-03`、`QR-04` 仍待技术答疑确认。
