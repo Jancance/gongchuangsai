@@ -379,3 +379,9 @@ VM 请求与 PE2 在随后遥测为低。HWT 末端角速度 0，目标 -86.868�
 - MATLAB R2020a 镜像顺时针实录，在 5 个起始方位双向验证符号与跨 ±180°，初始指令幅度 195 RPM，到位时间判据一致。该回放未建模反向轮端实车响应。见[回放](../heading_turn_analysis_20261128/sequential_p2400_ccw_20261130/matlab.log)。
 - Keil Integrated 和 Offline 0 错，既有警告 4/3。Integrated AXF SHA-256 `3cea256239a5e1bb0296256028eebe4bd53ce5ffd88558b8e317e4914035ff58`。主机 `--settle-300 --direction ccw` 核实逆时针身份及 PLAN20。37 项离线测试和模拟串口一次 START/顺时针固件拒绝通过。
 - 用户自行下载 Vehicle_Integrated。当前未下载或实车。首趟需确认方向改变后的现场条件，并核对峰速、到位与实际停车。无雷达路线尚待验证。R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06，Q FIELD-05、OBS-03、QR-04 待答疑。
+
+## 2026-11-30 逐轮逆时针 P2.400、300 ms 实车首趟完成
+
+用户授权逆时针原地旋转一趟。COM17 核对 TURN90PSEQCCW、PLAN20、P2.400/D0 和 200 RPM，单次 START。主机发令到明显起转 1.906 s，明显起转到首次进 ±1° 且角速度不大于 3°/s 为 1.203 s，与顺时针第二趟相同。首进窗至四轮 STOP 0.501 s，零速请求至软件完成 1.413 s。HWT 起始 +78.063°、目标 +168.063°、停稳 +167.667°，少转 0.396°，采样未见越过目标。峰值 231.384°/s。
+
+无 trip、四轮 STOP mask15、四轮零反馈、VM/PE2 低，REARM 回待机，198 帧串口尾段，未取 RAM 快照。与顺时针测试起点不同。R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06，Q FIELD-05、OBS-03、QR-04 待答疑。见[实车分析](sequential_p2400_settle300_ccw_20261130_071405/analysis.json)与[锁参及停车结果](sequential_p2400_settle300_ccw_20261130_071405/result.json)。
