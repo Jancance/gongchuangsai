@@ -1,0 +1,827 @@
+{
+  "started_utc": "2026-11-29T17:20:44.884270+00:00",
+  "stage": "complete",
+  "target_ram_writes": 0,
+  "actuator_writes": 0,
+  "reset_requested": false,
+  "halt_requested": false,
+  "resume_requested": false,
+  "download_requested": false,
+  "requirements_R": [
+    "RUN-01",
+    "RUN-04",
+    "RUN-07",
+    "FIELD-06",
+    "PWR-01"
+  ],
+  "requirements_E": [
+    "MOT-02",
+    "RUN-06"
+  ],
+  "Q": "Existing official pending technical clarifications unchanged",
+  "image": "D:\\Desktop\\工创赛\\_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_smooth_profile_20261129\\3.stm32f407工程\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "image_sha256": "77b31e9058b184469c5dae3c34f84faf6adde10797e72cc2f384bae7752c694c",
+  "selected_symbols": [
+    {
+      "name": "s_serial_tx_seq",
+      "address": 536871220,
+      "size": 4
+    },
+    {
+      "name": "s_serial_dropped",
+      "address": 536871224,
+      "size": 4
+    },
+    {
+      "name": "s_serial_tx_tick",
+      "address": 536871228,
+      "size": 4
+    },
+    {
+      "name": "s_serial_tx_valid",
+      "address": 536871232,
+      "size": 4
+    },
+    {
+      "name": "s_serial_proto_ok",
+      "address": 536871236,
+      "size": 4
+    },
+    {
+      "name": "s_motion_action_count",
+      "address": 268436152,
+      "size": 4
+    },
+    {
+      "name": "uart_error_pending",
+      "address": 536874770,
+      "size": 1
+    },
+    {
+      "name": "uart_error_code",
+      "address": 536874772,
+      "size": 4
+    },
+    {
+      "name": "g_vm_test_request",
+      "address": 268435652,
+      "size": 4
+    },
+    {
+      "name": "g_test_count_a",
+      "address": 268435656,
+      "size": 4
+    },
+    {
+      "name": "g_test_count_b",
+      "address": 268435660,
+      "size": 4
+    },
+    {
+      "name": "g_watchdog_init_result",
+      "address": 268435712,
+      "size": 4
+    },
+    {
+      "name": "g_can_task_count",
+      "address": 268435728,
+      "size": 4
+    },
+    {
+      "name": "g_debug_plan_id",
+      "address": 268436156,
+      "size": 4
+    },
+    {
+      "name": "g_motion_plan_valid",
+      "address": 268436268,
+      "size": 4
+    },
+    {
+      "name": "g_hwt_uart_errors",
+      "address": 268436500,
+      "size": 4
+    },
+    {
+      "name": "g_uart1_rx_errors",
+      "address": 268437196,
+      "size": 4
+    },
+    {
+      "name": "g_uart6_rx_errors",
+      "address": 268437208,
+      "size": 4
+    },
+    {
+      "name": "g_watchdog_started",
+      "address": 268437212,
+      "size": 4
+    },
+    {
+      "name": "g_watchdog_feed_count",
+      "address": 268437216,
+      "size": 4
+    },
+    {
+      "name": "g_reset_iwdg",
+      "address": 268437220,
+      "size": 4
+    },
+    {
+      "name": "g_reset_flags",
+      "address": 268437224,
+      "size": 4
+    },
+    {
+      "name": "g_combined_test",
+      "address": 268442452,
+      "size": 180
+    },
+    {
+      "name": "g_rtos_fault",
+      "address": 536871176,
+      "size": 4
+    },
+    {
+      "name": "g_serial_motion_state",
+      "address": 536871184,
+      "size": 4
+    },
+    {
+      "name": "g_serial_motion_result",
+      "address": 536871188,
+      "size": 4
+    },
+    {
+      "name": "g_serial_motion_rejected",
+      "address": 536871192,
+      "size": 4
+    },
+    {
+      "name": "g_serial_motion_accepted",
+      "address": 536871196,
+      "size": 4
+    },
+    {
+      "name": "g_serial_motion_link_lost",
+      "address": 536871200,
+      "size": 4
+    },
+    {
+      "name": "g_translation_hold_selftest",
+      "address": 536871512,
+      "size": 4
+    },
+    {
+      "name": "g_safety_fault",
+      "address": 536874416,
+      "size": 4
+    },
+    {
+      "name": "g_safety_ready",
+      "address": 536874420,
+      "size": 4
+    }
+  ],
+  "options": {
+    "target_override": "cortex_m",
+    "connect_mode": "attach",
+    "frequency": 1000000,
+    "auto_unlock": false,
+    "resume_on_disconnect": false,
+    "no_config": true,
+    "dap_protocol": "swd",
+    "cmsis_dap.prefer_v1": false,
+    "cmsis_dap.limit_packets": true
+  },
+  "probes": [
+    {
+      "uid": "6afaae24",
+      "vendor": "Horco",
+      "product": "Horco CMSIS-DAP"
+    }
+  ],
+  "interface": {
+    "vid": 64237,
+    "pid": 18547,
+    "serial_number": "6afaae24",
+    "is_bulk": true
+  },
+  "core_state_before": "RUNNING",
+  "flash_bytes_compared": 132920,
+  "flash_matches": true,
+  "flash_vector": {
+    "hex": "308c001045030008",
+    "initial_sp": "0x10008c30",
+    "reset_entry": "0x8000345"
+  },
+  "snapshots": [
+    {
+      "monotonic": 14152.218,
+      "core_state": "RUNNING",
+      "symbols": {
+        "s_serial_tx_seq": {
+          "address": "0x20000134",
+          "size": 4,
+          "hex": "7a030000",
+          "uint_le": 890
+        },
+        "s_serial_dropped": {
+          "address": "0x20000138",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_serial_tx_tick": {
+          "address": "0x2000013c",
+          "size": 4,
+          "hex": "ea5a0100",
+          "uint_le": 88810
+        },
+        "s_serial_tx_valid": {
+          "address": "0x20000140",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_serial_proto_ok": {
+          "address": "0x20000144",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_motion_action_count": {
+          "address": "0x100002b8",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "uart_error_pending": {
+          "address": "0x20000f12",
+          "size": 1,
+          "hex": "00",
+          "uint_le": 0
+        },
+        "uart_error_code": {
+          "address": "0x20000f14",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_vm_test_request": {
+          "address": "0x100000c4",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_test_count_a": {
+          "address": "0x100000c8",
+          "size": 4,
+          "hex": "b9220000",
+          "uint_le": 8889
+        },
+        "g_test_count_b": {
+          "address": "0x100000cc",
+          "size": 4,
+          "hex": "b2000000",
+          "uint_le": 178
+        },
+        "g_watchdog_init_result": {
+          "address": "0x10000100",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_can_task_count": {
+          "address": "0x10000110",
+          "size": 4,
+          "hex": "b9220000",
+          "uint_le": 8889
+        },
+        "g_debug_plan_id": {
+          "address": "0x100002bc",
+          "size": 4,
+          "hex": "15000000",
+          "uint_le": 21
+        },
+        "g_motion_plan_valid": {
+          "address": "0x1000032c",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_hwt_uart_errors": {
+          "address": "0x10000414",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_uart1_rx_errors": {
+          "address": "0x100006cc",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_uart6_rx_errors": {
+          "address": "0x100006d8",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_watchdog_started": {
+          "address": "0x100006dc",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_watchdog_feed_count": {
+          "address": "0x100006e0",
+          "size": 4,
+          "hex": "5b110000",
+          "uint_le": 4443
+        },
+        "g_reset_iwdg": {
+          "address": "0x100006e4",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_reset_flags": {
+          "address": "0x100006e8",
+          "size": 4,
+          "hex": "0000000e",
+          "uint_le": 234881024
+        },
+        "g_combined_test": {
+          "skipped": "not a bounded SRAM/CCM object",
+          "name": "g_combined_test",
+          "address": 268442452,
+          "size": 180
+        },
+        "g_rtos_fault": {
+          "address": "0x20000108",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_serial_motion_state": {
+          "address": "0x20000110",
+          "size": 4,
+          "hex": "03000000",
+          "uint_le": 3
+        },
+        "g_serial_motion_result": {
+          "address": "0x20000114",
+          "size": 4,
+          "hex": "03000000",
+          "uint_le": 3
+        },
+        "g_serial_motion_rejected": {
+          "address": "0x20000118",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_serial_motion_accepted": {
+          "address": "0x2000011c",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_serial_motion_link_lost": {
+          "address": "0x20000120",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_translation_hold_selftest": {
+          "address": "0x20000258",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_safety_fault": {
+          "address": "0x20000db0",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_safety_ready": {
+          "address": "0x20000db4",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        }
+      },
+      "registers": {
+        "RCC_CSR": {
+          "address": "0x40023874",
+          "value": 3,
+          "hex": "0x3"
+        },
+        "GPIOE_ODR": {
+          "address": "0x40021014",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "USART1_SR": {
+          "address": "0x40011000",
+          "value": 208,
+          "hex": "0xd0"
+        },
+        "USART1_BRR": {
+          "address": "0x40011008",
+          "value": 729,
+          "hex": "0x2d9"
+        },
+        "USART1_CR1": {
+          "address": "0x4001100c",
+          "value": 8236,
+          "hex": "0x202c"
+        },
+        "GPIOA_MODER": {
+          "address": "0x40020000",
+          "value": 2821193728,
+          "hex": "0xa8280000"
+        },
+        "GPIOA_AFRH": {
+          "address": "0x40020024",
+          "value": 1904,
+          "hex": "0x770"
+        },
+        "DHCSR": {
+          "address": "0xe000edf0",
+          "value": 16842753,
+          "hex": "0x1010001"
+        },
+        "DEMCR": {
+          "address": "0xe000edfc",
+          "value": 16777216,
+          "hex": "0x1000000"
+        },
+        "VTOR": {
+          "address": "0xe000ed08",
+          "value": 134217728,
+          "hex": "0x8000000"
+        },
+        "ICSR": {
+          "address": "0xe000ed04",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "SHCSR": {
+          "address": "0xe000ed24",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "CFSR": {
+          "address": "0xe000ed28",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "HFSR": {
+          "address": "0xe000ed2c",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "MMFAR": {
+          "address": "0xe000ed34",
+          "value": 134334936,
+          "hex": "0x801c9d8"
+        },
+        "BFAR": {
+          "address": "0xe000ed38",
+          "value": 268437240,
+          "hex": "0x100006f8"
+        },
+        "DWT_PCSR": {
+          "address": "0xe000101c",
+          "value": 134335450,
+          "hex": "0x801cbda"
+        },
+        "SysTick_CTRL": {
+          "address": "0xe000e010",
+          "value": 65543,
+          "hex": "0x10007"
+        },
+        "SysTick_LOAD": {
+          "address": "0xe000e014",
+          "value": 167999,
+          "hex": "0x2903f"
+        },
+        "SysTick_VAL": {
+          "address": "0xe000e018",
+          "value": 159542,
+          "hex": "0x26f36"
+        }
+      }
+    },
+    {
+      "monotonic": 14152.453,
+      "core_state": "RUNNING",
+      "symbols": {
+        "s_serial_tx_seq": {
+          "address": "0x20000134",
+          "size": 4,
+          "hex": "7d030000",
+          "uint_le": 893
+        },
+        "s_serial_dropped": {
+          "address": "0x20000138",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_serial_tx_tick": {
+          "address": "0x2000013c",
+          "size": 4,
+          "hex": "165c0100",
+          "uint_le": 89110
+        },
+        "s_serial_tx_valid": {
+          "address": "0x20000140",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_serial_proto_ok": {
+          "address": "0x20000144",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "s_motion_action_count": {
+          "address": "0x100002b8",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "uart_error_pending": {
+          "address": "0x20000f12",
+          "size": 1,
+          "hex": "00",
+          "uint_le": 0
+        },
+        "uart_error_code": {
+          "address": "0x20000f14",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_vm_test_request": {
+          "address": "0x100000c4",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_test_count_a": {
+          "address": "0x100000c8",
+          "size": 4,
+          "hex": "d2220000",
+          "uint_le": 8914
+        },
+        "g_test_count_b": {
+          "address": "0x100000cc",
+          "size": 4,
+          "hex": "b3000000",
+          "uint_le": 179
+        },
+        "g_watchdog_init_result": {
+          "address": "0x10000100",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_can_task_count": {
+          "address": "0x10000110",
+          "size": 4,
+          "hex": "d2220000",
+          "uint_le": 8914
+        },
+        "g_debug_plan_id": {
+          "address": "0x100002bc",
+          "size": 4,
+          "hex": "15000000",
+          "uint_le": 21
+        },
+        "g_motion_plan_valid": {
+          "address": "0x1000032c",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_hwt_uart_errors": {
+          "address": "0x10000414",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_uart1_rx_errors": {
+          "address": "0x100006cc",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_uart6_rx_errors": {
+          "address": "0x100006d8",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_watchdog_started": {
+          "address": "0x100006dc",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_watchdog_feed_count": {
+          "address": "0x100006e0",
+          "size": 4,
+          "hex": "68110000",
+          "uint_le": 4456
+        },
+        "g_reset_iwdg": {
+          "address": "0x100006e4",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_reset_flags": {
+          "address": "0x100006e8",
+          "size": 4,
+          "hex": "0000000e",
+          "uint_le": 234881024
+        },
+        "g_combined_test": {
+          "skipped": "not a bounded SRAM/CCM object",
+          "name": "g_combined_test",
+          "address": 268442452,
+          "size": 180
+        },
+        "g_rtos_fault": {
+          "address": "0x20000108",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_serial_motion_state": {
+          "address": "0x20000110",
+          "size": 4,
+          "hex": "03000000",
+          "uint_le": 3
+        },
+        "g_serial_motion_result": {
+          "address": "0x20000114",
+          "size": 4,
+          "hex": "03000000",
+          "uint_le": 3
+        },
+        "g_serial_motion_rejected": {
+          "address": "0x20000118",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_serial_motion_accepted": {
+          "address": "0x2000011c",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_serial_motion_link_lost": {
+          "address": "0x20000120",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_translation_hold_selftest": {
+          "address": "0x20000258",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        },
+        "g_safety_fault": {
+          "address": "0x20000db0",
+          "size": 4,
+          "hex": "00000000",
+          "uint_le": 0
+        },
+        "g_safety_ready": {
+          "address": "0x20000db4",
+          "size": 4,
+          "hex": "01000000",
+          "uint_le": 1
+        }
+      },
+      "registers": {
+        "RCC_CSR": {
+          "address": "0x40023874",
+          "value": 3,
+          "hex": "0x3"
+        },
+        "GPIOE_ODR": {
+          "address": "0x40021014",
+          "value": 128,
+          "hex": "0x80"
+        },
+        "USART1_SR": {
+          "address": "0x40011000",
+          "value": 208,
+          "hex": "0xd0"
+        },
+        "USART1_BRR": {
+          "address": "0x40011008",
+          "value": 729,
+          "hex": "0x2d9"
+        },
+        "USART1_CR1": {
+          "address": "0x4001100c",
+          "value": 8236,
+          "hex": "0x202c"
+        },
+        "GPIOA_MODER": {
+          "address": "0x40020000",
+          "value": 2821193728,
+          "hex": "0xa8280000"
+        },
+        "GPIOA_AFRH": {
+          "address": "0x40020024",
+          "value": 1904,
+          "hex": "0x770"
+        },
+        "DHCSR": {
+          "address": "0xe000edf0",
+          "value": 16842753,
+          "hex": "0x1010001"
+        },
+        "DEMCR": {
+          "address": "0xe000edfc",
+          "value": 16777216,
+          "hex": "0x1000000"
+        },
+        "VTOR": {
+          "address": "0xe000ed08",
+          "value": 134217728,
+          "hex": "0x8000000"
+        },
+        "ICSR": {
+          "address": "0xe000ed04",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "SHCSR": {
+          "address": "0xe000ed24",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "CFSR": {
+          "address": "0xe000ed28",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "HFSR": {
+          "address": "0xe000ed2c",
+          "value": 0,
+          "hex": "0x0"
+        },
+        "MMFAR": {
+          "address": "0xe000ed34",
+          "value": 268461588,
+          "hex": "0x10006614"
+        },
+        "BFAR": {
+          "address": "0xe000ed38",
+          "value": 268461588,
+          "hex": "0x10006614"
+        },
+        "DWT_PCSR": {
+          "address": "0xe000101c",
+          "value": 134335454,
+          "hex": "0x801cbde"
+        },
+        "SysTick_CTRL": {
+          "address": "0xe000e010",
+          "value": 65543,
+          "hex": "0x10007"
+        },
+        "SysTick_LOAD": {
+          "address": "0xe000e014",
+          "value": 167999,
+          "hex": "0x2903f"
+        },
+        "SysTick_VAL": {
+          "address": "0xe000e018",
+          "value": 59794,
+          "hex": "0xe992"
+        }
+      }
+    }
+  ],
+  "register_notes": {
+    "DWT_PCSR": "Read-only PC sample; zero/unchanging value alone does not establish current PC or support.",
+    "SysTick_CTRL": "Reading CTRL may clear COUNTFLAG; timer configuration is not written.",
+    "core_register_access": "No DCRSR/DCRDR access, halt, resume, or reset."
+  },
+  "core_state_after": "RUNNING",
+  "finished_utc": "2026-11-29T17:20:49.870223+00:00"
+}
