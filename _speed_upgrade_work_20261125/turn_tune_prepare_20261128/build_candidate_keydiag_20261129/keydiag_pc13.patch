@@ -1,6 +1,7 @@
+diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
 --- a/CHASSIS/HARDWARE/KEY/key.c
 +++ b/CHASSIS/HARDWARE/KEY/key.c
-@@ -11,6 +11,12 @@
+@@ -11,6 +11,12 @@ static TickType_t g_key_change_tick = 0U;
  static uint8_t g_key_press_active = 0U;
  static uint8_t g_key_reset_fired = 0U;
  static TickType_t g_key_press_tick = 0U;
@@ -13,7 +14,7 @@
  
  #define KEY_RESET_HOLD_MS 3000U
  
-@@ -36,6 +42,12 @@
+@@ -36,6 +42,12 @@ void Key_Init(void)
      g_key_press_active = 0U;
      g_key_reset_fired = 0U;
      g_key_press_tick = 0U;
@@ -26,7 +27,7 @@
  }
  
  /* Debounced short event is emitted on release; a continuous 3 s hold resets. */
-@@ -46,11 +58,13 @@
+@@ -46,11 +58,13 @@ uint8_t Key_GetEvent(void)
  
      raw = GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_13);
      now = xTaskGetTickCount();
@@ -40,7 +41,7 @@
      }
  
      if ((TickType_t)(now - g_key_change_tick) <
-@@ -67,6 +81,7 @@
+@@ -67,6 +81,7 @@ uint8_t Key_GetEvent(void)
              g_key_press_active = 1U;
              g_key_reset_fired = 0U;
              g_key_press_tick = g_key_change_tick;
@@ -48,7 +49,7 @@
          }
  
          if ((g_key_press_active != 0U) && (g_key_reset_fired == 0U) &&
-@@ -85,9 +100,25 @@
+@@ -85,9 +100,25 @@ uint8_t Key_GetEvent(void)
          g_key_press_active = 0U;
          g_key_reset_fired = 0U;
          g_key_release_seen = 1U;
@@ -74,6 +75,7 @@
 +    diagnostic->event_tick = g_key_diag_event_tick;
 +    diagnostic->event_count = g_key_diag_event_count;
 +}
+diff --git a/CHASSIS/HARDWARE/KEY/key.h b/CHASSIS/HARDWARE/KEY/key.h
 --- a/CHASSIS/HARDWARE/KEY/key.h
 +++ b/CHASSIS/HARDWARE/KEY/key.h
 @@ -3,7 +3,17 @@
@@ -94,9 +96,10 @@
 +void Key_ReadDiagnostic(KeyDiagnostic *diagnostic);
  
  #endif
+diff --git a/CHASSIS/USER/app_input_runtime.c b/CHASSIS/USER/app_input_runtime.c
 --- a/CHASSIS/USER/app_input_runtime.c
 +++ b/CHASSIS/USER/app_input_runtime.c
-@@ -337,7 +337,20 @@
+@@ -337,7 +337,20 @@ void AppInput_KeyStep(void)
      }
  #elif APP_TURN_TUNE_ACTIVE
      if (Key_GetEvent()!=0U) {
@@ -118,9 +121,16 @@
      }
  #elif APP_BASELINE40_ACTIVE
      if (Key_GetEvent()!=0U) {
+diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime.c
 --- a/CHASSIS/USER/app_motion_runtime.c
 +++ b/CHASSIS/USER/app_motion_runtime.c
-@@ -603,6 +603,9 @@
+@@ -600,9 +600,15 @@ void App_CombinedTestStop(uint32_t cause)
+     /* STOP «√›µ»µƒ£ª“—ÕÍ≥…/ ß∞‹≤ª∏≤∏« ◊“Ú£¨≤ª«Â‘≠µ•∂Œtrip°£ */
+     if (g_combined_test.state >= 3U)
+     { g_vm_test_request = 0U; Power_Disable(); return; }
++#if APP_TURN_TUNE_ACTIVE
++    if (cause == 1U) App_TurnTuneCancelSnapshot(cause,g_combined_test.request,g_heading_exec_request);
++#endif
      s_motion_session_open = s_combined_keep_vm = 0U;
      s_combined_end_ms = (uint32_t)xTaskGetTickCount();
      g_combined_test.cause = cause;
@@ -130,7 +140,17 @@
      g_combined_test.state = (cause == 1U) ? 5U : 4U;
      g_forward_hold.request = 0U;
      g_heading_exec_request = 0U;
-@@ -644,6 +647,14 @@
+@@ -615,6 +621,9 @@ void App_CombinedTestStop(uint32_t cause)
+ /* ∂¿¡¢∞≤»´»ŒŒÒ“≤ºÏ≤È’˚◊È»°œ˚”Î ±œﬁ£¨∑¿÷πCAN»ŒŒÒµ»¥˝ ±¬©µÙ»°œ˚°£ */
+ void MotionStop(void)
+ {
++#if APP_TURN_TUNE_ACTIVE
++    g_cancel_source_tag=APP_CANCEL_SOURCE_MOTION_STOP;
++#endif
+     taskENTER_CRITICAL();
+     App_CombinedTestStop(1U);
+     taskEXIT_CRITICAL();
+@@ -644,6 +653,14 @@ void App_CombinedTestSafety(void)
              else App_ForwardHoldSafety(&s_translation_runtime_inputs);
          }
      }
@@ -145,7 +165,7 @@
      else if (s_motion_session_open)
      {
          if (!App_HeadingRuntimeSource(now) || !App_HeadingRuntimeExclusive() ||
-@@ -661,7 +672,11 @@
+@@ -661,7 +678,11 @@ void App_CombinedTestSafety(void)
  }
  static uint32_t App_Baseline40KeepVm(void)
  {
@@ -158,7 +178,17 @@
      return (g_debug_plan_id==DEBUG_PLAN_FORWARD210_40 || g_debug_plan_id==DEBUG_PLAN_LEFT210_40 ||
          g_debug_plan_id==DEBUG_PLAN_RIGHT210_40 || g_debug_plan_id==DEBUG_PLAN_BACKWARD210_40 ||
          g_debug_plan_id==DEBUG_PLAN_RIGHT150_40 || g_debug_plan_id==DEBUG_PLAN_RIGHT30_40 ||
-@@ -845,7 +860,13 @@
+@@ -683,6 +704,9 @@ void App_CombinedTestStep(void)
+ #endif
+     (void)App_HeadingSourceRead(&heading);
+     request = g_combined_test.request;
++#if APP_TURN_TUNE_ACTIVE
++    if (request == 2U) App_TurnTuneCancelSnapshot(1U,request,g_heading_exec_request);
++#endif
+     g_combined_test.request = 0U;
+     if (APP_IS_COMPETITION && !AppCompetitionEntry_MotionAllowed())
+     {
+@@ -845,7 +869,13 @@ void App_CombinedTestStep(void)
                  if(!g_stage1_stop_requested || status.distance_reached) g_combined_test.completed++;
                  s_combined_gap_ms = now;
                  g_combined_test.state = (g_stage1_stop_requested || (index + 1U) == MOTION_ACTION_COUNT) ? 3U : 2U;
@@ -173,78 +203,40 @@
              }
          }
      }
+diff --git a/CHASSIS/USER/app_serial_internal.h b/CHASSIS/USER/app_serial_internal.h
 --- a/CHASSIS/USER/app_serial_internal.h
 +++ b/CHASSIS/USER/app_serial_internal.h
-@@ -1,26 +1,32 @@
--#ifndef APP_SERIAL_INTERNAL_H
--#define APP_SERIAL_INTERNAL_H
--#include "app_config.h"
--#include <stdint.h>
--uint8_t App_DebugSendString(const char *text);
--#if APP_SERIAL_MOTION_CONTROL
--#if APP_TURN_TUNE_ACTIVE
--extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
--extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
--extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
--#endif
--extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
--extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
--typedef struct {
--    const uint32_t *token_seq,*token_tick,*arm_ms,*tx_valid,*tx_seq;
--} AppSerialObservation;
--const AppSerialObservation *AppSerial_Live(void);
--void AppSerial_ResetToken(void);
--void AppSerial_SetKeepalive(uint32_t now);
--uint16_t App_SerialCrc(const char *data,uint32_t length);
--int32_t App_SerialDistanceMilli(float value);
--uint32_t App_SerialIdleReady(uint32_t now);
--uint32_t App_SerialCompletedStopped(void);
--uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
--#endif
--#endif
-+#ifndef APP_SERIAL_INTERNAL_H
-+#define APP_SERIAL_INTERNAL_H
-+#include "app_config.h"
-+#include <stdint.h>
-+uint8_t App_DebugSendString(const char *text);
-+#if APP_SERIAL_MOTION_CONTROL
-+#if APP_TURN_TUNE_ACTIVE
-+extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
-+extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
-+extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
+@@ -8,6 +8,18 @@ uint8_t App_DebugSendString(const char *text);
+ extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
+ extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
+ extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
 +extern volatile uint32_t g_turn_tune_local_state,g_turn_tune_local_start_tick;
++#define APP_CANCEL_SOURCE_UNKNOWN 0U
++#define APP_CANCEL_SOURCE_PC13 1U
++#define APP_CANCEL_SOURCE_SERIAL_STOP 2U
++#define APP_CANCEL_SOURCE_MOTION_STOP 3U
++extern volatile uint32_t g_cancel_source_tag;
++void App_TurnTuneCancelSnapshot(uint32_t cause,uint32_t combined_request,uint32_t heading_request);
 +void App_TurnTuneKeyEvent(uint32_t event,uint32_t tick,uint32_t raw,uint32_t raw_edge,
 +                          uint32_t press,uint32_t release,uint32_t event_count,uint32_t plan,
 +                          uint32_t state,uint32_t request,uint32_t heading_phase,uint32_t heading_trip);
 +void App_TurnTuneLocalKey(uint32_t tick);
 +void App_TurnTuneComplete(uint32_t tick);
-+#endif
-+extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
-+extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
-+typedef struct {
-+    const uint32_t *token_seq,*token_tick,*arm_ms,*tx_valid,*tx_seq;
-+} AppSerialObservation;
-+const AppSerialObservation *AppSerial_Live(void);
-+void AppSerial_ResetToken(void);
-+void AppSerial_SetKeepalive(uint32_t now);
-+uint16_t App_SerialCrc(const char *data,uint32_t length);
-+int32_t App_SerialDistanceMilli(float value);
-+uint32_t App_SerialIdleReady(uint32_t now);
-+uint32_t App_SerialCompletedStopped(void);
-+uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
-+#endif
-+#endif
+ #endif
+ extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
+ extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
+diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime.c
 --- a/CHASSIS/USER/app_serial_runtime.c
 +++ b/CHASSIS/USER/app_serial_runtime.c
-@@ -52,6 +52,7 @@
+@@ -52,6 +52,7 @@ extern volatile RouteCheck g_route_check;
  #include "app_icm_observer.h"
  
  extern volatile uint32_t g_vm_test_request;
 +extern volatile uint32_t g_start_key_count;
  extern volatile UBaseType_t g_rx_stack_words,g_can_task_stack_words;
  extern volatile size_t g_heap_min_bytes;
- /* ‰∏§‰∏™‰ªªÂä°ÂÖ±Áî®Ë∞ÉËØïÂèëÈÄÅÁºìÂÜ≤Âå∫ÔºåÁü≠‰∏¥ÁïåÂå∫ÂÜÖÂè™Â§çÂà∂Ôºå‰∏çÁ≠âÂæÖ‰∏≤Âè£ */
-@@ -77,8 +78,12 @@
+ /* ¡Ω∏ˆ»ŒŒÒπ≤”√µ˜ ‘∑¢ÀÕª∫≥Â«¯£¨∂Ã¡ŸΩÁ«¯ƒ⁄÷ª∏¥÷∆£¨≤ªµ»¥˝¥Æø⁄ */
+@@ -77,8 +78,15 @@ static uint32_t s_serial_tx_valid; /* 
  static uint32_t s_serial_proto_ok;
  #if APP_TURN_TUNE_ACTIVE
  volatile uint16_t g_turn_tune_staged_kp_milli=2000U,g_turn_tune_locked_kp_milli=2000U;
@@ -252,13 +244,16 @@
 +volatile uint16_t g_turn_tune_staged_kd_milli=0U,g_turn_tune_locked_kd_milli=0U;
  volatile uint32_t g_turn_tune_rearm_request=0U,g_turn_tune_query_pending=0U;
 +volatile uint32_t g_turn_tune_local_state=0U,g_turn_tune_local_start_tick=0U;
++volatile uint32_t g_cancel_source_tag=APP_CANCEL_SOURCE_UNKNOWN;
++static uint32_t s_turn_tune_cancel_fields[13];
++static volatile uint32_t s_turn_tune_cancel_pending;
 +static char s_turn_tune_event[3][160];
 +static char s_turn_tune_done[80];
 +static volatile uint32_t s_turn_tune_event_count,s_turn_tune_done_pending;
  #endif
  static const AppSerialObservation s_serial_observation = {
      &s_serial_token_seq,&s_serial_token_tick,&s_serial_arm_ms,&s_serial_tx_valid,&s_serial_tx_seq
-@@ -88,6 +93,83 @@
+@@ -88,6 +96,119 @@ void AppSerial_ResetToken(void)
  { s_serial_token_seq=s_serial_token_tick=s_serial_arm_ms=s_serial_keepalive_ms=0U; }
  void AppSerial_SetKeepalive(uint32_t now) { s_serial_keepalive_ms=now; }
  void App_SerialMotionSafety(void);
@@ -298,11 +293,12 @@
 +           (power.active && !StartupAxes_Holding()) || status.active || status.result || status.cut_vm ||
 +           g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched || !App_SerialIdleReady(tick) ||
 +           !g_motion_plan_valid)return;
-+        g_turn_tune_local_start_tick=tick;g_turn_tune_local_state=1U;
++        g_turn_tune_local_start_tick=tick;g_turn_tune_local_state=1U;g_cancel_source_tag=APP_CANCEL_SOURCE_UNKNOWN;
 +        g_turn_tune_staged_kp_milli=g_turn_tune_locked_kp_milli=2000U;
 +        g_turn_tune_staged_kd_milli=g_turn_tune_locked_kd_milli=0U;
 +        AppMotion_SetStartPermit(1U);g_combined_test.request=1U;AppSerial_SetKeepalive(tick);
 +    } else if(g_turn_tune_local_state==1U) {
++        g_cancel_source_tag=APP_CANCEL_SOURCE_PC13;
 +        g_combined_test.request=2U;g_turn_tune_local_state=3U;
 +    } else if(g_turn_tune_local_state==2U) {
 +        g_turn_tune_local_state=4U;g_vm_test_request=0U;Power_Disable();
@@ -319,30 +315,65 @@
 +    if(count<0 || (uint32_t)count>=sizeof(frame))return;
 +    taskENTER_CRITICAL();memcpy(s_turn_tune_done,frame,strlen(frame)+1U);s_turn_tune_done_pending=1U;taskEXIT_CRITICAL();
 +}
++void App_TurnTuneCancelSnapshot(uint32_t cause,uint32_t combined_request,uint32_t heading_request)
++{
++    KeyDiagnostic key;
++    if (s_turn_tune_cancel_pending || cause != 1U) return;
++    Key_ReadDiagnostic(&key);
++    s_turn_tune_cancel_fields[0]=(uint32_t)xTaskGetTickCount();
++    s_turn_tune_cancel_fields[1]=cause;
++    s_turn_tune_cancel_fields[2]=g_turn_tune_local_state;
++    s_turn_tune_cancel_fields[3]=g_combined_test.state;
++    s_turn_tune_cancel_fields[4]=combined_request;
++    s_turn_tune_cancel_fields[5]=heading_request;
++    s_turn_tune_cancel_fields[6]=key.event_count;
++    s_turn_tune_cancel_fields[7]=key.raw;
++    s_turn_tune_cancel_fields[8]=key.raw_edge_tick;
++    s_turn_tune_cancel_fields[9]=key.press_tick;
++    s_turn_tune_cancel_fields[10]=key.release_tick;
++    s_turn_tune_cancel_fields[11]=g_serial_motion_state;
++    s_turn_tune_cancel_fields[12]=g_cancel_source_tag;
++    s_turn_tune_cancel_pending=1U;
++}
 +static void App_TurnTuneFlushEvents(uint32_t now)
 +{
-+    char frame[160];uint32_t is_done=0U;
++    char frame[192];uint32_t is_done=0U,is_cancel=0U,cancel_fields[13],i,used=5U;
++    int count;uint16_t crc;
 +    if(!App_SerialDiagnosticWindow(now,40U))return;
 +    taskENTER_CRITICAL();
-+    if(s_turn_tune_event_count)memcpy(frame,s_turn_tune_event[0],sizeof(frame));
-+    else if(s_turn_tune_done_pending){memcpy(frame,s_turn_tune_done,sizeof(frame));is_done=1U;}
++    if(s_turn_tune_event_count)memcpy(frame,s_turn_tune_event[0],sizeof(s_turn_tune_event[0]));
++    else if(s_turn_tune_cancel_pending){memcpy(cancel_fields,s_turn_tune_cancel_fields,sizeof(cancel_fields));is_cancel=1U;}
++    else if(s_turn_tune_done_pending){memcpy(frame,s_turn_tune_done,sizeof(s_turn_tune_done));is_done=1U;}
 +    else {taskEXIT_CRITICAL();return;}
 +    taskEXIT_CRITICAL();
++    if(is_cancel){
++        memcpy(frame,"CXL1,",5U);
++        for(i=0U;i<13U;i++){
++            count=snprintf(frame+used,sizeof(frame)-used,"%lu,",(unsigned long)cancel_fields[i]);
++            if(count<0 || (uint32_t)count>=sizeof(frame)-used)return;
++            used+=(uint32_t)count;
++        }
++        crc=App_SerialCrc(frame,used);
++        count=snprintf(frame+used,sizeof(frame)-used,"%04X\r\n",(unsigned)crc);
++        if(count<0 || (uint32_t)count>=sizeof(frame)-used)return;
++    }
 +    if(App_DebugSendString(frame)==1U){
 +        taskENTER_CRITICAL();
 +        if(is_done)s_turn_tune_done_pending=0U;
++        else if(is_cancel)s_turn_tune_cancel_pending=0U;
 +        else if(s_turn_tune_event_count){
-+            uint32_t i;for(i=1U;i<s_turn_tune_event_count;i++)memcpy(s_turn_tune_event[i-1U],s_turn_tune_event[i],sizeof(frame));
++            uint32_t i;for(i=1U;i<s_turn_tune_event_count;i++)memcpy(s_turn_tune_event[i-1U],s_turn_tune_event[i],sizeof(s_turn_tune_event[0]));
 +            s_turn_tune_event_count--;
 +        }
 +        taskEXIT_CRITICAL();
 +    }
 +}
++
 +#endif
  uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
  #endif
  
-@@ -260,28 +342,13 @@
+@@ -260,28 +381,13 @@ static void App_SerialMotionCommand(char *line)
      {
          if(!App_TurnTuneFresh(seq,tick,now)) App_SerialReject(5U);
          else if(strcmp(p,"TUNE?")==0) { g_turn_tune_query_pending=1U;g_serial_motion_accepted++; }
@@ -373,9 +404,27 @@
          else { g_turn_tune_rearm_request=1U;g_serial_motion_accepted++; }
      }
      else if (strcmp(p, "STOP") == 0)
-@@ -1011,6 +1078,9 @@
+@@ -291,6 +397,9 @@ static void App_SerialMotionCommand(char *line)
+     {
+         AppMotion_SetStartPermit(0U);
+ #if APP_TEST_MODE == 3U
++#if APP_TURN_TUNE_ACTIVE
++        g_cancel_source_tag=APP_CANCEL_SOURCE_SERIAL_STOP;
++#endif
+         App_CombinedTestStop(1U);
+ #else
+         if ((g_forward_hold.phase == HR_WAIT) || (g_forward_hold.phase == HR_RUN) ||
+@@ -347,6 +456,7 @@ static void App_SerialMotionCommand(char *line)
+         {
+             AppMotion_SetStartPermit(1U); s_serial_keepalive_ms = now;
+ #if APP_TURN_TUNE_ACTIVE
++            g_cancel_source_tag=APP_CANCEL_SOURCE_UNKNOWN;
+             g_turn_tune_locked_kp_milli=g_turn_tune_staged_kp_milli;
+             g_turn_tune_locked_kd_milli=g_turn_tune_staged_kd_milli;
+ #endif
+@@ -1011,6 +1121,9 @@ void AppSerial_Telemetry(void)
  {
-         /* ÂÖàÂ∞ùËØïÂΩìÂâçÁä∂ÊÄÅÔºõËØäÊñ≠Âè™Áî®ÊàêÂäüÁä∂ÊÄÅ‰πãÂêéÁöÑÁ©∫Ê°£„ÄÇ */
+         /* œ»≥¢ ‘µ±«∞◊¥Ã¨£ª’Ô∂œ÷ª”√≥…π¶◊¥Ã¨÷Æ∫Ûµƒø’µµ°£ */
          App_SerialMotionTelemetry();
 +#if APP_TURN_TUNE_ACTIVE
 +        App_TurnTuneFlushEvents((uint32_t)xTaskGetTickCount());
@@ -383,9 +432,10 @@
          if(!VEHICLE_INTEGRATED_ENABLE)AppMotion_Stage1Telemetry();
          if(!VEHICLE_INTEGRATED_ENABLE)AppMotion_Stage1CodeTelemetry();
          if(!VEHICLE_INTEGRATED_ENABLE)App_RuntimeRouteTelemetry();
+diff --git a/CHASSIS/USER/turn_brake.h b/CHASSIS/USER/turn_brake.h
 --- a/CHASSIS/USER/turn_brake.h
 +++ b/CHASSIS/USER/turn_brake.h
-@@ -28,7 +28,7 @@
+@@ -28,7 +28,7 @@ static __inline void TurnBrake_Init(TurnBrake *s,uint32_t now,float yaw,float an
      s->angle=fabsf(angle);s->direction=angle>0.0f?1.0f:-1.0f;
      s->speed_limit=speed;s->lookahead_s=0.7f;
      s->tail_kp_milli=(tail_kp_milli>=2000U && tail_kp_milli<=3000U) ? tail_kp_milli : 2000U;
@@ -394,3 +444,29 @@
  #if APP_TURN90_90_ACTIVE
      {
          MotionProfileLimits limits={190.0f,1000.0f,12000.0f};
+diff --git a/CHASSIS/USER/app_heading_runtime.c b/CHASSIS/USER/app_heading_runtime.c
+--- a/CHASSIS/USER/app_heading_runtime.c
++++ b/CHASSIS/USER/app_heading_runtime.c
+@@ -58,6 +58,9 @@ void App_HeadingRuntimeTrip(uint32_t cause)
+     if (g_heading_exec_trip == 0U)
+     {
+         now = (uint32_t)xTaskGetTickCount();
++#if APP_TURN_TUNE_ACTIVE
++        if (cause == 1U) App_TurnTuneCancelSnapshot(cause,0U,g_heading_exec_request);
++#endif
+         AppMotion_InternalFaultCapture(cause);
+         g_heading_fault_phase = g_heading_exec_phase;
+         g_heading_fault_tick_ms = now;
+@@ -289,7 +292,12 @@ void App_HeadingRuntimeStep(const AppHeadingRuntimeInputs *inputs)
+     }
+     if ((request == 2U) &&
+         ((g_heading_exec_phase == HR_WAIT) || (g_heading_exec_phase == HR_RUN)))
++    {
++#if APP_TURN_TUNE_ACTIVE
++        App_TurnTuneCancelSnapshot(1U,0U,request);
++#endif
+         App_HeadingRuntimeTrip(1U);
++    }
+     if ((request == 1U) && (g_heading_exec_phase == HR_IDLE))
+     {
+         s_heading_exec_relative = g_heading_exec_relative_deg;

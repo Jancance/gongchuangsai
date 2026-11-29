@@ -21,7 +21,7 @@ MATLAB R2020a的D=0 P-first结果复用既有 `_speed_upgrade_work_20261125/head
 
 R检查 `RUN-01/04/07`、`FIELD-06`、`PWR-01`。此固件属于隔离调试入口，不能据此改变比赛自主运行规则或场地限制。E检查 `MOT-02`、`RUN-06`。Q `FIELD-05`、`OBS-03`、`QR-04` 继续待技术答疑确认。
 
-未开串口、未下载、未复位、未操作硬件、未提交。候选等待独立源码和构建复核。现场运行应由用户通过PC13执行，host端只用既有 `p1_serial_motion.py --action monitor --port COM17 --mode 3` 被动保存原始日志。当前轮没有启动monitor。
+独立源码与构建复核已通过。未开串口、未下载、未复位、未操作硬件。后续现场运行由用户通过PC13执行，host端只用既有 `p1_serial_motion.py --action monitor --port COM17 --mode 3` 被动保存原始日志；本轮没有启动monitor。
 
 ## 文件
 
@@ -30,3 +30,18 @@ R检查 `RUN-01/04/07`、`FIELD-06`、`PWR-01`。此固件属于隔离调试入�
 - Offline构建日志：`3.stm32f407工程/turn_candidate_offline_20261129.log`
 - 源合同检查：`../../turn_cw_live_20261127/software_check_20261129/source_contract_check.py`
 - 被动日志解析和样例测试：`../../turn_cw_live_20261127/software_check_20261129/summarize_turn_monitor.py`、`test_turn_monitor.py`
+
+
+## CXL1取消来源诊断追加（2026-11-29）
+
+活动态首次cause=1会在请求及状态清理前锁存13字段快照，heading首次trip入口保留兜底。Combined request和heading request分别在被消费或清零前取局部值。终态STOP早退不会生成假取消帧。锁存路径只复制定长字段，CXL1格式化、CRC和发送放在既有诊断窗口。pending保留首条快照，USART忙时重试。PC13 abort、串口STOP、MotionStop的source tag为1、2、3；PC13和串口START每次启动重置为UNKNOWN=0。
+
+字段顺序为设备tick、trip原因、turn-local状态、combined状态、触发时combined request、触发时heading request、KEY事件计数、PC13原始电平、原始边沿tick、按下tick、释放tick、串口运动状态、source tag。帧为CXL1加13个十进制字段及CRC16。TMQ模式和monitor入口未改，未知帧仍保留在raw捕获中。
+
+最终Keil Integrated/Offline均0错误、0警告。15项D0合同、12项CXL1合同和现有TURN1 CRC/tick-wrap解析测试通过。源码GBK/CRLF检查通过。完整源码/AXF/build log SHA见manifest，构建日志为隔离工程下cxl1_integrated_build.log和cxl1_offline_build.log。
+
+问题根因仍未知。任务输入描述的运行有KEY1 event1启动tick约201287，约1.1秒后trip=1、随后trip3/VM关闭；但本机可定位的两份08:10:20和08:20:12 monitor JSONL未包含KEY1帧。两份文件都记录HF1 trip=1/phase2/backend cause0、source_valid=1、HWT年龄新鲜、UART错误0、遥测轮速全0，之后trip3/backend cause9且VM/PE2关闭。11月27日可解析CW/CCW运行均为trip0正常完成、VM/PE2保持开启，不能证明同一故障。用户补充reference10及旧旋转也出现类似VM短开关现象，尚无对应原始日志可核。
+
+软件入口差异已核实：当前旋转候选APP_TURN_TUNE_ACTIVE分支将PC13分别处理为首次启动、运行中再次取消、成功后关闭VM，并记录KEY1；reference10对应分支直接置combined cancel request；普通heading-session分支按TEST_MODE将取消写入combined或heading request。这个差异尚不足以解释trip，不能当作根因结论或修复。CXL1仅为下次复现增加记录。
+
+规则核对R RUN-01/04/07、FIELD-06、PWR-01；E MOT-02、RUN-06；Q FIELD-05、OBS-03、QR-04仍待技术答疑。纯诊断改动不需要MATLAB。未开COM、未发TX、未下载、未复位或动车。

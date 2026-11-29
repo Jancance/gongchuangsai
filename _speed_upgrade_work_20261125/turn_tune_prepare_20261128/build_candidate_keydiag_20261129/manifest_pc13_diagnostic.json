@@ -21,50 +21,49 @@
       "sha256": "500ff007565456197fb4394ed118cdef3b0d9dae2aff929fec76d6285358c3a4"
     },
     "CHASSIS/USER/app_motion_runtime.c": {
-      "bytes": 52740,
-      "sha256": "cf016b0b30a86aefe5db43a5ba8fdf45576a1fed956149e0c2edd3b3897187b3"
+      "bytes": 53089,
+      "sha256": "80b7e50634d229a165468f4718e0260a100c86a949ad966082732fbc06911f8c"
     },
     "CHASSIS/USER/app_serial_internal.h": {
-      "bytes": 1622,
-      "sha256": "de63c48a1b0b212a2a35ed261243a5d3e8627f8a802f47d8547c8bfd0d7b8f4e"
+      "bytes": 1927,
+      "sha256": "d96a1f9a06987dd6968cafa9af6fad99225988808c85a55d0f49289e6256e8fb"
     },
     "CHASSIS/USER/app_serial_runtime.c": {
-      "bytes": 56560,
-      "sha256": "28569f06d9a7484a70059a72521e5981c689e67151134ba5dc79eb09c188616f"
+      "bytes": 58721,
+      "sha256": "4fbd05d547566e3bd1c99ca4cd353bf4e2f66f96ace26bd00a8c5b0b9bb56c32"
     },
     "CHASSIS/USER/turn_brake.h": {
       "bytes": 5154,
       "sha256": "2109f0e3a6999a97b581287acfd3cbb563c511f132415eab23be0507534ff3b7"
+    },
+    "CHASSIS/USER/app_heading_runtime.c": {
+      "bytes": 22588,
+      "sha256": "0b31a8d4eb5a6683d09544e6a5e1ceebef052c23c996e566880af3439c79faca"
     }
   },
   "builds": {
     "Vehicle_Integrated": {
       "errors": 0,
-      "warnings": 4,
-      "axf_sha256": "84067750a854836325fe9306761595776d680310795c9d6e60d0c206fa4e0bcc",
-      "axf_bytes": 1599572,
-      "log_sha256": "5abdc6658e502d67af585c69c140946f2aa7eefde9709c91e6f6a0f7a344adf7",
-      "warning_sources": [
-        "CHASSIS/USER/lift_ruler_adapter.c x3",
-        "CHASSIS/USER/source_prepare.inc x1"
-      ]
+      "warnings": 0,
+      "axf_sha256": "d52a6ad5299abf5a14747b2565b39ca62724500d40968f89379ab885aef9ae3f",
+      "axf_bytes": 1601784,
+      "log_sha256": "30f2815772d75f85b35eadb9d8998d88343c73d5261bb6aeec9bfddea827549a",
+      "warning_sources": []
     },
     "Vehicle_Offline": {
       "errors": 0,
-      "warnings": 3,
-      "axf_sha256": "554090c50c8a5d49e36817c30b40968db2f1e3679d9ea096d0e661b18df44f3d",
-      "axf_bytes": 1517272,
-      "log_sha256": "b3d67e1749744ba0853c222c006fbeb9aa3bf7cdafee1390b9573922f1ba9af2",
-      "warning_sources": [
-        "CHASSIS/USER/lift_ruler_adapter.c x3"
-      ]
+      "warnings": 0,
+      "axf_sha256": "f7fe90b10b5e8f36628f3885b9d6effa1d83b2d0bc0310efd5f3c5824461920b",
+      "axf_bytes": 1519480,
+      "log_sha256": "5aeaf26e82ae66363fa2bdc2475b61292caf7222bfb691755a0c4315b2420ce0",
+      "warning_sources": []
     }
   },
   "verification": {
-    "source_contract_checks": "15/15 passed",
-    "monitor_parser": "CRC16 and wrap-safe tick test passed, including 750 ms synthetic boundary",
+    "source_contract_checks": "15/15 D0 contracts and 12/12 CXL1 cancel-source contracts passed",
+    "monitor_parser": "existing TURN1 CRC/tick-wrap test passed; CXL1 wire field order and CRC placement covered by source contract; passive monitor retains unknown frames in raw capture",
     "matlab": "R2020a existing D=0 P-first sweep reused; 18 modeled cases, 6 terminal passes; first arrival 1.79-2.04 s; none meet 0.75 s",
-    "serial_or_download": "not performed"
+    "serial_or_download": "not performed; no port opened, no TX, no download or reset"
   },
   "runtime_semantics": {
     "plan": "TURN90PD2 / CW90 plan 21 / one action",
@@ -72,7 +71,31 @@
     "D_milli": 0,
     "wireless_TUNE_numeric_writes": "rejected; TUNE? remains read-only",
     "pc13": "first accepted event starts once; event while running cancels via existing safe stop; successful done holds VM/session; next event only clears VM request and calls Power_Disable; no rearm or session clear",
-    "measurement": "KEY1 accepted-event device tick to TURN1 validated-completion device tick, uint32 wrap-safe milliseconds; 750 ms is field measurement target, not model/build claim"
+    "measurement": "KEY1 accepted-event device tick to TURN1 validated-completion device tick, uint32 wrap-safe milliseconds; 750 ms is field measurement target, not model/build claim",
+    "cancel_diagnostic": "first cause=1 cancellation snapshot latches before request/state cleanup; CombinedTestStep and HeadingRuntimeStep preserve their local request values. First-snapshot pending prevents overwrite. Snapshot copies 13 uint32 fields only; existing diagnostic window formats CXL1 and computes CRC outside stop path, retries until USART accepts the frame.",
+    "cancel_source_tags": {
+      "0": "UNKNOWN",
+      "1": "PC13_ABORT",
+      "2": "RC1_SERIAL_STOP",
+      "3": "MotionStop"
+    },
+    "cxl1_fields": [
+      "device_tick",
+      "trip_cause",
+      "turn_local_state",
+      "combined_state",
+      "combined_request_at_trigger",
+      "heading_request_at_trigger",
+      "key_event_count",
+      "key_raw_level",
+      "key_raw_edge_tick",
+      "key_press_tick",
+      "key_release_tick",
+      "serial_motion_state",
+      "cancel_source_tag"
+    ],
+    "terminal_stop": "completed terminal state returns before cancellation snapshot; no false CXL1 on post-completion STOP",
+    "root_cause": "unknown; instrumentation records the next occurrence and does not repair the trip"
   },
   "requirements": {
     "R": [
@@ -97,7 +120,7 @@
     "serial_port_opened": false,
     "host_monitor_started": false,
     "hardware_run": false,
-    "committed": false
+    "committed": true
   },
   "verification_artifacts": {
     "source_contract_check.py": {
@@ -129,6 +152,27 @@
       "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\REPORT.md",
       "bytes": 2535,
       "sha256": "95f4f7d8487bc174fc1688d5a528bf274a3a583961df468fa12d5701b9ed3f23"
+    },
+    "keydiag_source_contract_check.py": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\keydiag_source_contract_check.py",
+      "bytes": 3413,
+      "sha256": "f124f682758053e5eca0413d1e8c02df8fe02202c05f67125fd4172fba9ad74f"
+    },
+    "cxl1_integrated_build.log": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\3.stm32f407工程\\\\cxl1_integrated_build.log",
+      "bytes": 360,
+      "sha256": "30f2815772d75f85b35eadb9d8998d88343c73d5261bb6aeec9bfddea827549a"
+    },
+    "cxl1_offline_build.log": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\3.stm32f407工程\\\\cxl1_offline_build.log",
+      "bytes": 351,
+      "sha256": "5aeaf26e82ae66363fa2bdc2475b61292caf7222bfb691755a0c4315b2420ce0"
+    },
+    "keydiag_pc13.patch": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\keydiag_pc13.patch",
+      "bytes": 22179,
+      "sha256": "432ced68c44fb3cd0218b19c72121773bcc054f5a4cded74bb40676c754407ed"
     }
-  }
+  },
+  "candidate_source_path": "_speed_upgrade_work_20261125/turn_tune_prepare_20261128/build_candidate_keydiag_20261129/3.stm32f407工程"
 }
