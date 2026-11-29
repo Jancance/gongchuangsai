@@ -1,0 +1,26 @@
+{
+  "readback": {
+    "identity": "TURN90PCCW210",
+    "field_mode": 3,
+    "integrated_enable": 0,
+    "stage1_enable": 0,
+    "test_mode": 3,
+    "turn90_active": 1,
+    "max_rpm": 210,
+    "rpm_to_raw": 1,
+    "plan": 20,
+    "staged_milli": 2430,
+    "locked_milli": 2430,
+    "staged_d_milli": 0,
+    "locked_d_milli": 0,
+    "tmq_seq": 6261,
+    "tmq_tick": 614629,
+    "backend_session": 6,
+    "remote_state": 0,
+    "combined_state": 0
+  },
+  "idle": true,
+  "tx_verbs": [
+    "TUNE?"
+  ]
+}
