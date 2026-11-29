@@ -14,7 +14,7 @@ checks = {
     'd0_default_runtime': 'g_turn_tune_staged_kd_milli=g_turn_tune_locked_kd_milli=0U' in SERIAL,
     'd0_turn_brake_accepts_zero': '(tail_kd_milli<=1000U) ? tail_kd_milli : 300U;' in BRAKE,
     'd0_reaches_turn_brake': 'input.tail_kd_milli = g_turn_tune_locked_kd_milli;' in (CANDIDATE / 'CHASSIS' / 'USER' / 'app_heading_runtime.c').read_bytes().decode('gbk'),
-    'wireless_pd_numeric_rejected': 'else App_SerialReject(6U); /* Numeric TUNE/TUNED writes are disabled in this candidate. */' in SERIAL,
+    'wireless_pd_numeric_bounded_with_d0': 'if(!valid || *q || (is_d ? (value>1000U) : (value<2000U || value>3000U)))' in SERIAL and 'g_turn_tune_staged_kd_milli=(uint16_t)value;' in SERIAL,
     'pc13_requests_single_start': 'AppMotion_SetStartPermit(1U);g_combined_test.request=1U;' in SERIAL and 'DEBUG_PLAN_TURN_CW90_90' in SERIAL,
     'key_event_records_post_action_request': INPUT.index('App_TurnTuneLocalKey(key.event_tick)') < INPUT.index('request=g_combined_test.request;', INPUT.index('App_TurnTuneLocalKey(key.event_tick)')),
     'pc13_running_cancel': 'g_combined_test.request=2U;g_turn_tune_local_state=3U;' in SERIAL,

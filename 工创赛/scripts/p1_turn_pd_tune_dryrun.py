@@ -9,7 +9,7 @@ import sys
 import time
 
 P_CANDIDATES = (2000, 2250, 2500, 2750, 3000)
-D_CANDIDATES = (300, 100, 200, 500, 700, 1000)
+D_CANDIDATES = (0, 100, 200, 300, 500, 700, 1000)
 CANDIDATES = tuple((kp, kd) for kp in P_CANDIDATES for kd in D_CANDIDATES)
 PLANS = {"cw": 21, "ccw": 20}
 IDENTITY = "TURN90PD2"
@@ -17,6 +17,8 @@ FRESH_SEQ_DELTA_MAX = 5
 FRESH_TICK_DELTA_MAX_MS = 500
 FRESH_STREAM_FRAME_COUNT = 5
 FRESH_STREAM_STABILITY_S = 0.4
+TURN_MOTION_TARGET_MS = 750
+STOP_CONFIRM_TIMEOUT_S = 1.0
 
 
 def rc1(seq, tick, verb):
@@ -53,8 +55,76 @@ def valid_profile_readback(record, direction):
     kd = record["staged_d_milli"]
     return (valid_readback(record, direction, (kp, kd)) and
             2000 <= record["locked_milli"] <= 3000 and
-            100 <= record["locked_d_milli"] <= 1000 and
+            0 <= record["locked_d_milli"] <= 1000 and
             record["remote_state"] == 0 and record["combined_state"] == 0)
+
+
+def _tick_delta(later, earlier):
+    return (int(later)-int(earlier)) & 0xFFFFFFFF
+
+
+class TurnMotionTiming:
+    """Measure yaw-motion onset through a settled target, excluding power-up latency."""
+    def __init__(self):
+        self.first_active_tick = None
+        self.initial_yaw_mdeg = None
+        self.motion_start_tick = None
+        self.target_tick = None
+        self.stable_tick = None
+        self.stable_samples = 0
+        self.peak_abs_rate_dps = 0.0
+        self.last_seq = None
+        self.last_tick = None
+
+    def feed(self, record):
+        if self.last_seq is not None:
+            seq_delta = (record["seq"]-self.last_seq) & 0xFFFFFFFF
+            tick_delta = _tick_delta(record["tick_ms"], self.last_tick)
+            if not (0 < seq_delta <= FRESH_SEQ_DELTA_MAX and
+                    0 < tick_delta < FRESH_TICK_DELTA_MAX_MS):
+                raise RuntimeError("TMQ sequence/tick did not advance during motion")
+        self.last_seq = record["seq"]
+        self.last_tick = record["tick_ms"]
+        if (self.first_active_tick is None and record["phase"] == 2 and
+                record["remote_state"] == 2 and record.get("sequence_state") == 1):
+            self.first_active_tick = record["tick_ms"]
+            self.initial_yaw_mdeg = record["yaw_mdeg"]
+        if self.initial_yaw_mdeg is None:
+            return
+        delta = ((record["yaw_mdeg"]-self.initial_yaw_mdeg+180000) % 360000)-180000
+        if self.motion_start_tick is None and abs(delta) >= 500:
+            self.motion_start_tick = record["tick_ms"]
+        if self.motion_start_tick is None:
+            return
+        self.peak_abs_rate_dps = max(self.peak_abs_rate_dps, abs(record["rate_mdps"])/1000.0)
+        if abs(record["error_mdeg"]) <= 1000 and abs(record["rate_mdps"]) <= 3000:
+            if self.target_tick is None:
+                self.target_tick = record["tick_ms"]
+            self.stable_samples += 1
+            if self.stable_samples >= 3 and self.stable_tick is None:
+                self.stable_tick = record["tick_ms"]
+        else:
+            self.stable_samples = 0
+
+    def finish(self, terminal_tick):
+        if self.motion_start_tick is None:
+            return {"motion_start_tick": None, "motion_stable_tick": None,
+                    "motion_start_delay_ms": None, "motion_to_target_ms": None,
+                    "motion_to_stable_ms": None, "motion_to_terminal_ms": None,
+                    "motion_target_ms": TURN_MOTION_TARGET_MS, "motion_target_met": False,
+                    "peak_abs_rate_dps": self.peak_abs_rate_dps}
+        return {"motion_start_tick": self.motion_start_tick,
+                "motion_stable_tick": self.stable_tick,
+                "motion_start_delay_ms": _tick_delta(self.motion_start_tick, self.first_active_tick),
+                "motion_to_target_ms": (_tick_delta(self.target_tick, self.motion_start_tick)
+                                         if self.target_tick is not None else None),
+                "motion_to_stable_ms": (_tick_delta(self.stable_tick, self.motion_start_tick)
+                                         if self.stable_tick is not None else None),
+                "motion_to_terminal_ms": _tick_delta(terminal_tick, self.motion_start_tick),
+                "motion_target_ms": TURN_MOTION_TARGET_MS,
+                "motion_target_met": (self.target_tick is not None and
+                    _tick_delta(self.target_tick, self.motion_start_tick) <= TURN_MOTION_TARGET_MS),
+                "peak_abs_rate_dps": self.peak_abs_rate_dps}
 
 
 class Sweep:
@@ -103,15 +173,19 @@ class Sweep:
             if result.get("complete") is not True:
                 out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "run_failed", "evidence": result})
                 break
+            if result.get("motion_to_target_ms") is None:
+                out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "motion_measurement_missing", "evidence": result})
+                break
             if not self.driver.rearm():
                 out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "rearm_failed"})
                 break
-            out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": "complete", **result})
+            status = "complete" if result.get("motion_target_met") is True else "target_missed"
+            out.append({"kp_milli": kp_milli, "kd_milli": kd_milli, "status": status, **result})
         passing = [r for r in out if r["status"] == "complete"]
         if passing:
-            best = min(passing, key=lambda r: (r.get("duration_ms", float("inf")), abs(r.get("final_error_mdeg", 2**31))))
+            best = min(passing, key=lambda r: (r.get("motion_to_target_ms", float("inf")), r.get("motion_to_stable_ms", float("inf")), abs(r.get("final_error_mdeg", 2**31))))
             return {"direction": direction, "runs_per_candidate": 1, "candidate_limit": len(candidates),
-                    "results": out, "best_in_this_batch_only": {"kp_milli":best["kp_milli"],"kd_milli":best["kd_milli"]}}
+                    "results": out, "best_in_this_batch_only": {"kp_milli":best["kp_milli"],"kd_milli":best["kd_milli"],"motion_to_target_ms":best["motion_to_target_ms"],"motion_to_stable_ms":best["motion_to_stable_ms"],"motion_to_terminal_ms":best["motion_to_terminal_ms"],"motion_target_met":best["motion_target_met"]}}
         return {"direction": direction, "runs_per_candidate": 1, "candidate_limit": len(candidates),
                 "results": out, "best_in_this_batch_only": None}
 
@@ -148,6 +222,8 @@ class SerialDriver:
         self.selected_plan = None
         self.started = False
         self.stopped = False
+        self.run_completed = False
+        self.stop_request_status = None
         self.run_timeout_s = run_timeout_s
         self.live_console = transport is None
 
@@ -179,6 +255,7 @@ class SerialDriver:
                     self.event("parse_error", error=str(exc))
                     continue
                 if record is not None:
+                    contiguous = True
                     if self.latest is not None:
                         seq_delta = (record["seq"] - self.latest["seq"]) & 0xFFFFFFFF
                         tick_delta = (record["tick_ms"] - self.latest["tick_ms"]) & 0xFFFFFFFF
@@ -188,15 +265,20 @@ class SerialDriver:
                             self.tmq_stream_streak = min(FRESH_STREAM_FRAME_COUNT,
                                                           self.tmq_stream_streak + 1)
                         else:
+                            contiguous = False
                             self.tmq_stream_streak = 1
                             self.tmq_stream_since = now
                             self.event("tmq_discontinuity", previous_seq=self.latest["seq"],
                                        previous_tick=self.latest["tick_ms"], seq=record["seq"],
                                        tick_ms=record["tick_ms"], seq_delta=seq_delta,
                                        tick_delta=tick_delta)
+                            if self.started and not self.stopped:
+                                raise RuntimeError("TMQ sequence/tick discontinuity during motion")
                     else:
+                        contiguous = False
                         self.tmq_stream_streak = 1
                         self.tmq_stream_since = now
+                    record["_stream_contiguous"] = contiguous
                     self.tmq_stream_synced = (
                         self.tmq_stream_streak >= FRESH_STREAM_FRAME_COUNT and
                         self.tmq_stream_since is not None and
@@ -224,7 +306,7 @@ class SerialDriver:
                 r["vm_request"] == 0 and r["pe2_active"] == 0 and r["remote_state"] == 0 and
                 all(r[f"rpm{i}"] == 0 for i in range(1,5)))
 
-    def _tmq(self, timeout=1.0, allow_heading_warmup=False):
+    def _tmq(self, timeout=1.0, allow_heading_warmup=False, allow_stopped_fault=False):
         deadline = time.monotonic() + timeout
         while True:
             left = deadline - time.monotonic()
@@ -235,10 +317,14 @@ class SerialDriver:
                     self.event("stale_queued_tmq_skipped", seq=record["seq"],
                                latest_seq=self.latest["seq"] if self.latest else None)
                     continue
+                if self.started and not self.stopped and not record.get("_stream_contiguous", False):
+                    raise RuntimeError("TMQ sequence/tick discontinuity during motion")
                 if self.initial_rejected is None: self.initial_rejected = record["remote_rejected"]
                 elif record["remote_rejected"] != self.initial_rejected:
                     raise RuntimeError("remote command rejected")
                 if not self._healthy(record):
+                    if allow_stopped_fault and self._software_stop_confirmed(record):
+                        return record
                     faults = ("trip", "can_fault", "rtos_fault", "safety_fault", "backend_cause",
                               "can_guard_cause", "link_lost")
                     warming = (allow_heading_warmup and record.get("source_valid") == 0 and
@@ -332,7 +418,7 @@ class SerialDriver:
 
     def _keep_if_due(self):
         now = time.monotonic()
-        if self.started and now - self.last_keep >= 0.2:
+        if self.started and not self.stopped and now - self.last_keep >= 0.2:
             self._write("KEEP", self.start_token)
             self.last_keep = now
 
@@ -349,11 +435,51 @@ class SerialDriver:
     def _stop_best_effort(self):
         if self.started and not self.stopped and self.start_token:
             self.stopped = True
+            if self.latest:
+                self.stop_request_status = (self.latest["seq"], self.latest["tick_ms"])
             try: self._write("STOP", self.start_token)
             except Exception as exc: self.event("stop_write_failed", error=repr(exc))
 
+    @staticmethod
+    def _software_stop_confirmed(r):
+        return (r.get("remote_state") == 3 and r.get("phase") in (3,4,5) and
+                r.get("backend_active") == 0 and r.get("stop_mask") == 15 and
+                [r.get(f"rpm{i}") for i in range(1,5)] == [0,0,0,0])
+
+    def _stop_confirmation_is_current(self, r):
+        if not self._software_stop_confirmed(r):
+            return False
+        if self.start_token and (r.get("token_seq"),r.get("token_tick")) != self.start_token:
+            return False
+        if self.stop_request_status:
+            seq_delta = _tick_delta(r["seq"], self.stop_request_status[0])
+            tick_delta = _tick_delta(r["tick_ms"], self.stop_request_status[1])
+            if (not 0 < seq_delta < 0x80000000 or
+                    not 0 < tick_delta <= 2000):
+                return False
+        return True
+
+    def _confirm_stop(self, timeout=STOP_CONFIRM_TIMEOUT_S):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                r = self._tmq(min(0.3, deadline-time.monotonic()), allow_stopped_fault=True)
+            except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
+                self.event("stop_confirmation_wait", error=str(exc))
+                continue
+            if self._stop_confirmation_is_current(r):
+                self.event("stop_confirmed", seq=r["seq"], tick_ms=r["tick_ms"],
+                           phase=r["phase"], token_seq=r["token_seq"],token_tick=r["token_tick"],
+                           stop_mask=r["stop_mask"],
+                           feedback_rpm=[r[f"rpm{i}"] for i in range(1,5)])
+                return True
+        self.event("stop_confirmation_missing")
+        return False
+
     def run_once(self, plan, kp_milli, kd_milli):
         before = self.latest["remote_rejected"] if self.latest else None
+        motion_timing = TurnMotionTiming()
+        self.run_completed = False
         try:
             if plan != self.plan or not self._select_plan(): raise RuntimeError("plan selection failed")
             if not self._idle(self.latest):
@@ -368,6 +494,7 @@ class SerialDriver:
             deadline = self.started_at + self.run_timeout_s
             while time.monotonic() < deadline:
                 r = self._tmq(0.25)
+                motion_timing.feed(r)
                 if r["remote_state"] == 2 and not locked:
                     self._query_locked(kp_milli,kd_milli); locked = True
                 terminal = (r["sequence_state"]==3 and r["sequence_completed"]==1 and r["phase"]==3 and
@@ -377,17 +504,19 @@ class SerialDriver:
                     r["remote_result"]==2 and r["debug_plan_id"]==plan)
                 if terminal:
                     if not locked: self._query_locked(kp_milli,kd_milli)
+                    self.run_completed = True
                     return {"complete":True,"parameter_locked":True,"identity":IDENTITY,
                         "field_mode":3,"plan":plan,"locked_milli":kp_milli,"locked_d_milli":kd_milli,
                         "backend_state":9,"backend_result":1,"backend_active":0,"stop_mask":15,
                         "feedback_rpm":[0,0,0,0],"trip":0,"cause":0,
                         "duration_ms":round((time.monotonic()-self.started_at)*1000),
-                        "final_error_mdeg":r["error_mdeg"]}
+                        "final_error_mdeg":r["error_mdeg"], **motion_timing.finish(r["tick_ms"])}
                 self._keep_if_due()
             raise TimeoutError("single rotation timeout")
         except (OSError, TimeoutError, RuntimeError, ValueError) as exc:
             self._stop_best_effort()
-            self.event("run_failed", error=str(exc))
+            stop_confirmed = self._confirm_stop()
+            self.event("run_failed", error=str(exc), stop_confirmed=stop_confirmed)
             return {"complete":False,"parameter_locked":False,"identity":IDENTITY,
                     "field_mode":3,"plan":plan,"locked_milli":None,"locked_d_milli":None,
                     "backend_state":self.latest.get("backend_state") if self.latest else None,
@@ -396,8 +525,13 @@ class SerialDriver:
                     "stop_mask":self.latest.get("stop_mask") if self.latest else None,
                     "feedback_rpm":[self.latest.get(f"rpm{i}") for i in range(1,5)] if self.latest else None,
                     "trip":self.latest.get("trip") if self.latest else None,
-                    "cause":self.latest.get("backend_cause") if self.latest else None,"error":str(exc)}
+                    "cause":self.latest.get("backend_cause") if self.latest else None,
+                    "stop_confirmed":stop_confirmed,
+                    **motion_timing.finish(self.latest.get("tick_ms",0) if self.latest else 0),"error":str(exc)}
         finally:
+            if self.started and not self.run_completed and not self.stopped:
+                self._stop_best_effort()
+                self._confirm_stop()
             self.started=False
 
     def rearm(self):
@@ -418,12 +552,12 @@ class SerialDriver:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="both")
+    ap.add_argument("--direction", choices=("cw", "ccw", "both"), default="cw")
     ap.add_argument("--tune-axis", choices=("p", "d"), default="p")
     ap.add_argument("--fixed-p", type=int, choices=P_CANDIDATES, default=2000)
-    ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=300)
+    ap.add_argument("--fixed-d", type=int, choices=D_CANDIDATES, default=0)
     ap.add_argument("--start-index", type=int, default=0, help="Start at one candidate in the selected axis")
-    ap.add_argument("--max-candidates", type=int, choices=range(1, 6), default=5)
+    ap.add_argument("--max-candidates", type=int, choices=range(1, 6), default=1)
     ap.add_argument("--runs-per-candidate", type=int, choices=(1,), default=1)
     ap.add_argument("--execute", action="store_true", help="Open serial only with an explicit --port")
     ap.add_argument("--port", help="Explicit Windows COM port; no default port")
@@ -432,6 +566,8 @@ def main():
     args = ap.parse_args()
     if bool(args.execute) != bool(args.port):
         ap.error("live use requires both --execute and --port; default is dry-run")
+    if args.execute and (args.direction == "both" or args.max_candidates != 1):
+        ap.error("live use runs exactly one direction and one PD candidate per invocation")
     directions = ("cw", "ccw") if args.direction == "both" else (args.direction,)
     axis_values = P_CANDIDATES if args.tune_axis=="p" else D_CANDIDATES
     if args.start_index < 0 or args.start_index >= len(axis_values):
@@ -445,7 +581,7 @@ def main():
                             "candidates_pd_milli": [{"kp":p,"kd":kd} for p,kd in candidate_pairs],
                             "runs_per_candidate": 1} for direction in directions],
             "stop_on_first_set_readback_run_or_rearm_failure": True,
-            "ranking": "best in this tested batch only; no global optimum claim"}
+            "ranking": "motion onset to first settled target sample (750 ms target), then 3-sample stable time and final error; tested batch only"}
     else:
         result = {"mode":"explicit_live_request","port":args.port,"results":[]}
         for direction in directions:

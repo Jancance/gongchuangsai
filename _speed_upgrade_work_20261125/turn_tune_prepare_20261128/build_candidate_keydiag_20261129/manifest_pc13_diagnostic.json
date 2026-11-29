@@ -1,6 +1,6 @@
 {
   "date": "2026-11-29",
-  "purpose": "isolated TURN90PD2 CW90 single-run candidate with PC13 start, in-motion abort, successful-completion VM hold, second-PC13 disable, and D=0",
+  "purpose": "isolated TURN90PD2 CW90/CCW90 trial candidate with PC13 diagnostics and bounded wireless terminal P/D tuning",
   "source_base": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程",
   "source_base_integrated_axf_sha256": "00045c79ed2eb3a60cf5b60d63f2c547828ee75313caec7c071313a08a791324",
   "project": {
@@ -29,8 +29,8 @@
       "sha256": "d96a1f9a06987dd6968cafa9af6fad99225988808c85a55d0f49289e6256e8fb"
     },
     "CHASSIS/USER/app_serial_runtime.c": {
-      "bytes": 58721,
-      "sha256": "4fbd05d547566e3bd1c99ca4cd353bf4e2f66f96ace26bd00a8c5b0b9bb56c32"
+      "bytes": 59736,
+      "sha256": "afa6cb83131d6901cb09b1ad87a4365ca40afa76a14336e69fc8914626717324"
     },
     "CHASSIS/USER/turn_brake.h": {
       "bytes": 5154,
@@ -45,38 +45,38 @@
     "Vehicle_Integrated": {
       "errors": 0,
       "warnings": 4,
-      "axf_sha256": "02e779a289cb02fbe70d0043d0735c0669e66cbc0f7df79d5cfc44cd33379690",
-      "axf_bytes": 1572496,
-      "log_sha256": "345de7054163dbd74986047f00142dba5d2c762e34e5688e20eda4277130a7ad",
-      "warning_sources": [
-        "CHASSIS/USER/lift_ruler_adapter.c x3",
-        "CHASSIS/USER/source_prepare.inc x1"
-      ]
+      "axf_sha256": "0b97435949b636758de6a06d032aca6e8fec1b7e9999d71f5e46dc4a7bf7c84a",
+      "axf_bytes": 1573400,
+      "log": "keil_integrated_d0_full_rebuild_20261129.log",
+      "log_sha256": "781c4d71a294b61032ea2dc747a9f36d338437f056826c078f0863c205f1b675",
+      "full_rebuild": true
     },
     "Vehicle_Offline": {
       "errors": 0,
       "warnings": 3,
-      "axf_sha256": "0534209af4741eb29148a6eb52092952a5e1aa7dfee44b2dca53a7050eb6e887",
-      "axf_bytes": 1512192,
-      "log_sha256": "eaa856dd42e5d446b4cdef9d8b2feb04fe638c6b09200ca9737c7b0416ea5b97",
-      "warning_sources": [
-        "CHASSIS/USER/lift_ruler_adapter.c x3"
-      ]
+      "axf_sha256": "0a5365d15655c5612de48937940d1a58ae7f5e6cc8403fc9d021d89b8d645336",
+      "axf_bytes": 1513104,
+      "log": "keil_offline_d0_full_rebuild_20261129.log",
+      "log_sha256": "8b1c021e62bd027fec216010d39dd48f50c6e46130a8308ff26c9f15eeba85ac",
+      "full_rebuild": true
     }
   },
   "verification": {
-    "source_contract_checks": "15/15 D0 contracts and 13/13 CXL1 plus radar-departure guard contracts passed",
+    "source_contract_checks": "15/15 D0, bounded wireless P/D, PC13 and CXL1 checks passed against build_candidate_keydiag_20261129",
     "monitor_parser": "TURN1 CRC/tick-wrap tests passed; captured CXL1 CRC 9D5D valid and raw frame retained",
     "matlab": "R2020a existing D=0 P-first sweep reused; 18 modeled cases, 6 terminal passes; first arrival 1.79-2.04 s; none meet 0.75 s",
-    "serial_or_download": "One passive COM17 capture: 2237 valid frames, sent_commands=0; fixed candidate not downloaded"
+    "serial_or_download": "One passive COM17 capture: 2237 valid frames, sent_commands=0; fixed candidate not downloaded",
+    "host_fake_transport_tests": "34/34 passed; includes D=0, duplicate/discontinuous TMQ abort, failure STOP confirmation with phases 3/4/5 bound to this ARM token and newer TMQ watermark, KeyboardInterrupt STOP, target-miss exclusion and one-live-run guard",
+    "keil_full_rebuild": "Vehicle_Integrated 0 errors/4 existing #111-D unreachable warnings; Vehicle_Offline 0 errors/3 existing #111-D unreachable warnings",
+    "patch_apply_check": "git apply --check passed against the documented build_candidate base"
   },
   "runtime_semantics": {
     "plan": "TURN90PD2 / CW90 plan 21 / one action",
     "P_milli": 2000,
     "D_milli": 0,
-    "wireless_TUNE_numeric_writes": "rejected; TUNE? remains read-only",
+    "wireless_TUNE_numeric_writes": "bounded P/D writes enabled only in idle or validated terminal state; D=0 accepted; TUNE? readback includes staged and locked values",
     "pc13": "first accepted event starts once; event while running cancels via existing safe stop; successful done holds VM/session; next event only clears VM request and calls Power_Disable; no rearm or session clear",
-    "measurement": "KEY1 accepted-event device tick to TURN1 validated-completion device tick, uint32 wrap-safe milliseconds; 750 ms is field measurement target, not model/build claim",
+    "measurement": "TMQ HWT yaw onset threshold 0.5 degrees; elapsed to first sample with abs(error)<=1 degree and abs(rate)<=3 degrees/s; three-sample stable and software terminal times reported separately; 750 ms is field-only",
     "cancel_diagnostic": "first cause=1 cancellation snapshot latches before request/state cleanup; CombinedTestStep and HeadingRuntimeStep preserve their local request values. First-snapshot pending prevents overwrite. Snapshot copies 13 uint32 fields only; existing diagnostic window formats CXL1 and computes CRC outside stop path, retries until USART accepts the frame.",
     "cancel_source_tags": {
       "0": "UNKNOWN",
@@ -101,7 +101,10 @@
     ],
     "terminal_stop": "completed terminal state returns before cancellation snapshot; no false CXL1 on post-completion STOP",
     "root_cause": "The first HR_RUN in APP_TURN_TUNE_ACTIVE enters the generic RadarServo_OnDeparture gate because APP_BASELINE40_ACTIVE is false. RadarServo_Init has no call site in this project, so g_radar_servo_state remains 0 and OnDeparture returns 0; CombinedTestStop(3) then calls HeadingRuntimeTrip(1), masking the real stop cause as trip=1.",
-    "radar_departure_fix": "Skip the unrelated radar-servo departure gate only for APP_TURN_TUNE_ACTIVE; other paths retain the gate."
+    "radar_departure_fix": "Skip the unrelated radar-servo departure gate only for APP_TURN_TUNE_ACTIVE; other paths retain the gate.",
+    "telemetry_integrity": "during active motion reject non-advancing, duplicate, out-of-order or discontinuous TMQ sequence/tick",
+    "failed_run_stop": "after failure or interruption, send best-effort STOP and wait up to 1 second for remote terminal phase 3/4/5, STOP mask 15, backend inactive, four zero RPM feedback, current ARM token match and a seq/tick newer than pre-STOP watermark; report confirmation separately from physical stop",
+    "recommendation": "only a candidate meeting the 750 ms motion target can be returned as a best candidate; slower terminal runs are target_missed"
   },
   "requirements": {
     "R": [
@@ -215,5 +218,51 @@
     "cxl1": "CXL1 tick=79747 cause=1 local_state=3 combined_state=4 combined_request=0 heading_request=0 key_event_count=1 source=UNKNOWN(0), CRC valid 9D5D",
     "first_fault": "trip=1 phase=2; HWT ages 16/17 ms; UART error counters 0; backend state=1/cause=0",
     "telemetry": "no nonzero RPM frames; terminal TMQ trip=3, backend cause=9; physical stop not verified"
+  },
+  "wireless_pd": {
+    "identity": "TURN90PD2",
+    "P_milli_range": [
+      2000,
+      3000
+    ],
+    "D_milli_range": [
+      0,
+      1000
+    ],
+    "default": {
+      "P_milli": 2000,
+      "D_milli": 0
+    },
+    "commands": {
+      "P": "TUNE2000..TUNE3000",
+      "D": "TUNED0000..TUNED1000",
+      "query": "TUNE?"
+    },
+    "start_locks_both_gains": true,
+    "motion_writes_rejected": true,
+    "live_invocation": "one direction and one candidate; user reviews log before next invocation",
+    "host_fake_transport_tests": 34
+  },
+  "host_tool": {
+    "path": "工创赛/scripts/p1_turn_pd_tune_dryrun.py",
+    "sha256": "da0bace3aac56564dd5a6e995d54f9f4437e6986b911873a8fee4d0db08bed3e"
+  },
+  "host_test": {
+    "path": "工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py",
+    "sha256": "a51c02efe8102640c3527388b606294389bbab0cde8a564244951473bd6c0bae",
+    "passed": 34
+  },
+  "patch_artifact": {
+    "path": "keydiag_pc13.patch",
+    "sha256": "548a2262099422b87d9385ef97887c9ab1c17ed1bee6b061b03328c2f7e6537e",
+    "applies_cleanly_to": "turn_tune_prepare_20261128/build_candidate/3.stm32f407工程"
+  },
+  "candidate_readme": {
+    "path": "README_PC13_DIAGNOSTIC.md",
+    "sha256": "a83f886c2a86e36aeceae24d765b53d5f952d70bab040a313a0f7237f9eb1fbd"
+  },
+  "field_guide": {
+    "path": "../FIELD_VALIDATION_GUIDE_PD075.md",
+    "sha256": "5e570499a5386f73079146b55c68a74296e9fd812b599e5bf5477b8ec75dc345"
   }
 }

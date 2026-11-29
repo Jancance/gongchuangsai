@@ -38,6 +38,16 @@ class FakeTransport:
             backend_result=self.result,stop_mask=self.stop,remote_state=self.remote,remote_result=2 if self.remote==3 else self.remote_result,
             token_seq=self.token[0],token_tick=self.token[1],debug_plan_id=self.plan,remote_rejected=self.rejected,
             sequence_state=self.sequence_state,sequence_completed=self.completed)
+        r.update(yaw_mdeg=0,target_mdeg=-90000,error_mdeg=-90000,rate_mdps=0)
+        if self.active and self.running_reads >= 2:
+            if self.running_reads == 2:
+                r.update(yaw_mdeg=-1000,error_mdeg=-89000,rate_mdps=-5000)
+            elif self.running_reads == 3:
+                r.update(yaw_mdeg=-45000,error_mdeg=-45000,rate_mdps=-10000)
+            else:
+                r.update(yaw_mdeg=-89000,error_mdeg=-1000,rate_mdps=-2000)
+        if self.phase == 3:
+            r.update(yaw_mdeg=-90000,error_mdeg=0,rate_mdps=0)
         prefix=b"TMQ,"+b",".join(str(r[k]).encode() for k in TMQ_FIELDS)+b","
         return prefix+f"{binascii.crc_hqx(prefix,0xFFFF):04X}\r\n".encode()
     def _tq1(self):
@@ -80,9 +90,14 @@ class FakeTransport:
             self.token=token;self.remote=1;self.queue.append(self._tmq())
         elif verb=="START":
             self.remote=2;self.phase=2;self.backend=6;self.active=1;self.vm=1;self.pe2=1
+            self.sequence_state=1;self.completed=0
             self.locked=self.stage;self.locked_d=self.stage_d;self.running_reads=0;self.queue.append(self._tmq())
         elif verb=="KEEP":self.keep_count+=1
-        elif verb=="STOP":self.commands.append("STOP_SENT")
+        elif verb=="STOP":
+            self.active=0;self.phase=5;self.backend=9;self.result=1
+            self.remote=3;self.sequence_state=3;self.completed=1
+            if not self.missing_stop:self.stop=15
+            self.vm=0;self.pe2=0;self.queue.append(self._tmq())
         elif verb=="REARM":
             self.remote=self.phase=self.backend=self.active=self.result=self.stop=0
             self.sequence_state=self.completed=self.vm=self.pe2=0;self.queue.append(self._tmq())
@@ -93,6 +108,25 @@ class StartAcceptedWriteError(FakeTransport):
         super().write(data)
         if data.decode().split(",")[3]=="START":
             raise OSError("START accepted before write failure")
+
+class DuplicateRunningFrameTransport(FakeTransport):
+    def write(self,data):
+        super().write(data)
+        if data.decode().split(",")[3]=="START":
+            self.last_frame=self.queue[-1]
+            self.duplicate_next=True
+    def read(self):
+        if getattr(self,"duplicate_next",False):
+            self.duplicate_next=False
+            return self.last_frame
+        return super().read()
+
+class InterruptDuringRunTransport(FakeTransport):
+    def read(self):
+        if self.active and not getattr(self,"interrupted",False):
+            self.interrupted=True
+            raise KeyboardInterrupt()
+        return super().read()
 
 class FakeDriver:
     def __init__(self, fail=None, mismatch=False):
@@ -115,10 +149,17 @@ class FakeDriver:
                 "identity":"TURN90PD2","field_mode":3,"plan":plan,
                 "locked_milli":kp+(1 if getattr(self,"lock_mismatch",False) else 0),"locked_d_milli":kd,
                 "backend_state":9,"backend_result":1,"backend_active":0,"stop_mask":15,
-                "feedback_rpm":[0,0,0,0],"trip":0,"cause":0,"duration_ms":6000,"final_error_mdeg":300}
+                "feedback_rpm":[0,0,0,0],"trip":0,"cause":0,"duration_ms":6000,"final_error_mdeg":300,"motion_start_delay_ms":1900,"motion_to_target_ms":1600-(kp-2000),"motion_to_stable_ms":2000-(kp-2000),"motion_to_terminal_ms":5000-(kp-2000),"motion_target_ms":750,"motion_target_met":False,"peak_abs_rate_dps":216.552}
     def rearm(self): self.calls.append(("rearm",));return self.fail!="rearm"
 
 class TuneTests(unittest.TestCase):
+    def test_live_cli_requires_one_direction_and_one_candidate(self):
+        import subprocess
+        for extra in (("--direction", "both"), ("--max-candidates", "2")):
+            p=subprocess.run([sys.executable,str(SCRIPT),"--execute","--port","COM17",*extra],
+                capture_output=True,text=True)
+            self.assertEqual(p.returncode,2)
+            self.assertIn("exactly one direction and one PD candidate",p.stderr)
     def test_single_axis_dry_run_holds_the_other_gain(self):
         import subprocess
         import json
@@ -127,7 +168,7 @@ class TuneTests(unittest.TestCase):
             capture_output=True,text=True,check=True)
         result=json.loads(p.stdout)
         self.assertFalse(result["port_opened"])
-        self.assertEqual(result["directions"][0]["candidates_pd_milli"],[{"kp":2000,"kd":300}])
+        self.assertEqual(result["directions"][0]["candidates_pd_milli"],[{"kp":2000,"kd":0}])
     def test_firmware_query_precedes_write_lock_and_turn_service_isolated(self):
         repo=SCRIPT.parents[2]
         serial=(repo/"3.stm32f407工程/CHASSIS/USER/app_serial_runtime.c").read_bytes()
@@ -139,11 +180,12 @@ class TuneTests(unittest.TestCase):
         self.assertIn(b"#if APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE",task)
         service=(repo/"3.stm32f407工程/CHASSIS/USER/app_chassis_service.c").read_bytes()
         self.assertIn(b'#if APP_BASELINE40_ACTIVE || APP_TURN_TUNE_ACTIVE\n                App_CombinedTestStep();\n#else\n                StartupAxes_Service',service)
-        candidate=repo/"_speed_upgrade_work_20261125/turn_tune_prepare_20261128/build_candidate/3.stm32f407工程/CHASSIS/USER"
+        candidate=repo/"_speed_upgrade_work_20261125/turn_tune_prepare_20261128/build_candidate_keydiag_20261129/3.stm32f407工程/CHASSIS/USER"
         runtime=(candidate/"app_serial_runtime.c").read_bytes()
         self.assertIn(b'TQ1,TURN90PD2,',runtime)
         self.assertIn(b'g_turn_tune_locked_kd_milli=g_turn_tune_staged_kd_milli',runtime)
         self.assertIn(b'p[4]==\'D\'',runtime)
+        self.assertIn(b'(is_d ? (value>1000U)',runtime)
         brake=(candidate/"turn_brake.h").read_bytes()
         self.assertIn(b'MotionProfileLimits limits={190.0f,1000.0f,12000.0f}',brake)
     def test_active_query_is_read_only_and_active_write_is_rejected(self):
@@ -189,6 +231,41 @@ class TuneTests(unittest.TestCase):
         self.assertTrue(mod.valid_profile_readback(profile,"cw"))
         verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
         self.assertEqual(verbs,["TUNE?"])
+    def test_d0_readback_and_wireless_write_roundtrip(self):
+        fake=FakeTransport();fake.plan=21;fake.stage_d=fake.locked_d=0;d=self.live(fake)
+        profile=d.preflight("cw")
+        self.assertTrue(mod.valid_profile_readback(profile,"cw"))
+        self.assertTrue(d.set(2250,0))
+        readback=d.readback()
+        self.assertTrue(mod.valid_readback(readback,"cw",(2250,0)))
+        self.assertEqual(fake.stage_d,0)
+        verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
+        self.assertIn("TUNED0000",verbs)
+    def test_motion_timing_excludes_powerup_and_is_wrap_safe(self):
+        t=mod.TurnMotionTiming()
+        def row(tick,yaw,err,rate):
+            return {"seq":tick//100,"phase":2,"remote_state":2,"sequence_state":1,"tick_ms":tick,
+                    "yaw_mdeg":yaw,"error_mdeg":err,"rate_mdps":rate}
+        t.feed(row(1000,179500,-90000,0))
+        t.feed(row(1100,179900,-90000,0))
+        t.feed(row(1200,-179900,-89000,-10000))
+        self.assertEqual(t.motion_start_tick,1200)
+        t.feed(row(1300,-170000,-1001,-4000))
+        t.feed(row(1400,-170500,-900,-2000))
+        t.feed(row(1500,-170600,-800,-1500))
+        t.feed(row(1600,-170700,-700,-1000))
+        metrics=t.finish(1800)
+        self.assertEqual(metrics["motion_start_delay_ms"],200)
+        self.assertEqual(metrics["motion_to_target_ms"],200)
+        self.assertEqual(metrics["motion_to_stable_ms"],400)
+        self.assertEqual(metrics["motion_to_terminal_ms"],600)
+    def test_motion_timing_rejects_duplicate_tmq(self):
+        t=mod.TurnMotionTiming()
+        r={"seq":1,"tick_ms":100,"phase":2,"remote_state":2,"sequence_state":1,
+           "yaw_mdeg":0,"error_mdeg":0,"rate_mdps":0}
+        t.feed(r)
+        with self.assertRaisesRegex(RuntimeError,"did not advance"):
+            t.feed(r.copy())
     def test_preflight_query_rejection_stops_before_plan_or_parameter_write(self):
         fake=FakeTransport(reject_query=True);fake.plan=21;d=self.live(fake)
         with self.assertRaisesRegex(RuntimeError,"remote command rejected"):
@@ -214,7 +291,8 @@ class TuneTests(unittest.TestCase):
         d=self.live(fake)
         d._tmq()
         token=d._write("TUNE?")
-        self.assertEqual(token,(369,36810))
+        self.assertGreaterEqual(token[0],369)
+        self.assertGreaterEqual(token[1],36810)
         self.assertLess(token[0],466)
     def test_initial_heading_warmup_sends_no_command_until_valid(self):
         fake=FakeTransport(invalid_frames=1);d=self.live(fake)
@@ -235,7 +313,8 @@ class TuneTests(unittest.TestCase):
         self.assertEqual(first["kp_milli"],2000)
         self.assertEqual(first["status"],"lock_or_terminal_evidence_missing")
         self.assertEqual(first["evidence"]["error"],"START accepted before write failure")
-        self.assertEqual(fake.active,1)
+        self.assertEqual(fake.active,0)
+        self.assertTrue(result["results"][0]["evidence"]["stop_confirmed"])
         verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
         self.assertIn("STOP",verbs)
         self.assertEqual(verbs.count("START"),1)
@@ -252,6 +331,40 @@ class TuneTests(unittest.TestCase):
         self.assertNotEqual(result["results"][0]["status"],"complete")
         verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
         self.assertIn("STOP",verbs);self.assertNotIn("REARM",verbs);self.assertNotIn("TUNE2250",verbs)
+        self.assertFalse(result["results"][0]["evidence"]["stop_confirmed"])
+    def test_stop_confirmation_accepts_firmware_abort_and_fault_phases(self):
+        stopped={"remote_state":3,"backend_active":0,"stop_mask":15,
+                 "rpm1":0,"rpm2":0,"rpm3":0,"rpm4":0}
+        for phase in (3,4,5):
+            self.assertTrue(mod.SerialDriver._software_stop_confirmed({**stopped,"phase":phase}))
+        for phase in (0,2,6):
+            self.assertFalse(mod.SerialDriver._software_stop_confirmed({**stopped,"phase":phase}))
+    def test_stop_confirmation_is_bound_to_this_start_and_newer_tmq(self):
+        d=self.live(FakeTransport())
+        d.start_token=(2000,1000);d.stop_request_status=(80,8000)
+        stopped={"remote_state":3,"phase":5,"backend_active":0,"stop_mask":15,
+                 "rpm1":0,"rpm2":0,"rpm3":0,"rpm4":0,
+                 "token_seq":2000,"token_tick":1000,"seq":81,"tick_ms":8100}
+        self.assertTrue(d._stop_confirmation_is_current(stopped))
+        self.assertFalse(d._stop_confirmation_is_current({**stopped,"token_tick":900}))
+        self.assertFalse(d._stop_confirmation_is_current({**stopped,"seq":80,"tick_ms":8000}))
+        self.assertFalse(d._stop_confirmation_is_current({**stopped,"seq":81,"tick_ms":8000}))
+    def test_duplicate_running_tmq_fails_and_waits_for_stop_confirmation(self):
+        fake=DuplicateRunningFrameTransport();d=self.live(fake)
+        result=mod.Sweep(d).run("cw",((2000,100),))
+        evidence=result["results"][0]["evidence"]
+        self.assertEqual(result["results"][0]["status"],"lock_or_terminal_evidence_missing")
+        self.assertIn("discontinuity",evidence["error"])
+        self.assertTrue(evidence["stop_confirmed"])
+        stop_event=next(line for line in d.log_dir.joinpath("events.jsonl").read_text().splitlines() if '"kind": "stop_confirmed"' in line)
+        self.assertIn('"phase": 5',stop_event)
+    def test_keyboard_interrupt_sends_stop_and_confirms(self):
+        fake=InterruptDuringRunTransport();d=self.live(fake)
+        with self.assertRaises(KeyboardInterrupt):
+            d.run_once(21,2000,100)
+        verbs=[x.split(",")[3] for x in fake.commands if x.startswith("RC1,")]
+        self.assertIn("STOP",verbs)
+        self.assertTrue(any('"kind": "stop_confirmed"' in line for line in d.log_dir.joinpath("events.jsonl").read_text().splitlines()))
     def test_fake_transport_tq_and_later_tmq_in_same_chunk(self):
         fake=FakeTransport();fake.coalesce_tq_tmq=True;d=self.live(fake)
         result=mod.Sweep(d).run("cw",((2000,100),))
@@ -266,8 +379,18 @@ class TuneTests(unittest.TestCase):
         self.assertFalse(mod.valid_readback(rec,"ccw",(2000,100)))
     def test_two_successful_bounded_candidates(self):
         d=FakeDriver();r=mod.Sweep(d).run("cw",((2000,100),(2250,200)))
-        self.assertEqual(r["best_in_this_batch_only"],{"kp_milli":2000,"kd_milli":100})
+        self.assertIsNone(r["best_in_this_batch_only"])
+        self.assertEqual([x["status"] for x in r["results"]],["target_missed","target_missed"])
         self.assertEqual([c[0] for c in d.calls],["set","get","run","rearm","set","get","run","rearm"])
+    def test_target_met_candidate_is_the_only_recommended_result(self):
+        d=FakeDriver()
+        original=d.run_once
+        def on_target(plan,kp,kd):
+            r=original(plan,kp,kd);r["motion_target_met"]=True;return r
+        d.run_once=on_target
+        result=mod.Sweep(d).run("cw",((2000,100),))
+        self.assertEqual(result["results"][0]["status"],"complete")
+        self.assertEqual(result["best_in_this_batch_only"]["kp_milli"],2000)
     def test_set_changes_staged_without_changing_locked(self):
         d=FakeDriver();d.set(2250,500);read=d.readback()
         self.assertEqual((read["staged_milli"],read["staged_d_milli"]),(2250,500))

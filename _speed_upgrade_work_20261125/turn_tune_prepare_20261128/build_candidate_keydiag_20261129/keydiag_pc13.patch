@@ -1,7 +1,7 @@
 diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
 --- a/CHASSIS/HARDWARE/KEY/key.c
 +++ b/CHASSIS/HARDWARE/KEY/key.c
-@@ -11,6 +11,12 @@ static TickType_t g_key_change_tick = 0U;
+@@ -11,6 +11,12 @@
  static uint8_t g_key_press_active = 0U;
  static uint8_t g_key_reset_fired = 0U;
  static TickType_t g_key_press_tick = 0U;
@@ -14,7 +14,7 @@ diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
  
  #define KEY_RESET_HOLD_MS 3000U
  
-@@ -36,6 +42,12 @@ void Key_Init(void)
+@@ -36,6 +42,12 @@
      g_key_press_active = 0U;
      g_key_reset_fired = 0U;
      g_key_press_tick = 0U;
@@ -27,7 +27,7 @@ diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
  }
  
  /* Debounced short event is emitted on release; a continuous 3 s hold resets. */
-@@ -46,11 +58,13 @@ uint8_t Key_GetEvent(void)
+@@ -46,11 +58,13 @@
  
      raw = GPIO_ReadInputDataBit(GPIOC, GPIO_Pin_13);
      now = xTaskGetTickCount();
@@ -41,7 +41,7 @@ diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
      }
  
      if ((TickType_t)(now - g_key_change_tick) <
-@@ -67,6 +81,7 @@ uint8_t Key_GetEvent(void)
+@@ -67,6 +81,7 @@
              g_key_press_active = 1U;
              g_key_reset_fired = 0U;
              g_key_press_tick = g_key_change_tick;
@@ -49,7 +49,7 @@ diff --git a/CHASSIS/HARDWARE/KEY/key.c b/CHASSIS/HARDWARE/KEY/key.c
          }
  
          if ((g_key_press_active != 0U) && (g_key_reset_fired == 0U) &&
-@@ -85,9 +100,25 @@ uint8_t Key_GetEvent(void)
+@@ -85,9 +100,25 @@
          g_key_press_active = 0U;
          g_key_reset_fired = 0U;
          g_key_release_seen = 1U;
@@ -99,7 +99,7 @@ diff --git a/CHASSIS/HARDWARE/KEY/key.h b/CHASSIS/HARDWARE/KEY/key.h
 diff --git a/CHASSIS/USER/app_input_runtime.c b/CHASSIS/USER/app_input_runtime.c
 --- a/CHASSIS/USER/app_input_runtime.c
 +++ b/CHASSIS/USER/app_input_runtime.c
-@@ -337,7 +337,20 @@ void AppInput_KeyStep(void)
+@@ -337,7 +337,20 @@
      }
  #elif APP_TURN_TUNE_ACTIVE
      if (Key_GetEvent()!=0U) {
@@ -124,7 +124,7 @@ diff --git a/CHASSIS/USER/app_input_runtime.c b/CHASSIS/USER/app_input_runtime.c
 diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime.c
 --- a/CHASSIS/USER/app_motion_runtime.c
 +++ b/CHASSIS/USER/app_motion_runtime.c
-@@ -600,9 +600,15 @@ void App_CombinedTestStop(uint32_t cause)
+@@ -600,9 +600,15 @@
      /* STOP是幂等的；已完成/失败不覆盖首因，不清原单段trip。 */
      if (g_combined_test.state >= 3U)
      { g_vm_test_request = 0U; Power_Disable(); return; }
@@ -140,7 +140,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      g_combined_test.state = (cause == 1U) ? 5U : 4U;
      g_forward_hold.request = 0U;
      g_heading_exec_request = 0U;
-@@ -615,6 +621,9 @@ void App_CombinedTestStop(uint32_t cause)
+@@ -615,6 +621,9 @@
  /* 独立安全任务也检查整组取消与时限，防止CAN任务等待时漏掉取消。 */
  void MotionStop(void)
  {
@@ -150,7 +150,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      taskENTER_CRITICAL();
      App_CombinedTestStop(1U);
      taskEXIT_CRITICAL();
-@@ -644,6 +653,14 @@ void App_CombinedTestSafety(void)
+@@ -644,6 +653,14 @@
              else App_ForwardHoldSafety(&s_translation_runtime_inputs);
          }
      }
@@ -165,7 +165,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      else if (s_motion_session_open)
      {
          if (!App_HeadingRuntimeSource(now) || !App_HeadingRuntimeExclusive() ||
-@@ -661,7 +678,11 @@ void App_CombinedTestSafety(void)
+@@ -661,7 +678,11 @@
  }
  static uint32_t App_Baseline40KeepVm(void)
  {
@@ -178,7 +178,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      return (g_debug_plan_id==DEBUG_PLAN_FORWARD210_40 || g_debug_plan_id==DEBUG_PLAN_LEFT210_40 ||
          g_debug_plan_id==DEBUG_PLAN_RIGHT210_40 || g_debug_plan_id==DEBUG_PLAN_BACKWARD210_40 ||
          g_debug_plan_id==DEBUG_PLAN_RIGHT150_40 || g_debug_plan_id==DEBUG_PLAN_RIGHT30_40 ||
-@@ -683,6 +704,9 @@ void App_CombinedTestStep(void)
+@@ -683,6 +704,9 @@
  #endif
      (void)App_HeadingSourceRead(&heading);
      request = g_combined_test.request;
@@ -188,7 +188,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
      g_combined_test.request = 0U;
      if (APP_IS_COMPETITION && !AppCompetitionEntry_MotionAllowed())
      {
-@@ -802,7 +826,7 @@ void App_CombinedTestStep(void)
+@@ -802,7 +826,7 @@
          if (phase == HR_FAULT || phase == HR_CANCELLED)
          { App_CombinedTestStop(5U); taskEXIT_CRITICAL(); return; }
          /* 首段实际开始运行后，只展开PA1锁定的一套，不在上电或ARM时动作。 */
@@ -197,7 +197,7 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
              (s_combined_turn || g_forward_hold.run_started))
          {
              if (!RadarServo_OnDeparture(RadarZoneSwitch_Lock()))
-@@ -845,7 +869,13 @@ void App_CombinedTestStep(void)
+@@ -845,7 +869,13 @@
                  if(!g_stage1_stop_requested || status.distance_reached) g_combined_test.completed++;
                  s_combined_gap_ms = now;
                  g_combined_test.state = (g_stage1_stop_requested || (index + 1U) == MOTION_ACTION_COUNT) ? 3U : 2U;
@@ -215,10 +215,43 @@ diff --git a/CHASSIS/USER/app_motion_runtime.c b/CHASSIS/USER/app_motion_runtime
 diff --git a/CHASSIS/USER/app_serial_internal.h b/CHASSIS/USER/app_serial_internal.h
 --- a/CHASSIS/USER/app_serial_internal.h
 +++ b/CHASSIS/USER/app_serial_internal.h
-@@ -8,6 +8,18 @@ uint8_t App_DebugSendString(const char *text);
- extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
- extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
- extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
+@@ -1,26 +1,38 @@
+-#ifndef APP_SERIAL_INTERNAL_H
+-#define APP_SERIAL_INTERNAL_H
+-#include "app_config.h"
+-#include <stdint.h>
+-uint8_t App_DebugSendString(const char *text);
+-#if APP_SERIAL_MOTION_CONTROL
+-#if APP_TURN_TUNE_ACTIVE
+-extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
+-extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
+-extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
+-#endif
+-extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
+-extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
+-typedef struct {
+-    const uint32_t *token_seq,*token_tick,*arm_ms,*tx_valid,*tx_seq;
+-} AppSerialObservation;
+-const AppSerialObservation *AppSerial_Live(void);
+-void AppSerial_ResetToken(void);
+-void AppSerial_SetKeepalive(uint32_t now);
+-uint16_t App_SerialCrc(const char *data,uint32_t length);
+-int32_t App_SerialDistanceMilli(float value);
+-uint32_t App_SerialIdleReady(uint32_t now);
+-uint32_t App_SerialCompletedStopped(void);
+-uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
+-#endif
+-#endif
++#ifndef APP_SERIAL_INTERNAL_H
++#define APP_SERIAL_INTERNAL_H
++#include "app_config.h"
++#include <stdint.h>
++uint8_t App_DebugSendString(const char *text);
++#if APP_SERIAL_MOTION_CONTROL
++#if APP_TURN_TUNE_ACTIVE
++extern volatile uint16_t g_turn_tune_staged_kp_milli,g_turn_tune_locked_kp_milli;
++extern volatile uint16_t g_turn_tune_staged_kd_milli,g_turn_tune_locked_kd_milli;
++extern volatile uint32_t g_turn_tune_rearm_request,g_turn_tune_query_pending;
 +extern volatile uint32_t g_turn_tune_local_state,g_turn_tune_local_start_tick;
 +#define APP_CANCEL_SOURCE_UNKNOWN 0U
 +#define APP_CANCEL_SOURCE_PC13 1U
@@ -231,13 +264,26 @@ diff --git a/CHASSIS/USER/app_serial_internal.h b/CHASSIS/USER/app_serial_intern
 +                          uint32_t state,uint32_t request,uint32_t heading_phase,uint32_t heading_trip);
 +void App_TurnTuneLocalKey(uint32_t tick);
 +void App_TurnTuneComplete(uint32_t tick);
- #endif
- extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
- extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
++#endif
++extern volatile uint32_t g_serial_motion_state,g_serial_motion_result;
++extern volatile uint32_t g_serial_motion_rejected,g_serial_motion_accepted,g_serial_motion_link_lost;
++typedef struct {
++    const uint32_t *token_seq,*token_tick,*arm_ms,*tx_valid,*tx_seq;
++} AppSerialObservation;
++const AppSerialObservation *AppSerial_Live(void);
++void AppSerial_ResetToken(void);
++void AppSerial_SetKeepalive(uint32_t now);
++uint16_t App_SerialCrc(const char *data,uint32_t length);
++int32_t App_SerialDistanceMilli(float value);
++uint32_t App_SerialIdleReady(uint32_t now);
++uint32_t App_SerialCompletedStopped(void);
++uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
++#endif
++#endif
 diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime.c
 --- a/CHASSIS/USER/app_serial_runtime.c
 +++ b/CHASSIS/USER/app_serial_runtime.c
-@@ -52,6 +52,7 @@ extern volatile RouteCheck g_route_check;
+@@ -52,6 +52,7 @@
  #include "app_icm_observer.h"
  
  extern volatile uint32_t g_vm_test_request;
@@ -245,7 +291,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
  extern volatile UBaseType_t g_rx_stack_words,g_can_task_stack_words;
  extern volatile size_t g_heap_min_bytes;
  /* 两个任务共用调试发送缓冲区，短临界区内只复制，不等待串口 */
-@@ -77,8 +78,15 @@ static uint32_t s_serial_tx_valid; /* 
+@@ -77,8 +78,15 @@
  static uint32_t s_serial_proto_ok;
  #if APP_TURN_TUNE_ACTIVE
  volatile uint16_t g_turn_tune_staged_kp_milli=2000U,g_turn_tune_locked_kp_milli=2000U;
@@ -262,7 +308,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
  #endif
  static const AppSerialObservation s_serial_observation = {
      &s_serial_token_seq,&s_serial_token_tick,&s_serial_arm_ms,&s_serial_tx_valid,&s_serial_tx_seq
-@@ -88,6 +96,119 @@ void AppSerial_ResetToken(void)
+@@ -88,6 +96,119 @@
  { s_serial_token_seq=s_serial_token_tick=s_serial_arm_ms=s_serial_keepalive_ms=0U; }
  void AppSerial_SetKeepalive(uint32_t now) { s_serial_keepalive_ms=now; }
  void App_SerialMotionSafety(void);
@@ -382,29 +428,16 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
  uint32_t App_SerialDiagnosticWindow(uint32_t now,uint32_t earliest_ms);
  #endif
  
-@@ -260,28 +381,13 @@ static void App_SerialMotionCommand(char *line)
-     {
-         if(!App_TurnTuneFresh(seq,tick,now)) App_SerialReject(5U);
-         else if(strcmp(p,"TUNE?")==0) { g_turn_tune_query_pending=1U;g_serial_motion_accepted++; }
--        else if(g_serial_motion_state==1U || g_serial_motion_state==2U || g_turn_tune_rearm_request) App_SerialReject(6U);
--        else {
--            uint32_t is_d=(p[4]=='D'),value=0U,valid=(is_d ? strlen(p)==9U : strlen(p)==8U);
--            const char *q=p+(is_d?5:4);
--            while(*q>='0' && *q<='9') { value=value*10U+(uint32_t)(*q-'0');q++; }
+@@ -265,7 +386,7 @@
+             uint32_t is_d=(p[4]=='D'),value=0U,valid=(is_d ? strlen(p)==9U : strlen(p)==8U);
+             const char *q=p+(is_d?5:4);
+             while(*q>='0' && *q<='9') { value=value*10U+(uint32_t)(*q-'0');q++; }
 -            if(!valid || *q || (is_d ? (value<100U || value>1000U) : (value<2000U || value>3000U))) App_SerialReject(4U);
--            else {
--                ChassisAutoStatus tune_status;
--                uint32_t idle=(g_serial_motion_state==0U && g_combined_test.state==0U &&
--                    AppDebugTurn90Plan(g_debug_plan_id) && *AppMotion_Live()->action_count==1U && App_SerialIdleReady(now));
--                uint32_t terminal=App_TurnTuneTerminal(&tune_status);
--                if(!idle && !terminal) App_SerialReject(6U);
--                else if(is_d) { g_turn_tune_staged_kd_milli=(uint16_t)value;g_serial_motion_accepted++; }
--                else { g_turn_tune_staged_kp_milli=(uint16_t)value;g_serial_motion_accepted++; }
--            }
--        }
-+        else App_SerialReject(6U); /* Numeric TUNE/TUNED writes are disabled in this candidate. */
-     }
-     else if(strcmp(p,"REARM")==0)
++            if(!valid || *q || (is_d ? (value>1000U) : (value<2000U || value>3000U))) App_SerialReject(4U);
+             else {
+                 ChassisAutoStatus tune_status;
+                 uint32_t idle=(g_serial_motion_state==0U && g_combined_test.state==0U &&
+@@ -281,7 +402,7 @@
      {
          ChassisAutoStatus tune_status;
          if(!App_TurnTuneFresh(seq,tick,now)) App_SerialReject(5U);
@@ -413,7 +446,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
          else { g_turn_tune_rearm_request=1U;g_serial_motion_accepted++; }
      }
      else if (strcmp(p, "STOP") == 0)
-@@ -291,6 +397,9 @@ static void App_SerialMotionCommand(char *line)
+@@ -291,6 +412,9 @@
      {
          AppMotion_SetStartPermit(0U);
  #if APP_TEST_MODE == 3U
@@ -423,7 +456,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
          App_CombinedTestStop(1U);
  #else
          if ((g_forward_hold.phase == HR_WAIT) || (g_forward_hold.phase == HR_RUN) ||
-@@ -347,6 +456,7 @@ static void App_SerialMotionCommand(char *line)
+@@ -347,6 +471,7 @@
          {
              AppMotion_SetStartPermit(1U); s_serial_keepalive_ms = now;
  #if APP_TURN_TUNE_ACTIVE
@@ -431,7 +464,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
              g_turn_tune_locked_kp_milli=g_turn_tune_staged_kp_milli;
              g_turn_tune_locked_kd_milli=g_turn_tune_staged_kd_milli;
  #endif
-@@ -1011,6 +1121,9 @@ void AppSerial_Telemetry(void)
+@@ -1011,6 +1136,9 @@
  {
          /* 先尝试当前状态；诊断只用成功状态之后的空档。 */
          App_SerialMotionTelemetry();
@@ -444,7 +477,7 @@ diff --git a/CHASSIS/USER/app_serial_runtime.c b/CHASSIS/USER/app_serial_runtime
 diff --git a/CHASSIS/USER/turn_brake.h b/CHASSIS/USER/turn_brake.h
 --- a/CHASSIS/USER/turn_brake.h
 +++ b/CHASSIS/USER/turn_brake.h
-@@ -28,7 +28,7 @@ static __inline void TurnBrake_Init(TurnBrake *s,uint32_t now,float yaw,float an
+@@ -28,7 +28,7 @@
      s->angle=fabsf(angle);s->direction=angle>0.0f?1.0f:-1.0f;
      s->speed_limit=speed;s->lookahead_s=0.7f;
      s->tail_kp_milli=(tail_kp_milli>=2000U && tail_kp_milli<=3000U) ? tail_kp_milli : 2000U;
@@ -456,7 +489,7 @@ diff --git a/CHASSIS/USER/turn_brake.h b/CHASSIS/USER/turn_brake.h
 diff --git a/CHASSIS/USER/app_heading_runtime.c b/CHASSIS/USER/app_heading_runtime.c
 --- a/CHASSIS/USER/app_heading_runtime.c
 +++ b/CHASSIS/USER/app_heading_runtime.c
-@@ -58,6 +58,9 @@ void App_HeadingRuntimeTrip(uint32_t cause)
+@@ -58,6 +58,9 @@
      if (g_heading_exec_trip == 0U)
      {
          now = (uint32_t)xTaskGetTickCount();
@@ -466,7 +499,7 @@ diff --git a/CHASSIS/USER/app_heading_runtime.c b/CHASSIS/USER/app_heading_runti
          AppMotion_InternalFaultCapture(cause);
          g_heading_fault_phase = g_heading_exec_phase;
          g_heading_fault_tick_ms = now;
-@@ -289,7 +292,12 @@ void App_HeadingRuntimeStep(const AppHeadingRuntimeInputs *inputs)
+@@ -289,7 +292,12 @@
      }
      if ((request == 2U) &&
          ((g_heading_exec_phase == HR_WAIT) || (g_heading_exec_phase == HR_RUN)))
