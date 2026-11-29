@@ -1,0 +1,51 @@
+{
+  "mode": "explicit_live_request",
+  "port": "COM17",
+  "results": [
+    {
+      "direction": "cw",
+      "runs_per_candidate": 1,
+      "candidate_limit": 1,
+      "results": [
+        {
+          "kp_milli": 2750,
+          "kd_milli": 0,
+          "status": "lock_or_terminal_evidence_missing",
+          "evidence": {
+            "complete": false,
+            "parameter_locked": false,
+            "identity": "TURN90PD2",
+            "field_mode": 3,
+            "plan": 21,
+            "locked_milli": null,
+            "locked_d_milli": null,
+            "backend_state": 0,
+            "backend_result": 0,
+            "backend_active": 0,
+            "stop_mask": 15,
+            "feedback_rpm": [
+              0.0,
+              0.0,
+              0.0,
+              0.0
+            ],
+            "trip": 0,
+            "cause": 0,
+            "stop_confirmed": false,
+            "motion_start_tick": null,
+            "motion_stable_tick": null,
+            "motion_start_delay_ms": null,
+            "motion_to_target_ms": null,
+            "motion_to_stable_ms": null,
+            "motion_to_terminal_ms": null,
+            "motion_target_ms": 750,
+            "motion_target_met": false,
+            "peak_abs_rate_dps": 0.0,
+            "error": "serial response timeout"
+          }
+        }
+      ],
+      "best_in_this_batch_only": null
+    }
+  ]
+}
