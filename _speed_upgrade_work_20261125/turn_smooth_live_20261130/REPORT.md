@@ -336,3 +336,11 @@ Keil 两目标全量重建均 0 错，Integrated/Offline 分别 4/3 条既有警
 - P2.500 Keil 双目标 0 错，既有警告 Integrated 4、Offline 3。Integrated AXF SHA-256 `af33af5a59e6577ac313d77b0e8db34527e28684888760126c53e0c27a85910d`。串口模拟锁存、单 START 和新旧版识别通过。P2.500 待下载及实车。见[验证工程](../turn_tune_prepare_20261128/build_turn_sequential_p2500_20261130/3.stm32f407工程/gongxun-f407.uvprojx)。
 - 另有 P2.400 的 300 ms 到位确认对照。MATLAB 实录回放显示首次请求 STOP 提前 401 ms，独立副本双目标通过。该项暂独立保留，下一趟优先验证 P2.500。
 - 已核 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06。Q FIELD-05、OBS-03、QR-04 待技术答疑确认。正式无雷达路线和转完接直线待验收。
+
+## 2026-11-30 逐轮 P2.500 首趟触发航向保护
+
+用户确认已下载。COM17 核对 TURN90PSEQ25/200 RPM，顺时针 PLAN21 仅发一次 START。CRC 合法的运行中 TQ1 在 remote_state=2 上报锁 P2.500/D0。主机的失败结果按约定把锁存字段置空，保留原样，锁存凭据单列于 analysis.json。
+
+HWT 起转后可见指令 200、192、152 RPM。设备 tick 22340 ms 最后一个健康 TMQ 角速度 -225.708°/s，随后 tick 22379 ms 记录第一故障 HF3 trip6、后端 cause0、姿态有效、角度/角速度年龄 12/13 ms。冻结角差和上一帧变化 9.448°，用相隔 39 ms 粗算约 242.26°/s。这个比较支持最可能触发内部 240°/s 检查，HF3 未存故障点实际角速度，无法确证具体分支。主机 STOP 在首故障之后。后续 trip5/backend cause9 是中止后的状态，无四轮 STOP ACK。
+
+VM 请求与 PE2 在随后遥测为低。HWT 末端角速度 0，目标 -86.868°、停后 -102.892°，顺时针越过目标 16.024°。故障态角差栏冻结，最终角差由末帧航向与目标重算。四轮反馈栏为冻结的非零历史值。保留 198 帧故障尾，未复位、未重试或发 REARM。实测以 P2.400/D0 为当前可用对照。查证 R RUN-01/04/07、FIELD-06、PWR-01，E MOT-02/03/04、RUN-06，Q FIELD-05、OBS-03、QR-04 待答疑。见[分析](sequential_p2500_cw_20261130_065159/analysis.json)和[测试结果](sequential_p2500_cw_20261130_065159/result.json)。
