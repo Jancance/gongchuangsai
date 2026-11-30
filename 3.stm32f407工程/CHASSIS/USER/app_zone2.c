@@ -99,6 +99,7 @@ static Zone2NavSchedule s_schedule;
 static Zone2MotionReference s_trajectory;
 static FusionMotionVector s_correction, s_proposed;
 static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
+static uint8_t s_second_turn_released;
 static uint32_t s_endpoint_recovery;
 volatile uint32_t g_zone2_endpoint_recovery_count,g_zone2_endpoint_recovery_ms;
 static HeadingHoldController s_zone2_heading_controller;
@@ -911,6 +912,7 @@ static uint32_t quiet_since(const FusionObservation *pose,const AppHeadingSource
 static void start_section(uint32_t batch_ms)
 {
     s_section_ms=batch_ms;
+    s_second_turn_released=0U;
     if(s_endpoint_recovery)s_section_ms-=s_trajectory.sections[s_section].duration_ms;
 #if !APP_ZONE2_MISSION_ENABLE
     s_section_progress_started=0U;
@@ -983,8 +985,8 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     int32_t sample=(int32_t)(pose->sample_ms-s_section_ms);
     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
-    float turn_target;
-    uint32_t i,turn;
+    float turn_target,previous_turn;
+    uint32_t i,turn,waiting_first_turn=0U;
 
     /* A post-STOP retry corrects the completed endpoint only. Never replay
      * the last line/90deg reference ramp when its session is reopened. */
@@ -1011,7 +1013,14 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     }
     in.measured=(FusionMotionVector){pose->position.x_mm,pose->position.y_mm,pose->heading_deg*ZONE2_DEG_TO_RAD};
     in.committed=s_correction;
-    turn=Zone2MotionReference_TurnTarget(&s_trajectory,s_section,next,&turn_target);
+    turn=Zone2MotionReference_TurnTargets(&s_trajectory,s_section,next,&turn_target,&previous_turn);
+    if(turn && turn_target!=previous_turn && !s_second_turn_released) {
+        if(turn_tail_pending(previous_turn/ZONE2_DEG_TO_RAD)) {
+            waiting_first_turn=1U;
+            turn_target=previous_turn;
+            turn=1U;
+        } else s_second_turn_released=1U;
+    }
     if(s_endpoint_recovery) {turn=1U;turn_target=in.reference.yaw;}
     if(turn) {
         in.reference.yaw=turn_target;
@@ -1023,7 +1032,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             s_zone2_heading_controller=(HeadingHoldController){0};
         }
     }
-    in.reference_complete=(int32_t)(pose->now_ms-s_section_ms)>=end;
+    in.reference_complete=!waiting_first_turn && (int32_t)(pose->now_ms-s_section_ms)>=end;
     in.capture_complete=sample>=end;
     if(s_endpoint_recovery)in.reference_complete=in.capture_complete=1U;
 #if APP_ZONE2_MISSION_ENABLE

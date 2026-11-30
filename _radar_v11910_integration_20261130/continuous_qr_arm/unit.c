@@ -300,6 +300,74 @@ static void exercise_scan_directions(uint8_t zone,uint32_t blocked,uint32_t from
     }
 }
 
+static void exercise_split_turns(void)
+{
+    static Zone2NavRoute route;
+    static FusionPlan plan;
+    static Zone2MotionReference trajectory;
+    Zone2NavMap map={0};
+    Zone2NavLeg leg;
+    Zone2NavGeometry geometry={0};
+    RadarObserverPathReply reply;
+    unsigned scenario;
+    fixture_zone=1U;
+    fixture(1U,14U,10U);
+    map.valid=1U;
+    map.context=published_map.identity;
+    reply=published_reply;
+    Zone2NavPath_Leg(1U,2U,&leg);
+    Zone2NavPath_Station(14U,&geometry.actual);
+    Zone2NavPath_Station(10U,&geometry.terminal);
+    geometry.config=config();
+    geometry.config.goal_heading_deg=-90.0f;
+    geometry.speed_mm_s=1600.0f;
+    for(scenario=0;scenario<3U;scenario++) {
+        unsigned k,moving=0U,standing=0U;
+        float heading=90.0f;
+        Zone2NavPathResult result;
+        reply.path.waypoint_count=scenario==2U?1U:4U;
+        reply.path.waypoints[0]=scenario==2U?10U:4U;
+        reply.path.waypoints[1]=2U;
+        reply.path.waypoints[2]=12U;
+        reply.path.waypoints[3]=10U;
+        result=Zone2NavPath_PrepareRadarLeg(&map,&leg,3U,&reply,&geometry,&route,&plan);
+        CHECK(1U,result==ZONE2_NAV_OK);
+        if(result!=ZONE2_NAV_OK)continue;
+        if(scenario==1U)route.corner_mask&=~(1UL<<3U);
+        CHECK(2U,Zone2MotionReference_PrepareRoute(&plan,&trajectory,&route));
+        for(k=0U;k<trajectory.span_count;k++) {
+            const Zone2MotionSpan *span=&trajectory.spans[k];
+            if(span->kind==SPAN_TURN) {
+                CHECK(3U,fabsf(fabsf(span->data.turn.delta_rad)-1.5707963f)<.0001f);
+                heading+=span->data.turn.delta_rad*57.2957795f;
+                standing++;
+            }
+            if(span->kind==SPAN_BLEND && span->data.blend.delta_rad!=0.0f) {
+                CHECK(4U,fabsf(fabsf(span->data.blend.delta_rad)-1.5707963f)<.0001f);
+                CHECK(5U,k && k+1U<trajectory.span_count);
+                heading+=span->data.blend.delta_rad*57.2957795f;
+                moving++;
+            }
+        }
+        CHECK(6U,moving==2U-scenario && standing==scenario);
+        CHECK(7U,fabsf(remainderf(heading+90.0f,360.0f))<.001f);
+        if(scenario==0U) {
+            float target,previous;
+            unsigned j;
+            k=0;
+            for(j=0;j<trajectory.sections[0].span_count;j++) {
+                const Zone2MotionSpan *span=&trajectory.spans[j];
+                if(span->kind==SPAN_BLEND && span->data.blend.delta_rad!=0.0f &&
+                   Zone2MotionReference_TurnTargets(&trajectory,0U,k,&target,&previous)==1U &&
+                   fabsf(remainderf(target-previous,6.2831853f))>1.0f)break;
+                k+=span->duration_ms;
+            }
+            CHECK(8U,j<trajectory.sections[0].span_count &&
+                fabsf(fabsf(remainderf(target-previous,6.2831853f))-1.5707963f)<.0001f);
+        }
+    }
+}
+
 void test_entry(void)
 {
     exercise(1U);
@@ -309,4 +377,5 @@ void test_entry(void)
     exercise_scan_directions(2U,0U,0U);
     exercise_scan_directions(1U,1U,0U);
     exercise_scan_directions(2U,1U,0U);
+    exercise_split_turns();
 }

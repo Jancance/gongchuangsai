@@ -59,7 +59,9 @@ static void prepare_turns(Zone2NavRoute *route,const FusionPlan *plan)
 {
     const FusionConfig *config=&route->reference.config;
     route->preferred.travel_heading_deg=plan->hold_heading_deg;
-    if(plan->turn_direction==-1) {
+    if(plan->heading_node2) {
+        route->preferred.first_deg=route->preferred.second_deg=90*plan->turn_direction;
+    } else if(plan->turn_direction==-1) {
         route->preferred.first_deg=route->preferred.second_deg=-90;
         route->alternate=(Zone2NavTurns){wrap(plan->hold_heading_deg+180.0f),90,90};
         route->has_alternate=1U;
@@ -202,6 +204,26 @@ static uint32_t entry_clear(Zone2NavRoute *route,FusionPlan *plan)
     return valid;
 }
 
+static uint32_t prepare_radar_split(const Zone2NavRoute *route,FusionPlan *plan)
+{
+    const FusionInput *in=&route->reference;
+    uint32_t first,second;
+    for(first=1U;first+2U<in->count;first++) {
+        if(!(route->corner_mask&(1UL<<first))) continue;
+        for(second=first+1U;second+1U<in->count;second++) {
+            if((route->corner_mask&(1UL<<second)) &&
+               (FusionReference_PrepareSplitHeading(plan,in,first,second,-1,0) ||
+                FusionReference_PrepareSplitHeading(plan,in,first,second,1,0))) return 1U;
+        }
+    }
+    for(second=1U;second+1U<in->count;second++) {
+        if((route->corner_mask&(1UL<<second)) &&
+           (FusionReference_PrepareSplitHeading(plan,in,0U,second,-1,0) ||
+            FusionReference_PrepareSplitHeading(plan,in,0U,second,1,0))) return 1U;
+    }
+    return 0U;
+}
+
 static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zone2NavLeg *leg,
     uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *g,
     Zone2NavRoute *route,FusionPlan *plan,const FusionPoint *entry)
@@ -232,11 +254,15 @@ static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zo
     if(route->entry_needed && !entry_clear(route,plan)) return ZONE2_NAV_GEOMETRY;
     if(!FusionReference_Prepare(plan,in,&check)) {
         if(check.reason!=FUSION_GEOMETRY) return ZONE2_NAV_INPUT;
-        for(i=1U;i+1U<in->count;i++) {
-            if((route->corner_mask&(1UL<<i)) &&
-               FusionReference_PrepareHeadingAtNode(plan,in,i,&check)) break;
+        if(fabsf(fabsf(wrap(in->config.goal_heading_deg-in->config.start_heading_deg))-180.0f)<0.001f) {
+            if(!prepare_radar_split(route,plan)) return ZONE2_NAV_GEOMETRY;
+        } else {
+            for(i=1U;i+1U<in->count;i++) {
+                if((route->corner_mask&(1UL<<i)) &&
+                   FusionReference_PrepareHeadingAtNode(plan,in,i,&check)) break;
+            }
+            if(!plan->valid) return ZONE2_NAV_GEOMETRY;
         }
-        if(!plan->valid) return ZONE2_NAV_GEOMETRY;
     }
     prepare_turns(route,plan);
     return ZONE2_NAV_OK;

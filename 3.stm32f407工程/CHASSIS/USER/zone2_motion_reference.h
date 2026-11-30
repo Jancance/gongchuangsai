@@ -53,6 +53,9 @@ uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,
  * same section. Returns 1 while in the turn and 2 on its certified trailing line. */
 uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
     uint32_t section,int32_t batch_ms,float *target_rad);
+/* Previous is the current target until a second moving turn begins in this section. */
+uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
+    uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
 uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
     uint32_t section,int32_t elapsed_ms,FusionMotionVector *pose);
 
