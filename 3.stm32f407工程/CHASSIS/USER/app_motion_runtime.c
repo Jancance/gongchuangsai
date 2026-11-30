@@ -160,36 +160,7 @@ static const AppTranslationRuntimeInputs s_translation_runtime_inputs = {
     &s_combined_reference_mm_s, &s_route_heading_target, &s_route_heading_reference
 };
 #endif
-static uint32_t s_serial_start_permit;
-#if APP_TURN_TUNE_ACTIVE
-static uint32_t s_turn_tune_release_pending=0U;
-static void App_TurnTuneRearmStep(void)
-{
-    ChassisAutoStatus status;PowerCommandStatus power;
-    if(!g_turn_tune_rearm_request || g_serial_motion_state!=3U || g_serial_motion_result!=2U ||
-       g_combined_test.state!=3U || g_combined_test.cause || g_combined_test.completed!=1U ||
-       g_heading_exec_trip || MotionGetState()!=MOTION_DONE) return;
-    if(!s_turn_tune_release_pending) {
-        if(*AppMotion_Live()->session_open) {
-            if(!MotionFinish())return;
-        } else if(g_vm_test_request) return;
-        s_turn_tune_release_pending=1U;
-        return;
-    }
-    (void)ChassisAuto_ReadStatus(&status);Power_ReadCommandStatus(&power);
-    if(g_vm_test_request || power.active || status.state!=CHASSIS_AUTO_DONE ||
-       status.result!=1U || status.active || status.cause || status.rotation_stop_mask!=15U ||
-       status.session!=g_combined_test.session[0] || status.rotation_stop_mask!=15U) return;
-    if(!ChassisAuto_RearmCompleted(status.session))return;
-    g_combined_test=(CombinedTestDebug){0};g_forward_hold=(ForwardHoldDebug){0};
-    g_heading_exec_phase=HR_IDLE;g_heading_exec_state=HS_IDLE;g_heading_exec_request=0U;
-    AppHeadingRuntime_ResetSession();s_motion_has_action=s_combined_turn=0U;
-    s_combined_powered_segment=s_combined_keep_vm=s_serial_start_permit=0U;
-    g_serial_motion_state=g_serial_motion_result=0U;
-    AppSerial_ResetToken();s_turn_tune_release_pending=0U;g_turn_tune_rearm_request=0U;
-}
-#endif
-
+static uint32_t s_serial_start_permit; /* 仅调试串口可授予一次启动许可。 */
 /* 首个平移trip的38字段快照；取消/后续STOP均不覆盖，HF2仅供诊断。 */
 #define MOTION_FAULT_DIAG_FIELDS 43U
 volatile uint32_t g_motion_fault_diag[MOTION_FAULT_DIAG_FIELDS];
@@ -678,9 +649,6 @@ void App_CombinedTestStep(void)
     PowerCommandStatus power;
     uint32_t now = (uint32_t)xTaskGetTickCount(), request, phase, index;
     taskENTER_CRITICAL();
-#if APP_TURN_TUNE_ACTIVE
-    App_TurnTuneRearmStep();
-#endif
     (void)App_HeadingSourceRead(&heading);
     request = g_combined_test.request;
     g_combined_test.request = 0U;
@@ -1063,8 +1031,7 @@ void AppMotion_LoadDefaultPlan(void)
 #if APP_HEADING_SESSION_TEST && APP_FORWARD_HOLD_TEST && APP_TEST_MODE == 3U
     if (APP_IS_DEBUG)
     {
-        g_debug_plan_id=APP_TURN_TUNE_ACTIVE ? DEBUG_PLAN_TURN_CW90_90 :
-            APP_STRAIGHT_CAPTURE_ENABLE ? DEBUG_PLAN_STRAIGHT_CAPTURE_FIRST :
+        g_debug_plan_id=APP_STRAIGHT_CAPTURE_ENABLE ? DEBUG_PLAN_STRAIGHT_CAPTURE_FIRST :
             (APP_BASELINE40_ACTIVE ? DEBUG_PLAN_FORWARD210_40 : DEBUG_PLAN_DEFAULT);
         (void)AppDebugPlan_Load(g_debug_plan_id,s_motion_actions,&s_motion_action_count);
         g_motion_plan_valid = App_MotionPlanValid();

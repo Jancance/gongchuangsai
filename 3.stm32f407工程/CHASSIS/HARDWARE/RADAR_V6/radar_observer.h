@@ -60,6 +60,10 @@ bool RadarObserver_PollZone1Link(void);
  * Configure/Start可由其他任务调用，Client与Service只能由main的雷达任务调用。
  * manual_stowed_reference=true表示本次已由人工恢复固定收拢起点。 */
 bool RadarObserver_Configure(const RadarZone2Config *config);
+/* Select the saved calibration for zone 1 or 2 on the same physical node 1. */
+bool RadarObserver_ConfigureCompetition(uint8_t zone);
+/* Call when the first chassis movement starts. The observer sends both stow commands. */
+bool RadarObserver_RequestCompetitionStow(void);
 bool RadarObserver_StartZone2(uint8_t start,uint8_t goal,bool manual_stowed_reference);
 /* 区2导航调用方负责锁存PC13、收拢基准及run_id唯一性；握手就绪后仅入队一次。 */
 bool RadarObserver_IsScanReady(void);

@@ -10,7 +10,6 @@
 /* Pure remaining-angle controller. Units: degrees, seconds; no hardware access. */
 typedef struct {
     uint32_t tick, start_tick, stable_ms, moved;
-    uint16_t tail_kp_milli;
     float start_yaw, angle, direction, speed_limit;
     float feedback_angle, feedback_rate, speed, acceleration;
     float lookahead_s;
@@ -21,13 +20,12 @@ typedef struct {
 } TurnBrake;
 static __inline float TurnBrake_Clip(float x,float limit)
 { return x>limit ? limit : (x < -limit ? -limit : x); }
-static __inline void TurnBrake_Init(TurnBrake *s,uint32_t now,float yaw,float angle,float speed,uint16_t tail_kp_milli)
+static __inline void TurnBrake_Init(TurnBrake *s,uint32_t now,float yaw,float angle,float speed)
 {
     TurnBrake empty={0}; *s=empty;
     s->tick=s->start_tick=now; s->start_yaw=yaw;
     s->angle=fabsf(angle);s->direction=angle>0.0f?1.0f:-1.0f;
     s->speed_limit=speed;s->lookahead_s=0.7f;
-    s->tail_kp_milli=(tail_kp_milli>=2000U && tail_kp_milli<=3000U) ? tail_kp_milli : 2000U;
 #if APP_TURN90_90_ACTIVE
     {
         MotionProfileLimits limits={90.0f,180.0f,1440.0f};
@@ -67,7 +65,7 @@ static __inline uint32_t TurnBrake_Step(TurnBrake *s,uint32_t now,float yaw,floa
         goal=ref.speed_mm_s+4.0f*(ref.position_mm-observed-0.08f*velocity)+
             0.3f*(ref.speed_mm_s-velocity);
         if(elapsed_s>=s->profile.duration_s)
-            goal=fminf(15.0f,((float)s->tail_kp_milli/1000.0f)*(s->angle-observed)-0.3f*velocity);
+            goal=fminf(15.0f,2.0f*(s->angle-observed)-0.3f*velocity);
         goal=fmaxf(0.0f,fminf(90.0f,goal));
         available=fmaxf(0.0f,s->angle-observed-0.28f*fmaxf(0.0f,velocity));
         cap=sqrtf(126.5625f+360.0f*available)-11.25f;

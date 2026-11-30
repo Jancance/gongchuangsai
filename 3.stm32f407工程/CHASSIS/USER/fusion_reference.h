@@ -47,6 +47,7 @@ typedef struct {
     float lengths[FUSION_POINTS-1U],prefix[FUSION_POINTS];
     float node_cap[FUSION_POINTS],hold_heading_deg;
     int32_t turn_direction; /* -1=CW, +1=CCW, 0=no split 180. */
+    uint32_t heading_node; /* Interior heading change for the joint planner; zero otherwise. */
 } FusionPlan;
 typedef struct { uint32_t reason,edge; } FusionCheck;
 typedef struct {
@@ -68,6 +69,10 @@ typedef struct {
     FusionOutput cached;
 } FusionState;
 uint32_t FusionReference_Prepare(FusionPlan *plan,const FusionInput *input,FusionCheck *check);
+/* Validate held-heading edges on each side of a proposed interior turn.
+ * A joint trajectory and changing-heading clearance must be checked separately. */
+uint32_t FusionReference_PrepareHeadingAtNode(FusionPlan *plan,const FusionInput *input,
+    uint32_t node,FusionCheck *check);
 void FusionReference_Reset(FusionState *state);
 /* Invalid/recovery returns zero desired output; never reuse a prior output as fresh.
  * Duplicate sample may be observed but cannot advance phase/edge. Bad input does not

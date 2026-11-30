@@ -17,11 +17,12 @@ typedef struct {
 typedef struct {
     uint32_t duration_ms,kind,ramp_ms;
     union {
-        FusionPoint control[6];
+        struct { FusionPoint control[6]; float start_rad,delta_rad; } blend;
         struct {
             FusionPoint from,to;
             float entry,cruise,exit;
             float rise_s,fall_s;
+            float heading_rad;
         } line;
         struct { FusionPoint center; float start_rad,delta_rad; } turn;
     } data;

@@ -45,7 +45,7 @@ typedef struct {
 #define SRC_ACT_SLOT_ARM_DEG      35.758f  /* above the on-board carrier slot  */
 #define SRC_ACT_ARM_RPM_DEG_S     300.0f
 #define SRC_ACT_EXT_RPM           106.0f
-#define SRC_ACT_LIFT_RPM          1846.4f
+#define SRC_ACT_LIFT_RPM          3000.0f
 
 /* ---- timing: from SINGLE_CYCLE_STREAM fin-01/02/03 (5.87-5.96s) ------- */
 #define SRC_ACT_DESCENT_MS        2050U

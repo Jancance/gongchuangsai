@@ -1,10 +1,19 @@
 #include "zone2_nav_path.h"
 #include "field_map.h"
+#if APP_ZONE2_RADAR_NAV_ENABLE
+#include "radar_zone_config.h"
+#endif
 #include "zone2_fixed_routes_20261121.h"
 #include <math.h>
 #include <string.h>
 #define ZONE2_START_AREA_MM 300.0f
 #define ZONE2_NAV_PI 3.14159265358979323846f
+#if APP_ZONE2_RADAR_NAV_ENABLE
+#define ZONE2_GRID_CELLS 25U
+#define ZONE2_GRID_COLUMNS 5U
+#define ZONE2_GRID_MASK ((1UL<<ZONE2_GRID_CELLS)-1UL)
+#define ZONE2_OUTER_CORNERS ((1UL<<0U)|(1UL<<4U)|(1UL<<20U)|(1UL<<24U))
+#endif
 
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg)
 {
@@ -18,6 +27,9 @@ uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg)
         if(index==0U) leg->start=4U;
         if(index+1U==ZONE2_NAV_LEGS) leg->goal=4U;
     }
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    if(start_id==2U && index==0U) leg->start_heading_deg=0.0f;
+#endif
     return 1U;
 }
 uint32_t Zone2NavPath_Station(uint8_t id,FusionPoint *point)
@@ -44,6 +56,242 @@ static float wrap(float heading)
     if(angle<0.0f) angle+=360.0f;
     return angle-180.0f;
 }
+static void prepare_turns(Zone2NavRoute *route,const FusionPlan *plan)
+{
+    const FusionConfig *config=&route->reference.config;
+    route->preferred.travel_heading_deg=plan->hold_heading_deg;
+    if(plan->turn_direction==-1) {
+        route->preferred.first_deg=route->preferred.second_deg=-90;
+        route->alternate=(Zone2NavTurns){wrap(plan->hold_heading_deg+180.0f),90,90};
+        route->has_alternate=1U;
+    } else route->preferred.first_deg=(int32_t)roundf(wrap(config->goal_heading_deg-config->start_heading_deg));
+}
+
+#if APP_ZONE2_RADAR_NAV_ENABLE
+uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point)
+{
+    FieldPoint center;
+    if(!point || !FieldMap_CellCenter(id,&center)) return 0U;
+    *point=(FusionPoint){center.x_mm,center.y_mm};
+    return 1U;
+}
+
+uint32_t Zone2NavPath_ContextMatches(const Zone2NavContext *a,const Zone2NavContext *b)
+{
+    return a->run_id==b->run_id && a->map_generation==b->map_generation &&
+        a->layout_id==b->layout_id && a->link_generation==b->link_generation &&
+        a->scan_sequence==b->scan_sequence && a->start_id==b->start_id &&
+        a->node_id==b->node_id && a->zone==b->zone;
+}
+
+static uint32_t cell_of(FusionPoint point)
+{
+    uint32_t row,col;
+    if(!(point.x_mm>=0.0f && point.x_mm<FIELD_SIZE_MM &&
+         point.y_mm>=0.0f && point.y_mm<FIELD_SIZE_MM)) return ZONE2_GRID_CELLS;
+    row=(uint32_t)(point.y_mm/FIELD_GRID_SIZE_MM);
+    col=(uint32_t)(point.x_mm/FIELD_GRID_SIZE_MM);
+    if(row&1U) col=ZONE2_GRID_COLUMNS-1U-col;
+    return row*ZONE2_GRID_COLUMNS+col;
+}
+
+static Zone2NavPathResult check_span(FieldPoint from,FieldPoint to,uint32_t occupied,uint32_t *visited)
+{
+    float dx=to.x_mm-from.x_mm,dy=to.y_mm-from.y_mm;
+    FusionPoint point={from.x_mm,from.y_mm};
+    if(dx!=0.0f && dy!=0.0f) return ZONE2_NAV_NON_AXIS;
+    if(dx==0.0f && dy==0.0f) return ZONE2_NAV_REPEAT;
+    dx=dx==0.0f?0.0f:copysignf(FIELD_GRID_SIZE_MM,dx);
+    dy=dy==0.0f?0.0f:copysignf(FIELD_GRID_SIZE_MM,dy);
+    while(point.x_mm!=to.x_mm || point.y_mm!=to.y_mm) {
+        uint32_t id,bit;
+        point.x_mm+=dx;point.y_mm+=dy;
+        id=cell_of(point);
+        if(id>=ZONE2_GRID_CELLS) return ZONE2_NAV_FORMAT;
+        bit=1UL<<id;
+        if(*visited&bit) return ZONE2_NAV_REPEAT;
+        if(occupied&bit) return ZONE2_NAV_OCCUPIED;
+        *visited|=bit;
+    }
+    return ZONE2_NAV_OK;
+}
+
+static uint32_t projects_inside_span(FusionPoint point,FieldPoint from,FieldPoint to)
+{
+    if(from.x_mm==to.x_mm) return (point.y_mm-from.y_mm)*(point.y_mm-to.y_mm)<0.0f;
+    return (point.x_mm-from.x_mm)*(point.x_mm-to.x_mm)<0.0f;
+}
+
+static Zone2NavPathResult convert_radar(const Zone2NavMap *map,const radar_client_path_result_t *path,
+    const Zone2NavGeometry *g,Zone2NavRoute *route)
+{
+    FusionInput *in=&route->reference;
+    FieldPoint center,next;
+    FusionPoint start=route->entry_needed?route->entry_to:g->actual;
+    uint32_t i;
+    if(path->start>=ZONE2_GRID_CELLS || path->goal>=ZONE2_GRID_CELLS ||
+       path->waypoint_count>RADAR_CLIENT_MAX_WAYPOINTS) return ZONE2_NAV_FORMAT;
+    if(!path->waypoint_count || path->waypoints[path->waypoint_count-1U]!=path->goal)
+        return ZONE2_NAV_TERMINAL;
+    if(cell_of(g->actual)!=path->start || cell_of(g->terminal)!=path->goal) return ZONE2_NAV_POSE_CELL;
+    route->visited_mask=1UL<<path->start;
+    if(map->occupied_mask&route->visited_mask) return ZONE2_NAV_OCCUPIED;
+    if(!FieldMap_CellCenter(path->start,&center) || !FieldMap_CellCenter(path->waypoints[0],&next))
+        return ZONE2_NAV_FORMAT;
+    if(route->qr_edge) {
+        Zone2NavPathResult result;
+        if(path->waypoint_count!=1U ||
+           !(hypotf(start.x_mm-center.x_mm,start.y_mm-center.y_mm)<=g->config.position_tolerance_mm))
+            return ZONE2_NAV_GEOMETRY;
+        result=check_span(center,next,map->occupied_mask,&route->visited_mask);
+        if(result!=ZONE2_NAV_OK) return result;
+        return append(in,start) && append(in,g->terminal)?ZONE2_NAV_OK:ZONE2_NAV_CAPACITY;
+    }
+    if(!append(in,start)) return ZONE2_NAV_CAPACITY;
+    if(!projects_inside_span(start,center,next) && !append(in,(FusionPoint){center.x_mm,center.y_mm}))
+        return ZONE2_NAV_CAPACITY;
+    for(i=0U;i<path->waypoint_count;i++) {
+        const uint32_t id=path->waypoints[i];
+        Zone2NavPathResult result;
+        if(!FieldMap_CellCenter(id,&next)) return ZONE2_NAV_FORMAT;
+        result=check_span(center,next,map->occupied_mask,&route->visited_mask);
+        if(result!=ZONE2_NAV_OK) return result;
+        if(i+1U==path->waypoint_count && projects_inside_span(g->terminal,center,next)) break;
+        if(!append(in,(FusionPoint){next.x_mm,next.y_mm})) return ZONE2_NAV_CAPACITY;
+        if(i+1U<path->waypoint_count && (ZONE2_OUTER_CORNERS&(1UL<<id)))
+            route->corner_mask|=1UL<<(in->count-1U);
+        center=next;
+    }
+    if(!append(in,g->terminal)) return ZONE2_NAV_CAPACITY;
+    return in->count<2U?ZONE2_NAV_COINCIDENT:ZONE2_NAV_OK;
+}
+
+static uint32_t add_radar_boxes(uint32_t occupied,FusionInput *in)
+{
+    uint32_t id;
+    /* The two white station zones reserve the full 580-by-150 mm footprint. */
+    in->boxes[in->box_count++]=(FusionBox){0.0f,910.0f,150.0f,1490.0f};
+    in->boxes[in->box_count++]=(FusionBox){910.0f,2250.0f,1490.0f,2400.0f};
+    for(id=0U;id<ZONE2_GRID_CELLS;id++) {
+        if(occupied&(1UL<<id)) {
+            const float half=FIELD_GRID_SIZE_MM*0.5f;
+            FieldPoint point;
+            if(in->box_count>=FUSION_BOXES || !FieldMap_CellCenter(id,&point)) return 0U;
+            in->boxes[in->box_count++]=(FusionBox){point.x_mm-half,point.y_mm-half,
+                point.x_mm+half,point.y_mm+half};
+        }
+    }
+    return 1U;
+}
+
+static uint32_t entry_clear(Zone2NavRoute *route,FusionPlan *plan)
+{
+    FusionInput *in=&route->reference;
+    const uint32_t count=in->count;
+    const FusionPoint next=in->points[1];
+    const float goal_heading=in->config.goal_heading_deg;
+    uint32_t valid;
+    in->count=2U;
+    in->points[0]=route->entry_from;
+    in->points[1]=route->entry_to;
+    in->config.goal_heading_deg=in->config.start_heading_deg;
+    valid=FusionReference_Prepare(plan,in,0);
+    in->config.goal_heading_deg=goal_heading;
+    in->points[0]=route->entry_to;
+    in->points[1]=next;
+    in->count=count;
+    plan->valid=0U;
+    return valid;
+}
+
+static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zone2NavLeg *leg,
+    uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *g,
+    Zone2NavRoute *route,FusionPlan *plan,const FusionPoint *entry)
+{
+    FusionInput *in=&route->reference;
+    FusionCheck check;
+    Zone2NavPathResult result;
+    uint32_t i;
+    memset(route,0,sizeof(*route));
+    if(leg->start==2U && leg->goal==7U) {
+        if(g->terminal.x_mm!=g->actual.x_mm ||
+           g->terminal.y_mm!=g->actual.y_mm+FIELD_GRID_SIZE_MM) return ZONE2_NAV_INPUT;
+        route->qr_edge=1U;
+    }
+    if(entry) {
+        if(cell_of(*entry)!=leg->start) return ZONE2_NAV_POSE_CELL;
+        route->entry_to=*entry;
+        route->entry_from=g->actual;
+        route->entry_needed=hypotf(g->actual.x_mm-entry->x_mm,g->actual.y_mm-entry->y_mm)>=0.01f;
+    }
+    result=convert_radar(map,&reply->path,g,route);
+    if(result!=ZONE2_NAV_OK) return result;
+    route->completed_legs=1U;
+    in->identity=(FusionIdentity){map->context.run_id,map->context.start_id,map->context.map_generation,
+        map->context.layout_id,path_id,leg->start>leg->goal?1U:0U};
+    in->model_only=1U;
+    in->config=g->config;
+    in->config.body_length_mm=VEHICLE_BODY_LENGTH_MM;
+    in->config.body_width_mm=VEHICLE_BODY_WIDTH_MM;
+    in->config.geometry=g_chassis_geometry;
+    for(i=0U;i+1U<in->count;i++) in->speed_mm_s[i]=route->qr_edge?400.0f:g->speed_mm_s;
+    if(!add_radar_boxes(map->occupied_mask,in)) return ZONE2_NAV_CAPACITY;
+    if(route->entry_needed && !entry_clear(route,plan)) return ZONE2_NAV_GEOMETRY;
+    if(!FusionReference_Prepare(plan,in,&check)) {
+        if(check.reason!=FUSION_GEOMETRY) return ZONE2_NAV_INPUT;
+        for(i=1U;i+1U<in->count;i++) {
+            if((route->corner_mask&(1UL<<i)) &&
+               FusionReference_PrepareHeadingAtNode(plan,in,i,&check)) break;
+        }
+        if(!plan->valid) return ZONE2_NAV_GEOMETRY;
+    }
+    prepare_turns(route,plan);
+    return ZONE2_NAV_OK;
+}
+
+Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zone2NavLeg *leg,
+    uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *g,
+    Zone2NavRoute *route,FusionPlan *plan)
+{
+    Zone2NavPathResult result;
+    FusionPoint entry;
+    if(plan) plan->valid=0U;
+    if(!map || !leg || !path_id || !reply || !g || !route || !plan ||
+       !(g->speed_mm_s>0.0f && g->speed_mm_s<=2000.0f)) return ZONE2_NAV_INPUT;
+    if(map->valid!=1U || (map->occupied_mask&~ZONE2_GRID_MASK) ||
+       !map->context.run_id || !map->context.layout_id || !map->context.map_generation ||
+       !map->context.link_generation || (map->context.start_id!=1U && map->context.start_id!=2U) ||
+       map->context.zone!=map->context.start_id ||
+       map->context.node_id!=RADAR_COMPETITION_NODE_ID) return ZONE2_NAV_STALE_MAP;
+    if(!Zone2NavPath_ContextMatches(&map->context,&reply->identity) ||
+       reply->path.start!=leg->start || reply->path.goal!=leg->goal) return ZONE2_NAV_IDENTITY;
+    if(!reply->status.path_valid || reply->status.stage<5U || reply->status.stage>8U ||
+       reply->status.error || reply->path.status) return ZONE2_NAV_STATUS;
+    if(path_id==1U && map->context.start_id==2U) {
+        if(!Zone2NavPath_GridCenter(leg->start,&entry)) return ZONE2_NAV_FORMAT;
+        return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry);
+    }
+    result=prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0);
+    if(result!=ZONE2_NAV_GEOMETRY) return result;
+    /* Keep the station heading while translating inside the radar start cell. */
+    if(leg->start==10U) {
+        if(!Zone2NavPath_Station(leg->start,&entry)) return ZONE2_NAV_TERMINAL;
+    } else if(leg->start==22U) {
+        entry=(FusionPoint){1200.0f,2000.0f};
+    } else return result;
+    return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry);
+}
+
+Zone2NavPathResult Zone2NavPath_PrepareRadar(const Zone2NavMap *map,uint32_t index,
+    const RadarObserverPathReply *reply,const Zone2NavGeometry *g,Zone2NavRoute *route,FusionPlan *plan)
+{
+    Zone2NavLeg leg;
+    if(plan) plan->valid=0U;
+    if(!map || !Zone2NavPath_Leg(map->context.start_id,index,&leg)) return ZONE2_NAV_INPUT;
+    return Zone2NavPath_PrepareRadarLeg(map,&leg,index+1U,reply,g,route,plan);
+}
+#endif
+
 static Zone2NavPathResult prepare_local(const Zone2NavMap *map,uint32_t index,
     const Zone2NavGeometry *g,Zone2NavRoute *route,FusionPlan *plan,uint32_t force_return)
 {
@@ -60,6 +308,7 @@ static Zone2NavPathResult prepare_local(const Zone2NavMap *map,uint32_t index,
        !(g->speed_mm_s>0.0f && g->speed_mm_s<=2000.0f) ||
        (force_return && index!=2U && index!=5U)) return ZONE2_NAV_INPUT;
     memset(route,0,sizeof(*route));
+    route->completed_legs=1U;
     in=&route->reference;
     in->identity=(FusionIdentity){map->context.run_id,map->context.start_id,map->context.map_generation,
         map->context.layout_id,index+1U,leg.start>leg.goal?1U:0U};
@@ -108,12 +357,7 @@ static Zone2NavPathResult prepare_local(const Zone2NavMap *map,uint32_t index,
     if(!FusionReference_Prepare(plan,in,&check))
         return check.reason==FUSION_GEOMETRY?ZONE2_NAV_GEOMETRY:ZONE2_NAV_INPUT;
 prepared:
-    route->preferred.travel_heading_deg=plan->hold_heading_deg;
-    if(plan->turn_direction==-1) {
-        route->preferred.first_deg=route->preferred.second_deg=-90;
-        route->alternate=(Zone2NavTurns){wrap(plan->hold_heading_deg+180.0f),90,90};
-        route->has_alternate=1U;
-    } else route->preferred.first_deg=(int32_t)roundf(wrap(in->config.goal_heading_deg-in->config.start_heading_deg));
+    prepare_turns(route,plan);
     return ZONE2_NAV_OK;
 }
 
@@ -126,6 +370,12 @@ Zone2NavPathResult Zone2NavPath_PrepareLocal(const Zone2NavMap *map,uint32_t ind
 Zone2NavPathResult Zone2NavPath_PrepareReturn(const Zone2NavMap *map,uint32_t index,
     const Zone2NavGeometry *g,Zone2NavRoute *route,FusionPlan *plan)
 {
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    if(map && map->context.link_generation) {
+        if(plan) plan->valid=0U;
+        return ZONE2_NAV_INPUT;
+    }
+#endif
     return prepare_local(map,index,g,route,plan,1U);
 }
 
@@ -168,7 +418,7 @@ uint32_t Zone2NavPath_InsideReturn(uint8_t start_id,FusionPoint p,float heading,
     if((start_id!=1U && start_id!=2U) || stopped!=1U || !(heading>=-3600.0f && heading<=3600.0f) ||
        !(pos_error>=0.0f && pos_error<=100.0f) || !(heading_error>=0.0f && heading_error<=5.0f)) return 0U;
     deviation=fabsf(wrap(heading-90.0f));
-    if(deviation>1.0f) return 0U;
+    if(deviation>2.0f) return 0U;
     /* Both support extents increase over this interval (0 to 6 degrees from +Y). */
     r=(deviation+heading_error)*(ZONE2_NAV_PI/180.0f);
     c=cosf(r);s=sinf(r);

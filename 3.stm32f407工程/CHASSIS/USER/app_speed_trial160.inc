@@ -84,9 +84,6 @@ static uint32_t s_trial_phase, s_trial_reason, s_trial_tick, s_trial_record;
 #if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
 static uint32_t s_trial_index;
 static float s_trial_target_yaw;
-#if APP_FORWARD_RESPONSE_TRIAL
-static HeadingHoldController s_trial_heading_hold;
-#endif
 #endif
 static volatile uint32_t s_trial_start_request, s_trial_cancel_request;
 static volatile uint32_t s_trial_export_ready;
@@ -240,28 +237,11 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
             kp=APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
             kd=APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
         }
-        if (s_trial_index==0U) {
-            s_trial_target_yaw=heading.yaw_deg;
-#if APP_FORWARD_RESPONSE_TRIAL
-            s_trial_heading_hold=(HeadingHoldController){0};
-#endif
-        }
+        if (s_trial_index==0U) s_trial_target_yaw=heading.yaw_deg;
         for (i=0U;i<4U;i++)
             if (s_trial_rpm[s_trial_index][i]<limit) limit=s_trial_rpm[s_trial_index][i];
-#if APP_FORWARD_RESPONSE_TRIAL
-        {
-            float error;
-            if (!HeadingController_HoldStepRoute(&s_trial_heading_hold,
-                s_trial_target_yaw,heading.yaw_deg,heading.rate_dps,now,kp,kd,
-                (float)APP_SPEED_TRIAL160_HEADING_MAX_RPM,&correction,&error)) {
-                SpeedTrial_Stop(TRIAL_HEADING);
-                return;
-            }
-        }
-#else
         correction=kp*HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg)
             -kd*heading.rate_dps;
-#endif
 #if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_YAW_FEEDFORWARD && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120
         /* Batches 7-11 counter the repeatable left yaw before it builds. */
         if (s_trial_index>=6U && s_trial_index<=10U) {
@@ -416,20 +396,7 @@ void AppChassis_SpeedTrialLog(void)
         }
     }
     if (section==0U) {
-#if APP_FORWARD_RESPONSE_TRIAL
-        count=2U;
-        if (cursor==1U) {
-            float target_mdeg=s_trial_target_yaw*1000.0f;
-            (void)snprintf(line,sizeof(line),"T160_CTRL,%u,%u,%ld,%lu,%lu,80\r\n",
-                (unsigned)APP_FORWARD_RESPONSE_TRIAL,
-                (unsigned)(APP_FORWARD_RESPONSE_TRIAL==2U ? 20U : 10U),
-                (long)(target_mdeg+(target_mdeg<0.0f ? -0.5f : 0.5f)),
-                (unsigned long)(APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG*1000.0f+0.5f),
-                (unsigned long)(APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS*1000.0f+0.5f));
-        } else
-#else
         count=1U;
-#endif
         (void)snprintf(line,sizeof(line),"T160_BEGIN,%u,%lu,%lu,%lu,%lu,%lu,%lu\r\n",
             APP_SPEED_TRIAL160_DIRECTION,(unsigned long)s_trial_reason,
             (unsigned long)terminal.state,(unsigned long)terminal.cause,

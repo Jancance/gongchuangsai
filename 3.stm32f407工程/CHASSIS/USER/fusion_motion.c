@@ -9,7 +9,7 @@
 #define MOTION_PI 3.14159265358979323846f
 #define FEEDBACK_DT_S (FUSION_MOTION_FEEDBACK_PERIOD_MS * 0.001f)
 #define FEEDBACK_RAD_PER_DEG (MOTION_PI / 180.0f)
-#define FEEDBACK_POSITION_CAP 12.0f
+#define FEEDBACK_POSITION_CAP 30.0f
 #define FEEDBACK_YAW_CAP (3.0f * FEEDBACK_RAD_PER_DEG)
 
 const FusionMotionLimits g_fusion_motion_limits = {
@@ -51,7 +51,6 @@ static float norm_xy(FusionMotionVector v)
 
 static uint32_t wheel_speeds(FusionMotionVector v,ChassisWheelSpeeds *wheels);
 
-/* Used for both the position correction limit and the circular slew limit. */
 static void limit_xy(FusionMotionVector *v,float limit)
 {
     const float n=norm_xy(*v);
@@ -69,7 +68,7 @@ static float limit_signed(float v,float limit)
 uint32_t FusionMotion_FeedbackBatch(const FusionMotionFeedbackInput *input,FusionMotionFeedbackBatch *out)
 {
     FusionMotionFeedbackBatch batch={0};
-    FusionMotionVector error,target,step={0};
+    FusionMotionVector error,target;
     ChassisWheelSpeeds rpm={{0}};
     float cos_yaw,sin_yaw;
     uint32_t i,heading_in_band;
@@ -84,16 +83,13 @@ uint32_t FusionMotion_FeedbackBatch(const FusionMotionFeedbackInput *input,Fusio
     error.yaw=atan2f(sinf(error.yaw),cosf(error.yaw));
     heading_in_band=fabsf(error.yaw)<=
         (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)*FEEDBACK_RAD_PER_DEG;
-    target.x=1.4f*error.x;
-    target.y=1.4f*error.y;
+    target.x=2.0f*error.x;
+    target.y=2.0f*error.y;
     target.yaw=input->heading_pd_enabled ? 0.0f : limit_signed(2.2f*error.yaw,FEEDBACK_YAW_CAP);
     if(!finite(norm_xy(target))) return 0U;
     limit_xy(&target,FEEDBACK_POSITION_CAP);
-    step.x=target.x-input->committed.x;
-    step.y=target.y-input->committed.y;
-    limit_xy(&step,28.0f*FEEDBACK_DT_S);
-    batch.correction.x=input->committed.x+step.x;
-    batch.correction.y=input->committed.y+step.y;
+    batch.correction.x=target.x;
+    batch.correction.y=target.y;
     batch.correction.yaw=(heading_in_band || input->heading_pd_enabled) ? 0.0f : input->committed.yaw+
         limit_signed(target.yaw-input->committed.yaw,10.0f*FEEDBACK_RAD_PER_DEG*FEEDBACK_DT_S);
     batch.finish_requested=input->reference_complete && input->capture_complete && norm_xy(error)<=2.5f &&

@@ -83,7 +83,7 @@ static uint32_t hash_bytes(const void *value,uint32_t size)
 static uint32_t signature(const FusionInput *in){return hash_bytes(in,sizeof(*in));}
 static uint32_t observation_signature(const FusionObservation *o)
 {FusionObservation copy=*o;copy.now_ms=0U;return hash_bytes(&copy,sizeof(copy));}
-uint32_t FusionReference_Prepare(FusionPlan *p,const FusionInput *in,FusionCheck *check)
+static uint32_t prepare(FusionPlan *p,const FusionInput *in,uint32_t heading_node,FusionCheck *check)
 {
  uint32_t i,n;float d,h,exit;FusionCheck local;
  if(!check)check=&local;check->reason=FUSION_BAD_PLAN;check->edge=0U;
@@ -95,7 +95,10 @@ uint32_t FusionReference_Prepare(FusionPlan *p,const FusionInput *in,FusionCheck
  for(i=0;i<in->box_count;i++)if(!box_ok(in->boxes[i]))return 0U;
  for(i=0;i<in->count;i++)if(!point_ok(in->points[i]))return 0U;
  p->input=*in;n=in->count-1U;d=wrap(in->config.goal_heading_deg-in->config.start_heading_deg);h=wrap(in->config.goal_heading_deg);
- if(abs_f(d)<.001f)h=wrap(in->config.start_heading_deg);
+ if(heading_node){
+  if(heading_node>=n || (abs_f(abs_f(d)-90.0f)>=.001f && abs_f(abs_f(d)-180.0f)>=.001f))return 0U;
+  p->heading_node=heading_node;h=wrap(in->config.start_heading_deg);
+ }else if(abs_f(d)<.001f)h=wrap(in->config.start_heading_deg);
  else if(abs_f(abs_f(d)-90.0f)<.001f){if(!clear_turn(in,in->points[0])){check->reason=FUSION_GEOMETRY;return 0U;}}
  else if(abs_f(abs_f(d)-180.0f)<.001f){
   /* Disk geometry is direction-independent; CW is the preferred feasible choice. */
@@ -108,7 +111,8 @@ uint32_t FusionReference_Prepare(FusionPlan *p,const FusionInput *in,FusionCheck
   p->lengths[i]=norm(in->points[i+1].x_mm-in->points[i].x_mm,in->points[i+1].y_mm-in->points[i].y_mm);
   if(!range(p->lengths[i],.01f,4000)||!range(in->speed_mm_s[i],.01f,2000))return 0U;
   p->prefix[i+1]=p->prefix[i]+p->lengths[i];
-  if(!clear_line(in,in->points[i],in->points[i+1],h)){check->reason=FUSION_GEOMETRY;return 0U;}
+  if(!clear_line(in,in->points[i],in->points[i+1],heading_node && i>=heading_node?
+      wrap(in->config.goal_heading_deg):h)){check->reason=FUSION_GEOMETRY;return 0U;}
  }
  p->node_cap[n]=0.0f;
  for(i=n;i>0U;i--){
@@ -116,6 +120,13 @@ uint32_t FusionReference_Prepare(FusionPlan *p,const FusionInput *in,FusionCheck
   p->node_cap[i-1U]=min_f(in->speed_mm_s[i-1U],sqrtf(exit*exit+2*in->config.acceleration_hint_mm_s2*p->lengths[i-1U]));
  }
  p->signature=signature(in);p->valid=1U;check->reason=0U;check->edge=0U;return 1U;
+}
+uint32_t FusionReference_Prepare(FusionPlan *p,const FusionInput *in,FusionCheck *check)
+{return prepare(p,in,0U,check);}
+uint32_t FusionReference_PrepareHeadingAtNode(FusionPlan *p,const FusionInput *in,uint32_t node,FusionCheck *check)
+{
+ if(!node){if(p)p->valid=0U;if(check)*check=(FusionCheck){FUSION_BAD_PLAN,0U};return 0U;}
+ return prepare(p,in,node,check);
 }
 void FusionReference_Reset(FusionState *s){if(s)memset(s,0,sizeof(*s));}
 static uint32_t stopped(const FusionConfig *c,const FusionObservation *o)
@@ -128,7 +139,7 @@ uint32_t FusionReference_Step(const FusionPlan *p,FusionState *s,const FusionObs
  float h,error,dx,dy,len,tx,ty,nx,ny,q,e,residual,exit,cap,lat,speed,r,scale,mag;uint32_t fresh,i,n,is_stop,obs_signature;
  if(!out)return FUSION_INVALID;
  memset(out,0,sizeof(*out));out->model_only=1U;
- if(!p||!s||!o||p->valid!=1U||!p->signature||p->input.count<2U||p->input.count>FUSION_POINTS||p->input.box_count>FUSION_BOXES)return reject(out,FUSION_INVALID,FUSION_BAD_PLAN);
+ if(!p||!s||!o||p->valid!=1U||p->heading_node||!p->signature||p->input.count<2U||p->input.count>FUSION_POINTS||p->input.box_count>FUSION_BOXES)return reject(out,FUSION_INVALID,FUSION_BAD_PLAN);
  in=&p->input;c=&in->config;n=in->count-1U;
  if(s->edge>=n||s->phase>3U||(s->signature&&s->signature!=p->signature))return reject(out,FUSION_INVALID,FUSION_BAD_PLAN);
  if(!identity(&in->identity,&o->identity))return reject(out,FUSION_INVALID,FUSION_IDENTITY);

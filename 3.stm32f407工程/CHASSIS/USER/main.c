@@ -24,6 +24,10 @@
 extern volatile RouteCheck g_route_check;
 #include "dm_can2.h"
 #include "radar_zone_switch.h"
+#if APP_ZONE2_RADAR_NAV_ENABLE
+#include "radar_observer.h"
+#include "radar_servo.h"
+#endif
 #include "fine_rpm_telemetry.h"
 #include "app_entry.h"
 #include "usart.h"
@@ -158,20 +162,20 @@ int main(void)
 #if !APP_ZONE2_RADAR_CALIBRATION_TEST
 static void App_CanTask(void *argument)
 {
-#if APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
+#if APP_ZONE2_NAV_ENABLE
     const TickType_t period=pdMS_TO_TICKS(10U);
     TickType_t slot;
     uint32_t phase=0U;
 #endif
     (void)argument;
     AppChassis_CanInit();
-#if APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
+#if APP_ZONE2_NAV_ENABLE
     slot=xTaskGetTickCount();
 #endif
     while (1)
     {
         g_can_task_count++;
-#if APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
+#if APP_ZONE2_NAV_ENABLE
         TickType_t missed=(xTaskGetTickCount()-slot)/period;
         slot+=missed*period;
         phase=(phase+missed)%8U;
@@ -181,7 +185,7 @@ static void App_CanTask(void *argument)
         AppChassis_CanStep();
 #endif
         g_can_task_stack_words = uxTaskGetStackHighWaterMark(NULL);
-#if APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
+#if APP_ZONE2_NAV_ENABLE
         vTaskDelayUntil(&slot,period);
 #else
         vTaskDelay(pdMS_TO_TICKS(APP_UART_LINK_TEST ? 50U : (APP_HEADING_SESSION_TEST ? 10U : 50U)));
@@ -230,8 +234,8 @@ static void App_TestTaskA(void *argument)
     /* FreeRTOS运行后才开启接收中断 */
     if (APP_IS_DEBUG) USART1_EnableReceive();
     /* 启动时只请求发送一次基础平台就绪信息 */
-    if (!APP_FORWARD_RESPONSE_TRIAL && ((APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE) || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_EnableReceive();
-#if APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE && !APP_FORWARD_RESPONSE_TRIAL
+    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_EnableReceive();
+#if APP_ZONE2_MISSION_ENABLE
     USART6_VisionEnableReceive();
 #endif
     HWT101_EnableReceive();
@@ -244,17 +248,17 @@ static void App_TestTaskA(void *argument)
 #endif
         /* 一次性虚拟角度自检，不驱动小车。 */
     if (!APP_ZONE2_NAV_ENABLE) App_HeadingDryRun();
-#if APP_SERIAL_MOTION_CONTROL && (!APP_ZONE2_NAV_ENABLE || APP_TURN_TUNE_ACTIVE)
+#if APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
     AppSerial_Init();
 #endif
-#if APP_HEADING_SESSION_TEST && APP_FORWARD_HOLD_TEST && (!APP_ZONE2_NAV_ENABLE || APP_TURN_TUNE_ACTIVE)
+#if APP_HEADING_SESSION_TEST && APP_FORWARD_HOLD_TEST && !APP_ZONE2_NAV_ENABLE
     /* 只运行数学自检，失败禁止平移启动，默认不发动作。 */
     g_translation_hold_selftest = Chassis_TranslationHoldSelfTest() ? 1U : 2U;
 #if APP_TEST_MODE == 3U
     AppMotion_LoadDefaultPlan();
 #endif
 #endif
-    if (APP_TURN_TUNE_ACTIVE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) AppMotion_InitStage1Plan();
+    if (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE) AppMotion_InitStage1Plan();
     while (1)
     {
         g_test_count_a++;
@@ -267,6 +271,9 @@ static void App_TestTaskA(void *argument)
             Buzzer_StartPulse(s_zone2_radar_test_beep_ms);
         }
 #endif
+#if APP_ZONE2_RADAR_NAV_ENABLE
+        RadarObserver_Service();
+#endif
         Buzzer_Update();
         HWT101_Update();
         #if APP_HEADING_SESSION_TEST || (APP_HWT_STATIC_TEST && !APP_HWT_TURN_TEST)
@@ -276,11 +283,8 @@ static void App_TestTaskA(void *argument)
         App_HeadingLiveStep();
         #endif
         /* 一轮最多处理64字节；只有任务A交接并更新屏幕 */
-        if (!APP_FORWARD_RESPONSE_TRIAL && ((APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE) || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Update();
-#if APP_FORWARD_RESPONSE_TRIAL
-        AppChassis_SpeedTrialLog();
-#else
-        if(APP_BASELINE40_ACTIVE || (APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE)) { /* Dedicated chassis branch; no mission dispatch. */ }
+        if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Update();
+        if(APP_BASELINE40_ACTIVE || APP_ZONE2_NAV_ENABLE) { /* Dedicated chassis branch; no mission dispatch. */ }
         else if(VEHICLE_INTEGRATED_ENABLE){AppMotion_MissionService();AppMotion_MissionTelemetry();}
         else if(VEHICLE_STAGE1_ENABLE)
         {
@@ -293,8 +297,7 @@ static void App_TestTaskA(void *argument)
         }
 
         if (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE) App_StartGateUpdate();
-#endif
-#if APP_SERIAL_MOTION_CONTROL && (!APP_ZONE2_NAV_ENABLE || APP_TURN_TUNE_ACTIVE)
+#if APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
         AppSerial_Telemetry();
 #endif
         g_test_tick = xTaskGetTickCount();
@@ -321,7 +324,7 @@ static void App_TestTaskB(void *argument)
         /* 每500毫秒翻转一次，完整亮灭周期约1秒 */
         LED_Turn();
         /* 查询任务B自己的最小剩余栈 */
-#if APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE && !APP_FORWARD_RESPONSE_TRIAL
+#if APP_ZONE2_MISSION_ENABLE
         {
             const TickType_t period=pdMS_TO_TICKS(500U);
             const TickType_t begin=xTaskGetTickCount();
@@ -355,7 +358,7 @@ static void App_UartRxTask(void *argument)
             g_serial_rx_last = data;
 #if APP_UART_LINK_TEST
             App_UartLinkByte(data);
-#elif APP_SERIAL_MOTION_CONTROL && (!APP_ZONE2_NAV_ENABLE || APP_TURN_TUNE_ACTIVE)
+#elif APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
             App_SerialMotionByte(data);
 #endif
         }
@@ -469,24 +472,24 @@ int main(void)
     Buzzer_Init();
     /* 初始化调试串口，本轮仅发送 */
     USART1_Config();
-#if APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE && !APP_FORWARD_RESPONSE_TRIAL
+#if APP_ZONE2_MISSION_ENABLE
     USART6_VisionConfig();
 #endif
     /* 调度前初始化启动按键 */
     /* UART4仅初始化，实际发送放到任务A */
-    if (!APP_FORWARD_RESPONSE_TRIAL) Screen_Init();
+    Screen_Init();
     Key_Init();
     /* 初始化PE2，默认关闭VM允许请求 */
     Power_Init();
 #if !APP_BASELINE40_ACTIVE
     RadarZoneSwitch_Init();
-#if !APP_ZONE2_RADAR_CALIBRATION_TEST
-    /* Fixed field mode: PA1 selection only, no radar servo initialization. */
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    (void)RadarServo_Init();
 #endif
-    if (!APP_FORWARD_RESPONSE_TRIAL && (!APP_ZONE2_NAV_ENABLE || (APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE))) StartupPose_Init();
+    if (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE) StartupPose_Init();
 #endif
     Safety_Init();
-    if (!APP_FORWARD_RESPONSE_TRIAL && ((APP_ZONE2_MISSION_ENABLE && !APP_TURN_TUNE_ACTIVE) || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Init();
+    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Init();
     HWT101_Init();
     g_watchdog_init_result = Watchdog_Init();
     configASSERT(g_watchdog_init_result == 1U);

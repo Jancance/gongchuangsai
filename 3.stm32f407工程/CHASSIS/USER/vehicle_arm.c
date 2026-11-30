@@ -1,4 +1,5 @@
 #include "vehicle_arm.h"
+#include "stage3_cycle.h"
 #include "app_config.h"
 #include "region_dispatch.h"
 #include "startup_axes.h"
@@ -28,15 +29,15 @@ static CanRxMsg s_rx;
 extern volatile uint32_t g_dm_integrated_owner;
 extern void StartupAxes_SetExtensionHoldTarget(float target);
 uint32_t VehicleArm_Busy(void){return g_vehicle_arm_state==1U;}
-static void SourcePrep_RecordFault(uint32_t why);
 static uint32_t VehicleSourceParallel_Owns(void);
 static void VehicleSourceParallel_Cancel(void);
 static void VehicleSourceParallel_Service(void);
 static void arm_fail(uint32_t why)
-{if(g_source_prepare_state==1U || g_source_prepare_state==2U)SourcePrep_RecordFault(why);
+{
  if(g_extension_cal_state==1U || g_extension_cal_state==2U){g_extension_cal_state=4U;g_extension_cal_cause=why;}
  g_vehicle_arm_stop_pending=g_vehicle_arm_axis_owned;if(g_vehicle_arm_state!=3U || !g_vehicle_arm_cause)g_vehicle_arm_cause=why;g_vehicle_arm_state=3U;g_dm_jog_request=3U;
- if(g_source_prepare_state==1U || g_source_prepare_state==2U){g_source_prepare_state=4U;g_source_prepare_cause=why;g_dm_source_go=0U;}StartupAxes_Cancel();}
+ StartupAxes_Cancel();
+}
 void VehicleArm_Cancel(void)
 {if(VehicleSourceParallel_Owns()){VehicleSourceParallel_Cancel();return;}arm_fail(2U);}
 #if !APP_MOTOR_OFFLINE_ONLY
@@ -52,7 +53,7 @@ static uint32_t position(void)
     return 1U;
 }
 #endif
-#include "source_prepare.inc"
+#include "chassis_auto_test.h"
 #include "extension_calibration.inc"
 extern volatile uint32_t g_vm_test_request,g_safety_ready,g_safety_fault,g_rtos_fault;
 extern volatile uint32_t g_can_test_result,g_can_guard_ready,g_can_ctrl_fault_latched,g_chassis_auto_active;
@@ -65,11 +66,73 @@ static float SingleTeach_TopDeg(void)
 {return (float)g_lift_ruler_controller.top_position_raw/(float)g_lift_ruler_controller.top_scale;}
 #endif
 static uint32_t Low_Busy(void);
+static uint32_t Low_LegacyDeparture(void);
 static uint32_t Low_ObserveReturnSettling(void);
 #include "vehicle_source_parallel.inc"
 #include "integration10_complete.inc"
 #include "stage2_fast_cycle.inc"
 #include "source_stage2_backend.inc"
+
+void VehicleArm_SourceParallelMonitorService(void)
+{
+#if !APP_MOTOR_OFFLINE_ONLY
+ uint32_t bit,k,node,flags,speed,reason=0U;
+ VSP_Axis *a;SPF_Group *g;
+ if(vsp_watch_stop_mask){
+  for(bit=1U;bit<=4U;bit<<=1)if((vsp_watch_stop_mask&bit) && VSP_Stop(NULL,bit))vsp_watch_stop_mask&=~bit;
+  return;
+ }
+ if(!vsp_watch_mask)return;
+ if(g_it_cause || g_low_fault || g_stage3_fault || g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched){
+  vsp_watch_stop_mask=vsp_watch_mask|SPF_DM;vsp_watch_mask=0U;return;
+ }
+ /* One background transaction per service; moving current axes use their
+  * normal poll path. Snapshot metadata survives unrelated axis commands. */
+ for(k=0U;k<2U;k++){
+  vsp_watch_cursor=(vsp_watch_cursor+1U)%2U;
+  bit=vsp_watch_cursor==0U?SPF_EXT:SPF_LIFT;
+  if(vsp_watch_mask&bit)break;
+ }
+ if(k==2U)return;
+ k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
+ if(a->phase==0U){
+  if(!VSP_Query((uint8_t)node,0x3aU,3U))return;
+  flags=s_rx.Data[1];a->flags=flags;g_vsp_watch_samples++;
+  if(!(flags&1U))reason=SPF_POLL_AXIS_DISABLED;
+  else if(flags&8U)reason=SPF_POLL_AXIS_PROTECT;
+  else if(flags&4U){
+   if(node==5U)reason=SPF_POLL_Z_STALL;
+   else if(!a->stall_active){a->stall_active=1U;a->stall_ms=(uint32_t)xTaskGetTickCount();}
+   else if((uint32_t)xTaskGetTickCount()-a->stall_ms>=SOURCE_EXTENSION_STALL_CONFIRM_MS)
+    reason=SPF_POLL_EXT_STALL_TIMEOUT;
+  }else a->stall_active=0U;
+  a->phase=1U;
+ }else if(a->phase==1U){
+  if(!VSP_Position((uint8_t)node,a))return;
+  if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
+     a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
+  a->phase=2U;
+ }else{
+  if(!VSP_Query((uint8_t)node,0x35U,5U))return;
+  speed=((uint32_t)s_rx.Data[2]<<8)|s_rx.Data[3];
+  if(s_rx.Data[1]<=1U && !speed && (a->flags&0x0dU)==1U &&
+    fabsf(a->current-a->goal)<=(node==6U?
+     (g->command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG):
+     (g->command.lift_limit_pulses?22.5f:SOURCE_TOP_TOLERANCE_DEG)))vsp_watch_mask&=~bit;
+  a->phase=0U;
+ }
+ if(reason){
+  VSP_PollFailure(g,bit,node,reason,a,a->flags);
+  g_vsp_watch_fault=reason;g_vsp_watch_fault_sequence=g->command.sequence;
+  vsp_watch_stop_mask=vsp_watch_mask|SPF_DM;
+  if(vsp_owned)vsp_watch_stop_mask|=vsp_group.command.axes_mask;
+  vsp_watch_mask=0U;
+  it_fail(8U);
+  (void)ChassisAuto_RequestStop();
+ }
+#endif
+}
+
 uint32_t VehicleArm_Begin(const VehicleArmRow *row,uint32_t item)
 {
 #if APP_MOTOR_OFFLINE_ONLY
@@ -98,7 +161,6 @@ void VehicleArm_Service(void)
     }
     if(!VehicleArm_Busy())return;
     if(g_extension_cal_state==1U || g_extension_cal_state==2U){ExtensionCalibration_Service();return;}
-    if(g_source_prepare_state==1U || g_source_prepare_state==2U){SourcePrep_Service();return;}
     if(!StartupAxes_Holding() || (VEHICLE_AXIS_TIMEOUT_MS && now-s_begin>=VEHICLE_AXIS_TIMEOUT_MS)){arm_fail(3U);return;}
     if(s_row.op==2U) {
         if(!s_phase) {
@@ -154,10 +216,14 @@ void VehicleArm_Service(void)
         if(!(fabsf(delta)<=(s_address==5U?VEHICLE_LIFT_MAX_TARGET_PULSES*360.0f/3200.0f:180.0f))){arm_fail(8U);return;}
         s_did_move=fabsf(delta)>0.2f;
         units=(uint32_t)(fabsf(delta)*((s_options&0x80U)?100.0f:10.0f)+0.5f);
-        speed=(uint32_t)((s_address==6U?VEHICLE_EXTENSION_RPM:s_row.speed)*10.0f+0.5f);
+        speed=(uint32_t)((s_address==6U?VEHICLE_EXTENSION_RPM:
+                         (delta*VEHICLE_LIFT_DOWN_SIGN<0.0f?VEHICLE_LIFT_ASCENT_RPM:VEHICLE_LIFT_RPM))*10.0f+0.5f);
         memset(s_move,0,15);s_move[0]=0xfd;s_move[1]=delta<0;
-        s_move[2]=s_move[4]=(uint8_t)(VEHICLE_X_ACCEL_RPM_S>>8);s_move[3]=s_move[5]=(uint8_t)VEHICLE_X_ACCEL_RPM_S;
-        if(s_address==6U){s_move[2]=s_move[4]=(uint8_t)(VEHICLE_EXTENSION_ACCEL_RPM_S>>8);s_move[3]=s_move[5]=(uint8_t)VEHICLE_EXTENSION_ACCEL_RPM_S;}
+        {
+            const uint32_t accel=s_address==6U?VEHICLE_EXTENSION_ACCEL_RPM_S:VEHICLE_LIFT_ACCEL_RPM_S;
+            s_move[2]=s_move[4]=(uint8_t)(accel>>8);
+            s_move[3]=s_move[5]=(uint8_t)accel;
+        }
         s_move[6]=(uint8_t)(speed>>8);s_move[7]=(uint8_t)speed;
         s_move[8]=units>>24;s_move[9]=units>>16;s_move[10]=units>>8;s_move[11]=units;
         s_move[12]=2;s_move[14]=0x6b;s_phase=2U;return;

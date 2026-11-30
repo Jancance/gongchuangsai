@@ -12,6 +12,9 @@
 #include "power.h"
 #if APP_ZONE2_NAV_ENABLE
 #include "fusion_motion.h"
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#include "region_dispatch.h"
+#endif
 #endif
 #if APP_BASELINE40_ACTIVE
 #include "app_odometry.h"
@@ -2190,6 +2193,9 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
     PowerCommandStatus power;
     ChassisMotorCommand command;
     uint32_t result, bit=1UL<<index, generation, i, zero=1U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+    uint32_t departure_ack=0U;
+#endif
     taskENTER_CRITICAL();
     Power_ReadCommandStatus(&power);
     if (!g_chassis_auto_active || s_stop_due || !power.active || !s_vm_requested ||
@@ -2240,6 +2246,9 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
                 receipt.tx_ms-slot>CAN1_NAV_ADMISSION_MS || receipt.reply_ms-slot>CAN1_NAV_COMPLETION_MS) {
                 Auto_NavFaultLocked(4U,result,index+1U,xTaskGetTickCount());
             } else {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+                departure_ack=command.speed_raw!=0U;
+#endif
                 s_nav.report.ack_mask|=bit;
                 s_nav.next_phase++;
                 DirectionGuard_Ack(&s_direction_guard[index],
@@ -2260,6 +2269,9 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
         }
     }
     taskEXIT_CRITICAL();
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+    if(departure_ack)RegionDispatch_SourceDepartureWheelAck(receipt.tx_ms);
+#endif
 }
 
 void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)

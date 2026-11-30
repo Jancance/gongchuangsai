@@ -8,7 +8,11 @@ uint32_t RadarServo_Encode(uint32_t id, float angle_deg, uint16_t *pulse_us)
         !(angle_deg >= 0.0f && angle_deg <= max_deg)) return 0U;
     pulse = (float)RADAR_SERVO_ZERO_US + angle_deg *
         (float)(RADAR_SERVO_MAX_US-RADAR_SERVO_ZERO_US)/max_deg;
+#if RADAR_SERVO_COMPETITION_PWM
+    *pulse_us = (uint16_t)pulse;
+#else
     *pulse_us = (uint16_t)(pulse + 0.5f);
+#endif
     return 1U;
 }
 void RadarZoneFilter_Init(RadarZoneFilter *f)

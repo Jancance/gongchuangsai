@@ -24,6 +24,7 @@ volatile float g_dm_posvel_speed_deg_s = DM_CAN2_POSVEL_SPEED_DEG_S;
 volatile float g_dm_posvel_latched_speed_deg_s = 0.0F;
 volatile uint32_t g_dm_mode_change_state = 0U;
 volatile uint32_t g_dm_posvel_holding = 0U;
+volatile uint32_t g_dm_carrier_yaw_arrival;
 /* 常使能直改目标：成功次数与回退次数，仅供观测。 */
 volatile uint32_t g_dm_fast_retarget_count = 0U;
 volatile uint32_t g_dm_fast_retarget_refused = 0U;
@@ -59,6 +60,7 @@ volatile float g_dm_jog_tracking_error_deg = 0.0F;
 static TickType_t s_started, s_step, s_move_started, s_last_service;
 static uint32_t s_cycle, s_pending = 0U, s_tx_done = 0U;
 static uint32_t s_enable_possible = 0U, s_settled = 0U, s_clean_done = 0U;
+static uint32_t s_motion_feedback_sequence, s_last_settle_sequence;
 static uint8_t s_mailbox = CAN_TxStatus_NoMailBox;
 static int32_t s_sign = 1;
 static uint32_t s_point_mode = 0U;
@@ -178,6 +180,7 @@ static uint32_t JogPoll(TickType_t now)
         g_dm_can2_torque_raw = s_feedback.torque_raw;
         g_dm_can2_feedback_valid = 1U;
         g_dm_can2_feedback_tick = (uint32_t)now;
+        s_motion_feedback_sequence++;
         if(VehicleArm_Stage3CarryActive() && g_dm_stage3_empty_target_sent &&
            VehicleArm_Stage3EmptyTargetPosted(s_point_goal) && s_feedback.motor_state==1U)
             g_dm_stage3_carry_target_feedback=1U;
@@ -254,6 +257,7 @@ static uint32_t JogPointStartAllowed(float work, float goal)
        !g_dm_parallel_group_go && goal==180.0F)lower=SOURCE_INITIAL_DM_START_MIN_DEG;
     return work>=lower && work<=(g_dm_parallel_group_active?272.0F:182.0F);
 }
+extern uint32_t VehicleArm_PositionChainActive(void);
 static uint32_t JogFastRetarget(uint32_t request, TickType_t now)
 {
     CanTxMsg tx;
@@ -268,7 +272,9 @@ static uint32_t JogFastRetarget(uint32_t request, TickType_t now)
         g_dm_can2_ctrl_mode != DM_CAN2_MODE || g_dm_can2_motor_state != 1U)
     { g_dm_fast_retarget_refused++; return 0U; }
     if (CAN2->ESR & CAN_ESR_BOFF) { g_dm_fast_retarget_refused++; return 0U; }
-    if (JogAbs(g_dm_can2_velocity_rad_s) > 0.5F) { g_dm_fast_retarget_refused++; return 0U; }
+    if (!(VehicleArm_PositionChainActive() && g_dm_parallel_group_active &&
+          !g_dm_jog_first_fault && JogAbs(s_target-g_dm_can2_position_rad)<=3.0F*JOG_RAD_PER_DEG) &&
+        JogAbs(g_dm_can2_velocity_rad_s) > 0.5F) { g_dm_fast_retarget_refused++; return 0U; }
     goal = request == 6U ? 0.0F : (request == 4U ? g_dm_pick_target_deg : g_dm_place_target_deg);
     if (!(goal >= 0.0F && goal <= (g_dm_parallel_group_active ? 270.0F : 180.0F)))
     { g_dm_fast_retarget_refused++; return 0U; }
@@ -309,6 +315,7 @@ static uint32_t JogFastRetarget(uint32_t request, TickType_t now)
     g_dm_jog_elapsed_ms = 0U;
     g_dm_jog_first_fault = 0U;
     s_settled = 0U;
+    s_last_settle_sequence = s_motion_feedback_sequence;
     s_pending = 0U;
     s_enable_possible = 0U;
     g_dm_posvel_holding = 0U;
@@ -350,6 +357,12 @@ static void JogService(uint32_t ready, uint32_t busy)
             g_dm_can2_feedback_valid && g_dm_can2_motor_state==0U &&
             (TickType_t)(now-g_dm_can2_feedback_tick)<pdMS_TO_TICKS(100U))g_dm_jog_stop_result=1U;
         return;
+    }
+    if((request==4U || request==5U) && ready && !busy &&
+       VehicleArm_PositionChainActive() && g_dm_parallel_group_active && !g_dm_jog_first_fault &&
+       (g_dm_jog_state==4U || g_dm_jog_state==5U) &&
+       JogAbs(s_target-g_dm_can2_position_rad)<=3.0F*JOG_RAD_PER_DEG){
+        if(JogFastRetarget(request,now))return;
     }
     if (g_dm_posvel_holding)
     {
@@ -550,15 +563,27 @@ static void JogService(uint32_t ready, uint32_t busy)
         if(s_source_smooth && !g_dm_source_go){JogReference(s_start,now);return;}
         if(g_dm_parallel_group_active && !g_dm_parallel_group_go){JogReference(s_start,now);return;}
         s_move_started = now;
+        s_last_settle_sequence = s_motion_feedback_sequence;
         g_dm_jog_state = 4U;
     }
     if (g_dm_jog_state == 4U || g_dm_jog_state == 5U)
     {
         g_dm_jog_elapsed_ms = (uint32_t)((now - s_move_started) * portTICK_PERIOD_MS);
-        if (JogAbs(s_target - s_feedback.position_rad) <= 3.0F * JOG_RAD_PER_DEG &&
-            JogAbs(s_feedback.velocity_rad_s) <= 0.035F) s_settled++;
-        else s_settled = 0U;
-        if (s_settled >= 15U && (!s_source_smooth || (float)g_dm_jog_elapsed_ms*.001f>=s_source_duration))
+        const uint32_t carrier=g_dm_parallel_group_active && g_dm_carrier_yaw_arrival;
+        const float tolerance=(carrier?VEHICLE_CARRIER_YAW_DONE_DEG:3.0F)*JOG_RAD_PER_DEG;
+        const uint32_t fresh=(TickType_t)(now-g_dm_can2_feedback_tick)<pdMS_TO_TICKS(100U);
+        const uint32_t settled=JogAbs(s_target - s_feedback.position_rad) <= tolerance &&
+            (carrier || JogAbs(s_feedback.velocity_rad_s) <= 0.035F);
+        if (!carrier) {
+            s_settled=settled?s_settled+1U:0U;
+        } else if (!fresh || !g_dm_can2_feedback_valid || s_feedback.motor_state!=1U) {
+            s_settled=0U;
+            s_last_settle_sequence=s_motion_feedback_sequence;
+        } else if (s_last_settle_sequence!=s_motion_feedback_sequence) {
+            s_last_settle_sequence=s_motion_feedback_sequence;
+            s_settled=settled?s_settled+1U:0U;
+        }
+        if (s_settled >= (carrier?1U:15U) && (!s_source_smooth || (float)g_dm_jog_elapsed_ms*.001f>=s_source_duration))
         {
             /* 完成并保持，状态7不再代表失能；停止回复单独由request3取得。 */
             g_dm_jog_state = 7U; g_dm_jog_result = 1U;

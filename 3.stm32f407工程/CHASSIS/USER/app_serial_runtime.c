@@ -75,10 +75,6 @@ static uint32_t s_serial_keepalive_ms;
 static uint32_t s_serial_tx_seq, s_serial_dropped, s_serial_tx_tick;
 static uint32_t s_serial_tx_valid; /* 至少一条当前状态已排入串口 */
 static uint32_t s_serial_proto_ok;
-#if APP_TURN_TUNE_ACTIVE
-volatile uint16_t g_turn_tune_staged_kp_milli=2000U,g_turn_tune_locked_kp_milli=2000U;
-volatile uint32_t g_turn_tune_rearm_request=0U,g_turn_tune_query_pending=0U;
-#endif
 static const AppSerialObservation s_serial_observation = {
     &s_serial_token_seq,&s_serial_token_tick,&s_serial_arm_ms,&s_serial_tx_valid,&s_serial_tx_seq
 };
@@ -201,23 +197,6 @@ static void App_SerialReject(uint32_t reason)
 { g_serial_motion_rejected++; g_serial_motion_result = reason; }
 
 
-#if APP_TURN_TUNE_ACTIVE
-static uint32_t App_TurnTuneFresh(uint32_t seq,uint32_t tick,uint32_t now)
-{
-    return s_serial_tx_seq && (uint32_t)(s_serial_tx_seq-1U-seq)<=5U &&
-        (uint32_t)(now-tick)<500U;
-}
-static uint32_t App_TurnTuneTerminal(ChassisAutoStatus *status)
-{
-    (void)ChassisAuto_ReadStatus(status);
-    return g_serial_motion_state==3U && g_serial_motion_result==2U &&
-        g_combined_test.state==3U && g_combined_test.cause==0U &&
-        g_combined_test.completed==1U && g_heading_exec_trip==0U &&
-        !g_vm_test_request && !status->active && status->state==CHASSIS_AUTO_DONE &&
-        status->result==1U && !status->cause && status->rotation_stop_mask==15U &&
-        !g_can_ctrl_fault_latched && !g_rtos_fault && !g_safety_fault;
-}
-#endif
 static void App_SerialMotionCommand(char *line)
 {
 #if APP_VM_ONLY_ENABLE
@@ -254,37 +233,7 @@ static void App_SerialMotionCommand(char *line)
     { App_SerialReject(4U); return; }
     taskENTER_CRITICAL();
     now = (uint32_t)xTaskGetTickCount();
-#if APP_TURN_TUNE_ACTIVE && APP_TEST_MODE == 3U
-    if (strncmp(p,"TUNE",4U)==0)
-    {
-        if(!App_TurnTuneFresh(seq,tick,now)) App_SerialReject(5U);
-        else if(strcmp(p,"TUNE?")==0) { g_turn_tune_query_pending=1U;g_serial_motion_accepted++; }
-        else if(g_serial_motion_state==1U || g_serial_motion_state==2U || g_turn_tune_rearm_request) App_SerialReject(6U);
-        else {
-            const char *q=p+4;uint32_t value=0U,valid=(strlen(p)==8U);
-            while(*q>='0' && *q<='9') { value=value*10U+(uint32_t)(*q-'0');q++; }
-            if(!valid || *q || value<2000U || value>3000U) App_SerialReject(4U);
-            else {
-                ChassisAutoStatus tune_status;
-                uint32_t idle=(g_serial_motion_state==0U && g_combined_test.state==0U &&
-                    AppDebugTurn90Plan(g_debug_plan_id) && *AppMotion_Live()->action_count==1U && App_SerialIdleReady(now));
-                uint32_t terminal=App_TurnTuneTerminal(&tune_status);
-                if(!idle && !terminal) App_SerialReject(6U);
-                else { g_turn_tune_staged_kp_milli=(uint16_t)value;g_serial_motion_accepted++; }
-            }
-        }
-    }
-    else if(strcmp(p,"REARM")==0)
-    {
-        ChassisAutoStatus tune_status;
-        if(!App_TurnTuneFresh(seq,tick,now)) App_SerialReject(5U);
-        else if(!App_TurnTuneTerminal(&tune_status) || !g_turn_tune_locked_kp_milli || g_turn_tune_rearm_request) App_SerialReject(6U);
-        else { g_turn_tune_rearm_request=1U;g_serial_motion_accepted++; }
-    }
-    else if (strcmp(p, "STOP") == 0)
-#else
     if (strcmp(p, "STOP") == 0)
-#endif
     {
         AppMotion_SetStartPermit(0U);
 #if APP_TEST_MODE == 3U
@@ -312,10 +261,7 @@ static void App_SerialMotionCommand(char *line)
         if ((s_serial_tx_seq == 0U) || ((uint32_t)(s_serial_tx_seq - 1U - seq) > 5U) ||
             ((uint32_t)(now - tick) >= 500U)) App_SerialReject(5U);
         else if ((g_serial_motion_state != 0U) || !App_SerialIdleReady(now) ||
-#if APP_TURN_TUNE_ACTIVE
-                 (!AppDebugTurn90Plan(g_debug_plan_id) || *AppMotion_Live()->action_count!=1U) ||
-#endif
-                 (!APP_BASELINE40_ACTIVE && !APP_TURN_TUNE_ACTIVE && (!AppRuntimeRoute_Live()->ready || AppRuntimeRoute_Live()->staging || AppRuntimeRoute_Live()->consumed)) ||
+                 (!APP_BASELINE40_ACTIVE && (!AppRuntimeRoute_Live()->ready || AppRuntimeRoute_Live()->staging || AppRuntimeRoute_Live()->consumed)) ||
                  (APP_BASELINE40_ACTIVE && ((g_debug_plan_id!=DEBUG_PLAN_FORWARD210_40 && g_debug_plan_id!=DEBUG_PLAN_LEFT210_40 &&
                   g_debug_plan_id!=DEBUG_PLAN_RIGHT210_40 && g_debug_plan_id!=DEBUG_PLAN_BACKWARD210_40 && g_debug_plan_id!=DEBUG_PLAN_RIGHT150_40 && g_debug_plan_id!=DEBUG_PLAN_RIGHT30_40 &&
                    g_debug_plan_id!=DEBUG_PLAN_FORWARD150_40 && g_debug_plan_id!=DEBUG_PLAN_FORWARD30_40 && g_debug_plan_id!=DEBUG_PLAN_BACKWARD150_40 && g_debug_plan_id!=DEBUG_PLAN_BACKWARD30_40 && g_debug_plan_id!=DEBUG_PLAN_LEFT150_40 && g_debug_plan_id!=DEBUG_PLAN_LEFT30_40 && !AppDebugTurn90Plan(g_debug_plan_id) &&
@@ -323,9 +269,6 @@ static void App_SerialMotionCommand(char *line)
                   *AppMotion_Live()->action_count!=1U))) App_SerialReject(6U);
         else
         {
-#if APP_TURN_TUNE_ACTIVE
-            if(g_debug_plan_id!=DEBUG_PLAN_TURN_CCW90_90 && g_debug_plan_id!=DEBUG_PLAN_TURN_CW90_90) { App_SerialReject(6U);taskEXIT_CRITICAL();return; }
-#endif
             s_serial_token_seq = seq; s_serial_token_tick = tick; s_serial_arm_ms = now;
             g_serial_motion_state = 1U; g_serial_motion_result = 1U;
             g_serial_motion_accepted++;
@@ -334,7 +277,7 @@ static void App_SerialMotionCommand(char *line)
     else if ((seq != s_serial_token_seq) || (tick != s_serial_token_tick)) App_SerialReject(5U);
     else if (strcmp(p, "START") == 0)
     {
-#if APP_TEST_MODE == 3U && !APP_BASELINE40_ACTIVE && !APP_TURN_TUNE_ACTIVE
+#if APP_TEST_MODE == 3U && !APP_BASELINE40_ACTIVE
         App_SerialReject(6U);
 #else
         if (g_serial_motion_state == 2U) { /* 重复帧只确认，不重新启动或续期。 */ }
@@ -343,9 +286,6 @@ static void App_SerialMotionCommand(char *line)
         else
         {
             AppMotion_SetStartPermit(1U); s_serial_keepalive_ms = now;
-#if APP_TURN_TUNE_ACTIVE
-            g_turn_tune_locked_kp_milli=g_turn_tune_staged_kp_milli;
-#endif
 #if APP_TEST_MODE == 3U
             g_combined_test.request = 1U;
 #else
@@ -820,26 +760,6 @@ static void App_SerialMotionTelemetry(void)
     PowerCommandStatus power;
     ChassisAutoStatus status;
     if (!App_SerialStatusDue(now)) return;
-#if APP_TURN_TUNE_ACTIVE
-    if(g_turn_tune_query_pending) {
-        count=snprintf(frame,sizeof(frame),"TQ1,TURN90M1,%lu,%lu,%lu,%lu,%u,%u,%lu,%lu,%u,%u,%lu,%lu,%lu,%lu,%lu,",
-            (unsigned long)VEHICLE_FIELD_MODE,(unsigned long)VEHICLE_INTEGRATED_ENABLE,
-            (unsigned long)VEHICLE_STAGE1_ENABLE,(unsigned long)APP_TEST_MODE,
-            (unsigned)APP_TURN90_90_ACTIVE,(unsigned)APP_TURN_BRAKE_MAX_RPM,
-            (unsigned long)ZDT_EMM_RPM_TO_RAW,(unsigned long)g_debug_plan_id,
-            (unsigned)g_turn_tune_staged_kp_milli,(unsigned)g_turn_tune_locked_kp_milli,
-            (unsigned long)(s_serial_tx_seq-1U),(unsigned long)s_serial_tx_tick,
-            (unsigned long)g_heading_exec_backend_session,(unsigned long)g_serial_motion_state,
-            (unsigned long)g_combined_test.state);
-        if(count<0 || (uint32_t)count>=sizeof(frame)) return;
-        used=(uint32_t)count;crc=App_SerialCrc(frame,used);
-        count=snprintf(frame+used,sizeof(frame)-used,"%04X\r\n",(unsigned)crc);
-        if(count<0 || (uint32_t)count>=sizeof(frame)-used) return;
-        if(App_DebugSendString(frame)==1U) g_turn_tune_query_pending=0U;
-        else s_serial_dropped++;
-        return;
-    }
-#endif
     taskENTER_CRITICAL();
     (void)App_HeadingSourceRead(&heading);
     Power_ReadCommandStatus(&power); (void)ChassisAuto_ReadStatus(&status);

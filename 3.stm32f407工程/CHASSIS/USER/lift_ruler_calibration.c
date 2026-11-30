@@ -8,7 +8,7 @@ volatile uint32_t g_lift_home_exit_limit_raw,g_lift_home_exit_cycle;
 #define PRELIFT_PULSES 22500U
 #define DOWN_TARGET_PULSES SOURCE_PICK_PULSES
 #define RETURN_TOP_MARGIN_PULSES SOURCE_RETURN_PULSES
-#define REFERENCE_SPEED 18464U
+#define REFERENCE_SPEED ((uint32_t)(VEHICLE_LIFT_RPM*10.0f))
 #define REFERENCE_ACCEL 45055U
 static int64_t absolute(int64_t v){return v<0?-v:v;}
 static uint32_t be16(const uint8_t*p){return ((uint32_t)p[0]<<8)|p[1];}
@@ -185,17 +185,23 @@ void LiftRuler_Service(LiftRulerController*c,uint32_t now,uint32_t ready,uint32_
    c->command_accel=REFERENCE_ACCEL;
   }
   delta=c->goal_raw-p;
+  if(c->operation==2U && !c->backoff_active && delta*VEHICLE_LIFT_DOWN_SIGN<0 &&
+     c->command_speed==REFERENCE_SPEED)c->command_speed=(uint32_t)(VEHICLE_LIFT_ASCENT_RPM*10.0f);
   if(c->backoff_active && (delta<=0 || delta>(int64_t)(360U*c->scale+c->scale*3U/10U))){fail(c,LRC_CAUSE_POSITION,now);return;}
   if(!delta || absolute(delta)>(int64_t)((c->operation==2U && !c->backoff_active && c->return_limit_pulses)?c->return_limit_pulses:DOWN_TARGET_PULSES)*360*c->scale/3200+2*(int64_t)c->scale ||
      absolute(c->goal_raw)>0x7fffffffLL){fail(c,LRC_CAUSE_POSITION,now);return;}
-  c->move_units=(uint32_t)absolute(delta);
-  memset(c->move_frame,0,15);c->move_frame[0]=0xfd;c->move_frame[1]=delta<0;
+  /* After homing, use a single absolute target rather than a relative increment. */
+  {
+   int64_t command_position=c->backoff_active?c->goal_raw:delta;
+   c->move_units=(uint32_t)absolute(command_position);
+   memset(c->move_frame,0,15);c->move_frame[0]=0xfd;c->move_frame[1]=command_position<0;
+  }
   c->move_frame[2]=c->move_frame[4]=(uint8_t)(c->command_accel>>8);
   c->move_frame[3]=c->move_frame[5]=(uint8_t)c->command_accel;
   c->move_frame[6]=(uint8_t)(c->command_speed>>8);c->move_frame[7]=(uint8_t)c->command_speed;
   c->move_frame[8]=(uint8_t)(c->move_units>>24);c->move_frame[9]=(uint8_t)(c->move_units>>16);
   c->move_frame[10]=(uint8_t)(c->move_units>>8);c->move_frame[11]=(uint8_t)c->move_units;
-  c->move_frame[12]=2;c->move_frame[14]=0x6b;
+  c->move_frame[12]=c->backoff_active?1U:2U;c->move_frame[14]=0x6b;
   c->expected_encoder_mod=(uint32_t)((int64_t)(delta*65536/(360*c->scale))&65535U);break;
  case 2:
   if(c->operation==4U){
@@ -233,13 +239,8 @@ void LiftRuler_Service(LiftRulerController*c,uint32_t now,uint32_t ready,uint32_
   if(!query(fn,ctx,0x33,7,r)){fail(c,LRC_CAUSE_COMM,now);return;}
   if(!position(r,&p)){fail(c,LRC_CAUSE_REPLY,now);return;}c->driver_target_raw=p;
   if(absolute(p-c->goal_raw)>(int64_t)c->scale){
-   /* Backoff after native homing: 0x33 may still hold the homing target or -1/-2
-      until the drive latches the new frame. Re-send the same absolute frame inside
-      a bounded window measured from the phase-30 timestamp; verification is kept. */
-   if(c->backoff_active && (uint32_t)(now-c->begin_ms)<3000U){
-    if((uint32_t)(now-c->last_position_ms)>=250U){c->last_position_ms=now;c->moves_sent=0U;c->phase=8U;}
-    return;
-   }
+   /* The homing target can remain visible briefly. Poll 0x33 without re-sending motion. */
+   if(c->backoff_active && (uint32_t)(now-c->begin_ms)<3000U)return;
    fail(c,LRC_CAUSE_TARGET,now);return;
   }break;
  case 11:
@@ -254,7 +255,10 @@ void LiftRuler_Service(LiftRulerController*c,uint32_t now,uint32_t ready,uint32_
  case 12:
   if(!query(fn,ctx,0x35,5,r)){fail(c,LRC_CAUSE_COMM,now);return;}
   if(r[1]>1U){fail(c,LRC_CAUSE_REPLY,now);return;}c->speed_raw=be16(r+2);
-  if(c->speed_raw>c->command_speed+c->command_speed/2U){fail(c,LRC_CAUSE_SPEED,now);return;}
+  {
+   uint32_t guard_speed=c->command_speed>REFERENCE_SPEED?REFERENCE_SPEED:c->command_speed;
+   if(c->speed_raw>guard_speed+guard_speed/2U){fail(c,LRC_CAUSE_SPEED,now);return;}
+  }
   if((uint32_t)(now-c->last_position_ms)<400U && !c->speed_raw && (c->flags&2U) &&
      /* 首次回零退让按用户指定0.5度判定；普通动作仍为0.3度。
       * 新鲜位置、零速、驱动到位和连续3次确认条件保持。 */
@@ -297,6 +301,7 @@ void LiftRuler_Service(LiftRulerController*c,uint32_t now,uint32_t ready,uint32_
   if((r[1]&4U) || !c->home_seen_running)return;
   c->phase=25U;return;
  case 23:
+  if(c->startup_barrier && !c->startup_release)return;
   c->home_started=1;c->stable=0;
   if(!exchange(fn,ctx,home,4,3,r) || (r[1]!=2U && r[1]!=0x9fU)){fail(c,LRC_CAUSE_COMM,now);return;}
   break;

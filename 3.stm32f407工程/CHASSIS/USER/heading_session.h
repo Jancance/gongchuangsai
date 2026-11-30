@@ -30,7 +30,6 @@
 typedef struct
 {
     uint32_t max_rpm; /* 0=default5; explicit cap1..5 */
-    uint16_t tail_kp_milli;
     uint32_t now_ms, sample_ms, sequence;
     uint32_t healthy, platform_ok;
     uint32_t backend_active, backend_result, backend_stop_mask;

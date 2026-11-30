@@ -96,6 +96,7 @@ extern volatile float g_dm_posvel_latched_speed_deg_s;
 extern volatile uint32_t g_dm_mode_change_state;
 /* 1表示到位后仍使能/重发目标；request3显式停止，停止应答另看stop_result。 */
 extern volatile uint32_t g_dm_posvel_holding;
+extern volatile uint32_t g_dm_carrier_yaw_arrival;
 uint32_t DM_CAN2_BuildPosVel(float position, float speed, CanTxMsg *tx);
 uint32_t DM_CAN2_BuildMode2(CanTxMsg *tx);
 /* 单位为度；仅在空闲时调整，接单锁存，重启恢复下列源码初值。 */

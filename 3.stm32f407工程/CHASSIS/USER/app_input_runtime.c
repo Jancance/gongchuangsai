@@ -1,5 +1,4 @@
 #include "app_input_runtime.h"
-#include "app_chassis_service.h"
 #include "vehicle_tuning.h"
 #include "task.h"
 #include "freertos_hooks.h"
@@ -312,12 +311,7 @@ static void zone1_lift_test_key(void)
 
 void AppInput_KeyStep(void)
 {
-#if APP_FORWARD_RESPONSE_TRIAL
-    if (Key_GetEvent()!=0U) {
-        g_start_key_count++;
-        AppChassis_SpeedTrialKey();
-    }
-#elif APP_ZONE1_RADAR_LIFT_TEST
+#if APP_ZONE1_RADAR_LIFT_TEST
     zone1_lift_test_key();
 #elif APP_ZONE1_RADAR_SERVO_TEST
     if (Key_GetEvent()!=0U) {
@@ -330,7 +324,7 @@ void AppInput_KeyStep(void)
         }
         taskEXIT_CRITICAL();
     }
-#elif APP_ZONE2_NAV_ENABLE && !APP_TURN_TUNE_ACTIVE
+#elif APP_ZONE2_NAV_ENABLE
     uint32_t now=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
     RadarZoneSwitch_Service(now);
     if (Key_GetEvent()!=0U) {
@@ -340,10 +334,6 @@ void AppInput_KeyStep(void)
 #else
         AppZone2_RequestStart();
 #endif
-    }
-#elif APP_TURN_TUNE_ACTIVE
-    if (Key_GetEvent()!=0U) {
-        g_start_key_count++;taskENTER_CRITICAL();g_combined_test.request=2U;taskEXIT_CRITICAL();
     }
 #elif APP_BASELINE40_ACTIVE
     if (Key_GetEvent()!=0U) {

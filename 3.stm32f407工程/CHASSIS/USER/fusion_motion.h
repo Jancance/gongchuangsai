@@ -2,7 +2,7 @@
 #define FUSION_MOTION_H
 #include "chassis_kinematics.h"
 
-#define FUSION_MOTION_HEADING_TOLERANCE_DEG 0.2f
+#define FUSION_MOTION_HEADING_TOLERANCE_DEG 2.0f
 /* Allow single-precision error when converting headings to radians. */
 #define FUSION_MOTION_HEADING_ROUNDOFF_DEG 0.00005f
 

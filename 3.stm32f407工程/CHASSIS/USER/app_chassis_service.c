@@ -47,7 +47,7 @@ static void App_ComboIdlePoll(void)
 #endif
 void AppChassis_CanInit(void)
 {
-#if APP_POSITION_DIAGNOSTIC && APP_HEADING_SESSION_TEST && !APP_FORWARD_RESPONSE_TRIAL
+#if APP_POSITION_DIAGNOSTIC && APP_HEADING_SESSION_TEST
     AppMotion_InitOdometry();
 #endif
     g_can_test_result = CAN1_LoopbackTest();
@@ -93,7 +93,7 @@ void AppChassis_CanStep(void)
 #endif
         #if APP_HEADING_SESSION_TEST
                 #if APP_TEST_MODE == 3U
-#if APP_BASELINE40_ACTIVE || APP_TURN_TUNE_ACTIVE
+#if APP_BASELINE40_ACTIVE
                 App_CombinedTestStep();
 #else
                 StartupAxes_Service(g_safety_ready && g_can_test_result==1U,g_can_guard_ready);
@@ -166,25 +166,18 @@ void AppChassis_CanStep(void)
             g_motion_diag_report_count++;
         }
         } /* 串口测试之外才允许原CAN交易路径 */
-#if APP_POSITION_DIAGNOSTIC && APP_HEADING_SESSION_TEST && !APP_FORWARD_RESPONSE_TRIAL
+#if APP_POSITION_DIAGNOSTIC && APP_HEADING_SESSION_TEST
         AppMotion_StepOdometry();
 #endif
 #endif
 }
 
-#if APP_FORWARD_RESPONSE_TRIAL
-#include "app_speed_trial160.inc"
-#endif
-
 #if APP_ZONE2_NAV_ENABLE
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
-#if APP_FORWARD_RESPONSE_TRIAL
-    SpeedTrial_CheckBeforeCan();
-    if (g_can_test_result==1U) ChassisAuto_Zone2CanStep(slot_ms,phase);
-    ChassisAuto_Zone2SafetyReport();
-    SpeedTrial_Step();
-#else
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+    VehicleArm_SourceParallelMonitorService();
+#endif
     if (g_can_test_result==1U) {
         if (!(phase&1U) && (g_chassis_auto_state==CHASSIS_AUTO_START ||
             g_chassis_auto_state==CHASSIS_AUTO_RUN) && !AppZone2_CanPermit(slot_ms))
@@ -194,7 +187,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
     ChassisAuto_Zone2SafetyReport();
     AppMotion_StepOdometry();
     AppZone2_Step();
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_TURN_TUNE_ACTIVE
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
     RegionDispatch_MapService(slot_ms);
     if ((!g_chassis_auto_active && RegionDispatch_WantsService()) ||
         RegionDispatch_MotionAllowed() || RegionDispatch_StopServiceNeeded()) {
@@ -209,16 +202,11 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         }
     }
 #endif
-#endif
 }
 #endif
 
 void AppChassis_SafetyCheck(void)
 {
-#if APP_FORWARD_RESPONSE_TRIAL
-    if (g_rtos_fault || g_safety_fault || g_can_ctrl_fault_latched)
-        s_trial_cancel_request=1U;
-#else
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
     StartupAxes_Safety(!g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched);
 #endif
@@ -249,6 +237,5 @@ if (APP_UART_LINK_TEST != 0U)
         App_HwtTurnSafety();
 #endif
         }
-#endif
 #endif
 }
