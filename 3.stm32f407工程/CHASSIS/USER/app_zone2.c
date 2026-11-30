@@ -219,8 +219,6 @@ volatile struct {
     uint8_t storage_action_state[ZONE2_STATION_COUNT][3U];
 } g_zone2_mission_trace;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-#define ZONE2_QR_MIN_Y_MM 350.0f
-#define ZONE2_QR_CROSS_Y_MM 410.0f
 static uint32_t s_qr_window_begin,s_qr_window_last,s_qr_pending_last;
 static char s_qr_pending_code[16];
 static uint8_t s_qr_window_known,s_qr_window_open,s_qr_retried;
@@ -1145,7 +1143,10 @@ static void observe_qr_edge(const FusionObservation *pose)
     if(!s_schedule.route.qr_edge || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO))return;
     taskENTER_CRITICAL();
-    if(pose->position.y_mm>=ZONE2_QR_MIN_Y_MM) {
+    if(pose->position.y_mm>=ZONE2_QR_Y_MM &&
+       pose->position.y_mm<FIELD_GRID_SIZE_MM &&
+       fabsf(pose->position.x_mm-FIELD_SCAN_X_MM)<0.5f*FIELD_GRID_SIZE_MM &&
+       fabsf(remainderf(s_live_map_heading_deg-90.0f,360.0f))<=2.0f) {
         if(!s_qr_window_open) {
             s_qr_window_begin=pose->sample_ms;
             s_qr_window_known=s_qr_window_open=1U;
@@ -1162,7 +1163,7 @@ static void observe_qr_edge(const FusionObservation *pose)
             }
             s_qr_pending_code[0]=0;
         }
-        if(pose->position.y_mm>=ZONE2_QR_CROSS_Y_MM && !g_zone2_qr_cross_ms[s_qr_retried]) {
+        if(!g_zone2_qr_cross_ms[s_qr_retried]) {
             g_zone2_qr_cross_y_mm[s_qr_retried]=pose->position.y_mm;
             g_zone2_qr_cross_speed_mm_s[s_qr_retried]=hypotf(pose->vx_mm_s,pose->vy_mm_s);
             g_zone2_qr_cross_ms[s_qr_retried]=pose->sample_ms;
@@ -1913,7 +1914,7 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
         release_to_prepare(can);
         return;
     }
-    if(arriving_leg==1U) {
+    if(arriving_leg<=1U && s_schedule.leg==2U) {
         taskENTER_CRITICAL();
         s_qr_window_known=s_qr_window_open=0U;
         s_qr_pending_code[0]=0;

@@ -44,7 +44,7 @@ typedef struct {
     uint32_t visited_mask;
     uint32_t corner_mask; /* Interior radar corner cells, indexed by reference point. */
     uint8_t completed_legs;
-    uint8_t qr_edge; /* One-based reference edge for the moving scan. Zero outside that edge. */
+    uint8_t qr_edge; /* Index of the moving scan point; zero when absent. */
     Zone2NavTurns preferred,alternate;
     uint8_t has_alternate;
     uint8_t return_stop_node; /* 0=none; 1=configured raw parking return. */
@@ -62,9 +62,14 @@ typedef enum {
 
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
 uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
+#define ZONE2_QR_Y_MM 350.0f
+#define ZONE2_QR_SPEED_MM_S 400.0f
 #if APP_ZONE2_RADAR_NAV_ENABLE
 uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);
 uint32_t Zone2NavPath_ContextMatches(const Zone2NavContext *a,const Zone2NavContext *b);
+Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startup,
+    const RadarObserverPathReply *approach,const RadarObserverPathReply *departure,
+    const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
 Zone2NavPathResult Zone2NavPath_PrepareRadar(const Zone2NavMap *map,uint32_t leg_index,
     const RadarObserverPathReply *reply,const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
 Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zone2NavLeg *leg,

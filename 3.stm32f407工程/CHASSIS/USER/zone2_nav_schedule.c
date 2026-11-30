@@ -4,10 +4,7 @@
 #if APP_ZONE2_RADAR_NAV_ENABLE
 #include "radar_zone_config.h"
 
-typedef enum {
-    ZONE2_QR_NORTH=0U,ZONE2_QR_TO_RAW,ZONE2_QR_BACK,ZONE2_QR_AT_RAW
-} Zone2ScheduleQrState;
-#define ZONE2_QR_FIRST_PATH_ID (ZONE2_NAV_LEGS+1U)
+
 #endif
 #include <math.h>
 #include <string.h>
@@ -167,7 +164,7 @@ bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id
 #if APP_ZONE2_RADAR_NAV_ENABLE
     s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
     memset(s->cache,0,sizeof(s->cache));
-    s->qr_state=ZONE2_QR_NORTH;s->qr_retried=0U;
+    s->qr_prefetch=0U;s->qr_retried=0U;s->qr_returning=0U;
 #else
     s->map=(Zone2NavMap){{run_id,layout_id,layout_id,start_id},1U};
     s->phase=ZONE2_SCHEDULE_POSE;
@@ -182,14 +179,10 @@ bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id
 static uint32_t select_radar_leg(const Zone2NavSchedule *s,Zone2NavLeg *leg)
 {
     if(!Zone2NavPath_Leg(s->start_id,s->leg,leg)) return 0U;
-    if(s->leg!=1U) return s->leg+1U;
-    switch(s->qr_state) {
-    case ZONE2_QR_NORTH: *leg=(Zone2NavLeg){2U,7U,90.0f,90.0f};break;
-    case ZONE2_QR_TO_RAW: *leg=(Zone2NavLeg){7U,14U,90.0f,90.0f};break;
-    case ZONE2_QR_BACK: *leg=(Zone2NavLeg){14U,2U,90.0f,90.0f};break;
-    default: return 0U;
-    }
-    return ZONE2_QR_FIRST_PATH_ID+s->qr_state+(s->qr_retried?3U:0U);
+    if(s->leg>1U)return s->leg+1U;
+    if(s->qr_returning)*leg=(Zone2NavLeg){14U,2U,90.0f,90.0f};
+    else if(s->qr_prefetch)*leg=(Zone2NavLeg){2U,14U,90.0f,90.0f};
+    return s->leg+1U;
 }
 
 static bool radar_failed(const Zone2NavSchedule *s)
@@ -259,7 +252,8 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
         if(!RadarObserver_GetPathReply(&s->map.context,leg.start,leg.goal,&s->reply))
             return radar_failed(s)?fail(s,ZONE2_NAV_STATUS):s->phase;
 #if APP_ZONE2_POSE_TRACE_ENABLE
-        trace_reply(s->leg,&s->reply.path,(uint8_t)(s->leg+1U),now_ms);
+        trace_reply(s->leg==0U && s->qr_prefetch?1U:s->leg,&s->reply.path,
+            (uint8_t)(s->leg==0U && s->qr_prefetch?2U:s->leg+1U),now_ms);
 #endif
         if(!s->reply.status.path_valid || s->reply.status.stage<5U ||
            s->reply.status.stage>8U || s->reply.status.error || s->reply.path.status)
@@ -270,13 +264,20 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     if(!Zone2NavPath_Leg(s->start_id,s->leg,&leg)) return fail(s,ZONE2_NAV_INPUT);
 #endif
     if(!fresh_pose(s,pose,now_ms)) return s->phase;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    if(s->leg==0U && s->start_id==2U)leg.start_heading_deg=0.0f;
+#endif
     if(!(fabsf(remainderf(pose->heading_deg-leg.start_heading_deg,360.0f))<=2.0f)) return s->phase;
     s->geometry.actual=pose->position;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-    if(leg.goal==7U) {
-        s->geometry.terminal=(FusionPoint){pose->position.x_mm,pose->position.y_mm+FIELD_GRID_SIZE_MM};
-    } else if(leg.goal==2U) {
-        if(!Zone2NavPath_GridCenter(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
+    if(s->leg==0U && !s->qr_prefetch) {
+        s->qr_approach=s->reply;
+        s->qr_prefetch=1U;
+        s->phase=ZONE2_SCHEDULE_REQUEST;
+        return s->phase;
+    }
+    if(s->qr_returning) {
+        if(!Zone2NavPath_GridCenter(2U,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
     } else
 #endif
     if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
@@ -285,15 +286,18 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     s->geometry.config.start_heading_deg=leg.start_heading_deg;
     s->geometry.config.goal_heading_deg=leg.goal_heading_deg;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-    result=Zone2NavPath_PrepareRadarLeg(&s->map,&leg,path_id,reply,&s->geometry,&s->route,&s->plan);
+    if(s->leg<=1U && !s->qr_returning)
+        result=Zone2NavPath_PrepareQr(&s->map,s->leg==0U,&s->qr_approach,reply,
+            &s->geometry,&s->route,&s->plan);
+    else result=Zone2NavPath_PrepareRadarLeg(&s->map,&leg,path_id,reply,&s->geometry,&s->route,&s->plan);
 #else
     result=Zone2NavPath_PrepareLocal(&s->map,s->leg,&s->geometry,&s->route,&s->plan);
 #endif
     if(result!=ZONE2_NAV_OK) return fail(s,result);
     if(!Zone2NavSchedule_MapCurrent(s)) return fail(s,ZONE2_NAV_STALE_MAP);
 #if APP_ZONE2_RADAR_NAV_ENABLE
+    if(s->qr_returning)s->route.completed_legs=0U;
     if(s->leg==2U || s->leg==3U) s->cache[s->leg-2U]=s->reply;
-    if(s->leg==1U && s->qr_state!=ZONE2_QR_TO_RAW) s->route.completed_legs=0U;
 #elif APP_ZONE2_POSE_TRACE_ENABLE
     trace_local(s->leg,&leg,s->route.reference.count,now_ms);
 #endif
@@ -345,11 +349,7 @@ bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_a
 #endif
     s->plan.valid=0U;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-    if(s->leg==1U) {
-        if(s->qr_state==ZONE2_QR_NORTH) s->qr_state=ZONE2_QR_TO_RAW;
-        else if(s->qr_state==ZONE2_QR_BACK) s->qr_state=ZONE2_QR_NORTH;
-        else s->qr_state=ZONE2_QR_AT_RAW;
-    }
+    s->qr_returning=0U;
     s->leg+=s->route.completed_legs;
     s->phase=s->leg==ZONE2_NAV_LEGS?ZONE2_SCHEDULE_DONE:ZONE2_SCHEDULE_REQUEST;
 #else
@@ -362,14 +362,14 @@ bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_a
 bool Zone2NavSchedule_RetryQr(Zone2NavSchedule *s,uint32_t session,const FusionObservation *pose,uint32_t now_ms)
 {
     if(!s || s->phase!=ZONE2_SCHEDULE_REQUEST || s->leg!=2U ||
-       s->qr_state!=ZONE2_QR_AT_RAW || s->qr_retried || s->session!=session ||
+       s->qr_retried || s->session!=session ||
        !fresh_pose(s,pose,now_ms) || pose->stopped!=1U ||
        !same_identity(&pose->identity,&s->plan.input.identity)) return false;
     if(!Zone2NavSchedule_MapCurrent(s)) {
         fail(s,ZONE2_NAV_STALE_MAP);
         return false;
     }
-    s->qr_retried=1U;s->qr_state=ZONE2_QR_BACK;s->leg=1U;
+    s->qr_retried=1U;s->qr_returning=1U;s->leg=1U;
     return true;
 }
 #endif

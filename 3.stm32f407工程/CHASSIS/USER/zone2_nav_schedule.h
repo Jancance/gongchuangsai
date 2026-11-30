@@ -21,8 +21,8 @@ typedef struct {
     Zone2NavMap map;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     uint32_t radar_status_sequence;
-    uint8_t qr_state,qr_retried;
-    RadarObserverPathReply reply,cache[2U];
+    uint8_t qr_retried,qr_prefetch,qr_returning;
+    RadarObserverPathReply reply,qr_approach,cache[2U];
 #endif
     Zone2NavGeometry geometry;
     Zone2NavRoute route;
