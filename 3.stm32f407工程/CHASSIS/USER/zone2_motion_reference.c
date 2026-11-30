@@ -343,14 +343,14 @@ static uint32_t controls_in_route_cell(const FusionPoint control[6],FusionPoint 
 }
 
 static void select_corner(const FusionPlan *p,uint32_t node,float before_heading,float after_heading,
-    uint32_t visited,uint32_t turning_envelope,Corner *out)
+    uint32_t visited,uint32_t turning_envelope,float trim_limit,Corner *out)
 {
     FusionPoint a=direction(p,node-1U),b=direction(p,node);
     FusionPoint control[6];
     Zone2MotionSpan scratch;
     float before=p->lengths[node-1U],after=p->lengths[node];
     float turn=atan2f(a.x_mm*b.y_mm-a.y_mm*b.x_mm,a.x_mm*b.x_mm+a.y_mm*b.y_mm);
-    float trim=fminf(160.0f,.4f*fminf(before,after));
+    float trim=fminf(trim_limit,.4f*fminf(before,after));
     float exit=after-trim-(node+2U<p->input.count?.4f*after:0.0f);
     float cap_a=fminf(edge_speed_cap(a,before_heading),p->input.speed_mm_s[node-1U]);
     float cap_b=fminf(edge_speed_cap(b,after_heading),p->input.speed_mm_s[node]);
@@ -472,7 +472,11 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     for(i=1U;i<n;i++) if(i!=stop_node && i!=qr_node) {
         float before=edge_heading(p,i-1U,hold,goal);
         float after=edge_heading(p,i,hold,goal);
-        select_corner(p,i,before,after,visited,turn_node2 && i>first_moving_turn,&corners[i]);
+        const uint32_t moving_qr=turn_node && qr_node;
+        /* Leave at least 100 mm of a 160 mm QR shim for the 400 mm/s ramp. */
+        const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f;
+        select_corner(p,i,before,after,visited,
+            (turn_node2 || moving_qr) && i>first_moving_turn,trim_limit,&corners[i]);
     }
     if((turn_node && !corners[turn_node].duration_ms) ||
        (turn_node2 && !corners[turn_node2].duration_ms)) return 0U;
@@ -574,6 +578,34 @@ static uint32_t clear_turn_tail(const FusionInput *in,const Zone2MotionReference
     return after_turn;
 }
 
+/* Fuse the already verified start-cell entry with the radar path. A successful
+ * moving turn owns the whole reference, so the entry gets no stop section. */
+static uint32_t prepare_qr_departure_turn(const FusionPlan *p,Zone2MotionReference *r,
+    const Zone2NavRoute *route,uint32_t stop_node,uint32_t qr_node)
+{
+    FusionInput *in=&parking_entry_input;
+    const uint32_t scan=route->qr_edge+1U;
+    uint32_t pass,node;
+    if(!route->entry_needed || p->input.identity.start_id!=2U ||
+       route->completed_legs!=2U || p->input.count>=FUSION_POINTS) return 0U;
+    *in=p->input;
+    memmove(in->points+1U,in->points,in->count*sizeof(in->points[0]));
+    memmove(in->speed_mm_s+1U,in->speed_mm_s,(in->count-1U)*sizeof(in->speed_mm_s[0]));
+    in->points[0]=route->entry_from;
+    in->count++;
+    /* Prefer a radar interior corner. The entry bend is already on the route. */
+    for(pass=0U;pass<2U;pass++) {
+        for(node=pass?1U:2U;node<(pass?2U:scan);node++) {
+            if(node>1U && !(route->corner_mask&(1UL<<(node-1U))))continue;
+            if(FusionReference_PrepareHeadingAtNode(&parking_entry_plan,in,node,0) &&
+               prepare_with_stop(&parking_entry_plan,r,stop_node?stop_node+1U:0U,
+                   route->visited_mask,qr_node?scan:0U) &&
+               clear_turn_tail(in,r)) return 1U;
+        }
+    }
+    return 0U;
+}
+
 static uint32_t prepare_split_turn(const FusionInput *in,Zone2MotionReference *r,
     const Zone2NavRoute *route,uint32_t stop_node,uint32_t first,uint32_t second)
 {
@@ -617,6 +649,7 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
        (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
     stop_node=route->qr_stop?route->qr_edge:route->return_stop_node;
     qr_node=route->qr_stop?0U:route->qr_edge;
+    if(route->qr_edge && prepare_qr_departure_turn(p,r,route,stop_node,qr_node)) return 1U;
     if(route->visited_mask && !route->qr_edge &&
        fabsf(fabsf(wraps_deg(p->input.config.goal_heading_deg-p->input.config.start_heading_deg))-180.0f)<.001f)
         prepared=prepare_split_route(&p->input,r,route,stop_node);

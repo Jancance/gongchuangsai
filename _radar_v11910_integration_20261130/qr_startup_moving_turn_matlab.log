@@ -1,0 +1,6 @@
+Stock scan-entry join 166.667 mm/s needs 96.777 mm of 96 mm QR runout.
+QR y=350: startup margin 0.305, blend starts (204.0,204.0), yaw gap 6.865 mm, turn 2.080 s at 40.795 mm/s seams, then 1.600 s runout, QR 400 mm/s, full-radius tail gap 2.865 mm, fixed +Y tail gap 15.041 mm
+  Scan shims 60 mm trim, velocity seams 156.250 / 400 / 156.250 mm/s, QR ramp times 0.351 / 0.351 s
+QR y=300: startup margin 0.305, blend starts (204.0,204.0), yaw gap 6.865 mm, turn 2.080 s at 40.795 mm/s seams, then 1.600 s runout, QR 400 mm/s, full-radius tail gap -17.135 mm, fixed +Y tail gap 13.998 mm
+  Scan shims 60 mm trim, velocity seams 156.250 / 400 / 156.250 mm/s, QR ramp times 0.351 / 0.351 s
+PASS: nominal horizontal radar fixture, occupied-cell refusal, outer-corner eligibility. MATLAB 2020a

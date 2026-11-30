@@ -275,6 +275,30 @@ static void exercise_scan_directions(uint8_t zone,uint32_t blocked,uint32_t from
             }
         }
         CHECK(31,reverse?(stopped==1U && !moving):(moving==1U && !stopped));
+        if(zone==2U) {
+            const Zone2MotionSection *section=&trajectory.sections[0];
+            unsigned k,turns=0U;
+            for(k=0U;k<section->span_count;k++) {
+                const Zone2MotionSpan *span=&trajectory.spans[section->first_span+k];
+                if(span->kind==SPAN_BLEND && span->data.blend.delta_rad!=0.0f) {
+                    CHECK(15,fabsf(span->data.blend.delta_rad-1.5707963f)<.0001f);
+                    CHECK(16,k>0U && k+1U<section->span_count);
+                    turns++;
+                }
+            }
+            CHECK(17,turns==(blocked?0U:1U));
+            if(!blocked) {
+                FusionMotionVector at;
+                unsigned tick=0U,scan_in_first=0U;
+                for(k=0U;k<section->span_count;k++) {
+                    tick+=trajectory.spans[section->first_span+k].duration_ms;
+                    if(Zone2MotionReference_Sample(&trajectory,0U,tick,&at) &&
+                       fabsf(at.x-1200.0f)<.05f && fabsf(at.y-350.0f)<.05f &&
+                       tick<section->duration_ms)scan_in_first=1U;
+                }
+                CHECK(18,scan_in_first);
+            }
+        }
     }
     if(zone==2U && !blocked) {
         map.occupied_mask=1U<<6;
