@@ -1035,9 +1035,12 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     }
     if(s_endpoint_recovery) {turn=1U;turn_target=in.reference.yaw;}
     if(s_rolling_turn_tail) {
-        turn_target=in.reference.yaw;
-        if(turn_tail_pending(turn_target/ZONE2_DEG_TO_RAD))turn=2U;
-        else s_rolling_turn_tail=0U;
+        const Zone2MotionSpan *line=&s_trajectory.spans[s_trajectory.sections[s_section].first_span];
+        const float target=line->data.line.heading_rad;
+        if(turn_tail_pending(target/ZONE2_DEG_TO_RAD)) {
+            turn_target=target;
+            turn=2U;
+        } else s_rolling_turn_tail=0U;
     }
     if(turn) {
         in.reference.yaw=turn_target;
@@ -1049,11 +1052,13 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             s_zone2_heading_controller=(HeadingHoldController){0};
         }
     }
-    in.reference_complete=!waiting_first_turn && (int32_t)(pose->now_ms-s_section_ms)>=end;
+    in.reference_complete=!waiting_first_turn && !s_trajectory.sections[s_section].rolling_turn_exit &&
+        (int32_t)(pose->now_ms-s_section_ms)>=end;
     in.capture_complete=sample>=end;
     if(s_endpoint_recovery)in.reference_complete=in.capture_complete=1U;
 #if APP_ZONE2_MISSION_ENABLE
     if(!in.capture_complete && sample>=end/2 &&
+       !s_trajectory.sections[s_section].rolling_turn_exit &&
        s_trajectory.sections[s_section].span_count==1U &&
        s_trajectory.spans[s_trajectory.sections[s_section].first_span].kind==2U) {
         FusionMotionVector endpoint;

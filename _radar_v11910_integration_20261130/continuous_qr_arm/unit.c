@@ -396,6 +396,15 @@ static void exercise_split_turns(void)
         }
         CHECK(6U,moving==2U-scenario && standing==scenario);
         CHECK(7U,fabsf(remainderf(heading+90.0f,360.0f))<.001f);
+        if(scenario!=0U) {
+            const Zone2MotionSection *entry=&trajectory.sections[0];
+            const Zone2MotionSpan *turn=&trajectory.spans[entry->first_span];
+            float target=(turn->data.turn.start_rad+turn->data.turn.delta_rad)*57.2957795f;
+            CHECK(9U,turn->kind==SPAN_TURN && entry->rolling_turn_exit);
+            CHECK(10U,Zone2MotionReference_CanRollFromTurn(&trajectory,0U,geometry.actual,
+                target-.5f,target-.5f,1.0f));
+            CHECK(11U,!trajectory.sections[trajectory.section_count-1U].rolling_turn_exit);
+        }
         if(scenario==0U) {
             float target,previous;
             unsigned j;
