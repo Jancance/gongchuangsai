@@ -10,11 +10,14 @@
 #include "stm32f4xx.h"
 #include <string.h>
 /* 状态数值见公开头文件；步数输出完成和等待结束均不是实际到位反馈。 */
+#define COMPETITION_SERVO_INTERVAL_MS 100U
 #define COMPETITION_SCAN_SETTLE_MS 500U
 /* Covers the client ACK/operation deadlines, including late scan progress. */
 static RadarZone2Config config,pending_config;
 static uint8_t competition,pending_competition,competition_reselected;
 static volatile uint8_t competition_deployed,competition_stow_pending;
+static uint8_t competition_stow_started;
+static uint32_t competition_stow_ms;
 static radar_client_pose_t competition_live_pose,competition_saved_pose;
 static RadarObserverStatus status,published_status;
 static RadarObserverPath published_path;
@@ -371,12 +374,12 @@ static void publish_scan_map(void)
     idle_bad_event_ignored=0U;
 #endif
 }
-static bool competition_stow(void)
+static bool competition_begin_stow(void)
 {
-    const uint32_t pb7=RadarServo_SetAngle(2U,RADAR_SERVO2_INIT_DEG);
-    const uint32_t pb6=RadarServo_SetAngle(1U,RADAR_SERVO1_INIT_DEG);
-    if(pb7!=1U || pb6!=1U)return false;
-    competition_deployed=0U;
+    if(competition_stow_started)return true;
+    if(RadarServo_SetAngle(2U,RADAR_SERVO2_INIT_DEG)!=1U)return false;
+    competition_stow_ms=now();
+    competition_stow_started=1U;
     return true;
 }
 static void fail(uint32_t error)
@@ -397,7 +400,7 @@ static void fail(uint32_t error)
 static void competition_fail(uint32_t error)
 {
     fail(error);
-    if(competition_deployed)(void)competition_stow();
+    if(competition_deployed)(void)competition_begin_stow();
 }
 #if APP_ZONE2_RADAR_CALIBRATION_TEST
 static bool recover_radar_fault(uint32_t t,uint32_t error)
@@ -429,11 +432,10 @@ static void service_competition(uint8_t cmd,bool stow)
         if(!link_ready || RadarClient_IsBusy()){competition_fail(1U);return;}
         if(RadarServo_SetAngle(1U,RADAR_SERVO1_DEPLOY_DEG)!=1U){competition_fail(2U);return;}
         competition_deployed=1U;
-        if(RadarServo_SetAngle(2U,RADAR_SERVO2_DEPLOY_DEG)!=1U){competition_fail(2U);return;}
-        stage(3U);
+        stage(1U);
         return;
     }
-    if(stow && competition_deployed && !competition_stow()){fail(2U);return;}
+    if(stow && competition_deployed && !competition_begin_stow()){fail(2U);return;}
     if(cmd==CMD_PATH) {
         status.sequence++;status.error=0U;status.path_valid=0U;path_done=0U;
         if(!nav_map.valid || !link_ready ||
@@ -445,7 +447,10 @@ static void service_competition(uint8_t cmd,bool stow)
     if(status.error || !link_ready) {
         competition_fail(status.error?status.error:5U);return;
     }
-    if(status.stage==3U && elapsed>=COMPETITION_SCAN_SETTLE_MS) {
+    if(status.stage==1U && elapsed>=COMPETITION_SERVO_INTERVAL_MS) {
+        if(RadarServo_SetAngle(2U,RADAR_SERVO2_DEPLOY_DEG)!=1U){competition_fail(2U);return;}
+        stage(3U);
+    } else if(status.stage==3U && elapsed>=COMPETITION_SCAN_SETTLE_MS) {
         if(RadarClient_IsBusy())return;
         g_radar_scan_submit_result=RadarClient_RequestGridScan();
         if(g_radar_scan_submit_result==RADAR_CLIENT_REQUEST_ACCEPTED)stage(4U);
@@ -505,6 +510,11 @@ static void service_owner(void)
     if(cancel) { owner_busy=1U;cancel_pending=0U;command=0U; }
     RadarUartPort_ExitCritical(key);
     if(competition) {
+        if(competition_stow_started && (uint32_t)(now()-competition_stow_ms)>=COMPETITION_SERVO_INTERVAL_MS) {
+            competition_stow_started=0U;
+            if(RadarServo_SetAngle(1U,RADAR_SERVO1_INIT_DEG)!=1U){fail(2U);return;}
+            competition_deployed=0U;
+        }
         if(cancel) {
             if(cmd==CMD_SCAN){status.sequence++;status.error=0U;}
             if(cmd || competition_deployed || (status.stage>0U && status.stage<=8U))
