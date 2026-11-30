@@ -641,44 +641,62 @@ uint32_t Zone2MotionReference_CanRollFromTurn(const Zone2MotionReference *r,
     uint32_t section,FusionPoint position,float live_deg,float odom_deg,float rate_dps)
 {
     const Zone2MotionSpan *turn;
-    float target,error;
-    if(!r || section+1U>=r->section_count || !r->sections[section].rolling_turn_exit) return 0U;
+    float target,error,limit,rate_limit;
+    uint32_t certified;
+    if(!r || section>=r->section_count || section+1U>=r->section_count) return 0U;
+    certified=r->sections[section].rolling_turn_exit;
+    if(!certified)return 0U;
     turn=&r->spans[r->sections[section].first_span];
     target=(turn->data.turn.start_rad+turn->data.turn.delta_rad)/DEG_TO_RAD;
     error=wraps_deg(target-live_deg);
-    return fabsf(error)<=ZONE2_ROLLING_EXIT_ERROR_DEG &&
-        fabsf(wraps_deg(target-odom_deg))<=ZONE2_ROLLING_EXIT_ERROR_DEG &&
-        fabsf(rate_dps)<=ZONE2_ROLLING_EXIT_RATE_DPS && error*rate_dps>=0.0f &&
+    limit=certified==2U?ZONE2_ROLLING_EXIT_ERROR_DEG:1.0f;
+    rate_limit=certified==2U?ZONE2_ROLLING_EXIT_RATE_DPS:1.5f;
+    return fabsf(error)<=limit && fabsf(wraps_deg(target-odom_deg))<=limit &&
+        fabsf(rate_dps)<=rate_limit && (certified==1U || error*rate_dps>=0.0f) &&
         norm(delta(position,turn->data.turn.center))<=2.5f;
 }
 
-static void certify_start_turn_exit(const FusionInput *in,Zone2MotionReference *r)
+static uint32_t clear_turn_exit(const FusionInput *in,const Zone2MotionReference *r,
+    const Zone2MotionSection *line,FusionPoint extent)
 {
-    FusionConfig envelope=in->config;
-    const Zone2MotionSection *line;
-    const Zone2MotionSpan *turn;
-    FusionPoint extent;
     uint32_t i;
-    if(r->section_count<2U || r->sections[0].span_count!=1U) return;
-    turn=&r->spans[0];
-    line=&r->sections[1];
-    if(turn->kind!=SPAN_TURN) return;
-    const Zone2MotionSpan *first=&r->spans[line->first_span];
-    if((first->kind!=SPAN_LINE && first->kind!=SPAN_S_LINE) ||
-       turn->data.turn.center.x_mm!=240.0f || turn->data.turn.center.y_mm!=240.0f ||
-       first->data.line.to.x_mm<=first->data.line.from.x_mm) return;
-    envelope.heading_budget_deg+=ZONE2_ROLLING_EXIT_ERROR_DEG;
-    extent=body_extent(&envelope,(turn->data.turn.start_rad+turn->data.turn.delta_rad)/DEG_TO_RAD);
     for(i=0U;i<line->span_count;i++) {
         const Zone2MotionSpan *span=&r->spans[line->first_span+i];
-        if(span->kind==SPAN_BLEND && span->data.blend.delta_rad==0.0f) {
-            if(!sweep(in,span->data.blend.control,6U,extent,TRACK_MM,7U)) return;
+        if(span->kind==SPAN_BLEND) {
+            if(span->data.blend.delta_rad!=0.0f)
+                extent=turning_extent(&in->config);
+            if(!sweep(in,span->data.blend.control,6U,extent,TRACK_MM,7U)) return 0U;
         } else if(span->kind==SPAN_LINE || span->kind==SPAN_S_LINE) {
             const FusionPoint pair[2]={span->data.line.from,span->data.line.to};
-            if(!sweep(in,pair,2U,extent,TRACK_MM,7U)) return;
-        } else return;
+            if(!sweep(in,pair,2U,extent,TRACK_MM,7U)) return 0U;
+        } else return 0U;
     }
-    r->sections[0].rolling_turn_exit=1U;
+    return 1U;
+}
+
+static void certify_turn_exits(const FusionInput *in,Zone2MotionReference *r)
+{
+    uint32_t i;
+    for(i=0U;i+1U<r->section_count;i++) {
+        Zone2MotionSection *section=&r->sections[i];
+        const Zone2MotionSection *line=&r->sections[i+1U];
+        const Zone2MotionSpan *turn=&r->spans[section->first_span];
+        const Zone2MotionSpan *first=&r->spans[line->first_span];
+        FusionConfig envelope=in->config;
+        float target;
+        if(section->terminal || section->span_count!=1U || turn->kind!=SPAN_TURN ||
+           !line->span_count || (first->kind!=SPAN_LINE && first->kind!=SPAN_S_LINE) ||
+           norm(delta(turn->data.turn.center,first->data.line.from))>=.01f) continue;
+        target=(turn->data.turn.start_rad+turn->data.turn.delta_rad)/DEG_TO_RAD;
+        envelope.heading_budget_deg+=ZONE2_ROLLING_EXIT_ERROR_DEG;
+        if(clear_turn_exit(in,r,line,body_extent(&envelope,target))) {
+            section->rolling_turn_exit=2U;
+        } else {
+            envelope.heading_budget_deg=in->config.heading_budget_deg+1.0f;
+            if(clear_turn_exit(in,r,line,body_extent(&envelope,target)))
+                section->rolling_turn_exit=1U;
+        }
+    }
 }
 
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
@@ -718,9 +736,8 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
             route->qr_stop=1U;
         }
     }
+    certify_turn_exits(&p->input,r);
     if(!route->entry_needed)return 1U;
-    if(route->qr_edge && route->completed_legs==2U && p->input.identity.start_id==2U)
-        certify_start_turn_exit(&p->input,r);
     parking_entry_input=p->input;parking_entry_input.count=2U;
     parking_entry_input.points[0]=route->entry_from;parking_entry_input.points[1]=route->entry_to;
     parking_entry_input.config.goal_heading_deg=parking_entry_input.config.start_heading_deg;
