@@ -99,6 +99,10 @@ void ChassisOdometry_Wheel(ChassisOdometry *c,uint32_t i,uint32_t sign,uint32_t 
 }
 void ChassisOdometry_Yaw(ChassisOdometry *c,float yaw,uint32_t ms)
 {
+    ChassisOdometry_YawAtRate(c,yaw,ms,ODOM_YAW_DEFAULT_RATE_DPS);
+}
+void ChassisOdometry_YawAtRate(ChassisOdometry *c,float yaw,uint32_t ms,float max_rate_dps)
+{
     float unwrapped=yaw;
     if(!c) return;
     if(!finite_value(yaw) || absolute(yaw)>180.0f) { reject(c); return; }
@@ -109,7 +113,7 @@ void ChassisOdometry_Yaw(ChassisOdometry *c,float yaw,uint32_t ms)
         float delta=wrap(yaw-wrap(old.value));
         if(!dt) { if(absolute(delta)>0.001f) reject(c); return; }
         if((int32_t)dt<0) { reject(c); return; }
-        if(dt>=ODOM_WHEEL_MAX_AGE_MS || absolute(delta)>0.12f*(float)dt+1.0f)
+        if(dt>=ODOM_WHEEL_MAX_AGE_MS || absolute(delta)>(max_rate_dps/1000.0f)*(float)dt+1.0f)
         { reject(c); c->yaw.count=c->yaw.head=0U; }
         else unwrapped=old.value+delta;
     }

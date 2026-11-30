@@ -56,7 +56,6 @@
 #define STATION_STEP_DEG 10.0f
 #define SOURCE_YAW_STEP_DEG 20.0f
 #define SOURCE_YAW_READY_DEG 2.0f
-#define SOURCE_YAW_GAIN_S 3.0f
 #define SOURCE_YAW_MAX_DEG_S 20.0f
 #define SOURCE_YAW_WHEEL_MAX_RPM 19U
 #define STATION_STOP_MM 0.20f
@@ -103,6 +102,7 @@ static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
 static uint32_t s_endpoint_recovery;
 volatile uint32_t g_zone2_endpoint_recovery_count,g_zone2_endpoint_recovery_ms;
 static HeadingHoldController s_zone2_heading_controller;
+static float s_live_map_heading_deg,s_live_map_yaw_rate_dps,s_odom_map_heading_deg;
 #if !APP_ZONE2_MISSION_ENABLE
 static uint32_t s_prepare_ms;
 static uint32_t s_section_progress_started, s_section_progress_ms, s_section_sample_ms;
@@ -118,8 +118,6 @@ static uint32_t s_begin_ms, s_session, s_power_epoch, s_primed, s_zone_locked;
 static uint32_t s_startup_axes_started;
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static uint8_t s_radar_configured,s_radar_stow_requested,s_radar_first_motion_pending;
-static float s_live_map_heading_deg;
-static uint32_t s_live_map_heading_ms;
 #endif
 volatile uint32_t g_boot_main_init_done=0U,g_boot_app_init_done=0U,g_boot_app_selftests_skipped=0U;
 static uint32_t s_boot_last_tx,s_boot_sequence,s_boot_last_sequence,s_boot_beeped;
@@ -882,9 +880,10 @@ static uint32_t observation(const ChassisZone2CanStatus *can,uint32_t now,
         VEHICLE_MAP_VERSION,s_schedule.layout_id,0U,0U};
     o->position=(FusionPoint){map.pose.x_mm,map.pose.y_mm};
     o->heading_deg=map.pose.heading_deg;
-#if APP_ZONE2_RADAR_NAV_ENABLE
+#if APP_ZONE2_NAV_MOTION_ENABLE
     s_live_map_heading_deg=remainderf(heading->yaw_deg+map.heading_offset_deg,360.0f);
-    s_live_map_heading_ms=heading->angle_ms;
+    s_live_map_yaw_rate_dps=heading->rate_dps;
+    s_odom_map_heading_deg=map.pose.heading_deg;
 #endif
     o->vx_mm_s=c*body.vx_mm_s-s*body.vy_mm_s;
     o->vy_mm_s=s*body.vx_mm_s+c*body.vy_mm_s;
@@ -921,6 +920,27 @@ static void start_section(uint32_t batch_ms)
     s_generation=0U;
     s_correction=(FusionMotionVector){0};s_zone2_heading_controller=(HeadingHoldController){0};
     g_zone2_phase=ZONE2_TRACK;
+}
+
+static uint32_t turn_tail_pending(float target_deg)
+{
+    return fabsf(remainderf(target_deg-s_live_map_heading_deg,360.0f))>s_config.heading_budget_deg ||
+        fabsf(remainderf(target_deg-s_odom_map_heading_deg,360.0f))>s_config.heading_budget_deg ||
+        fabsf(s_live_map_yaw_rate_dps)>s_config.stop_omega_deg_s;
+}
+
+float AppZone2_MapYawRateLimitDps(void)
+{
+    float target;
+    uint32_t turn;
+    if(s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
+       (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO && g_zone2_phase!=ZONE2_STOP))
+        return ODOM_YAW_DEFAULT_RATE_DPS;
+    if(s_endpoint_recovery)return 280.0f;
+    turn=Zone2MotionReference_TurnTarget(&s_trajectory,s_section,(int32_t)(now_ms()-s_section_ms),&target);
+    /* Keep the turn bound through the measured angular coast onto the line. */
+    if(turn==1U || (turn==2U && turn_tail_pending(target/ZONE2_DEG_TO_RAD)))return 280.0f;
+    return ODOM_YAW_DEFAULT_RATE_DPS;
 }
 
 static float section_position_tolerance(void)
@@ -965,7 +985,8 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     int32_t sample=(int32_t)(pose->sample_ms-s_section_ms);
     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
-    uint32_t i;
+    float turn_target;
+    uint32_t i,turn;
 
     /* A post-STOP retry corrects the completed endpoint only. Never replay
      * the last line/90deg reference ramp when its session is reopened. */
@@ -992,6 +1013,18 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     }
     in.measured=(FusionMotionVector){pose->position.x_mm,pose->position.y_mm,pose->heading_deg*ZONE2_DEG_TO_RAD};
     in.committed=s_correction;
+    turn=Zone2MotionReference_TurnTarget(&s_trajectory,s_section,next,&turn_target);
+    if(s_endpoint_recovery) {turn=1U;turn_target=in.reference.yaw;}
+    if(turn) {
+        in.reference.yaw=turn_target;
+        /* Return to the existing line PD once inside its validated heading envelope. */
+        if(turn==1U || turn_tail_pending(turn_target/ZONE2_DEG_TO_RAD)) {
+            in.direct_yaw_enabled=1U;
+            in.direct_yaw_rad_s=FusionMotion_TurnYawRate(turn_target,s_live_map_heading_deg);
+            in.direct_measured_yaw_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
+            s_zone2_heading_controller=(HeadingHoldController){0};
+        }
+    }
     in.reference_complete=(int32_t)(pose->now_ms-s_section_ms)>=end;
     in.capture_complete=sample>=end;
     if(s_endpoint_recovery)in.reference_complete=in.capture_complete=1U;
@@ -1002,7 +1035,9 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         FusionMotionVector endpoint;
         float error;
         if(Zone2MotionReference_Sample(&s_trajectory,s_section,end,&endpoint) &&
-           section_error(pose,&endpoint,&error) && error<=1.0f) {
+           section_error(pose,&endpoint,&error) && error<=1.0f &&
+           fabsf(remainderf(endpoint.yaw/ZONE2_DEG_TO_RAD-s_live_map_heading_deg,360.0f))
+                <=ZONE2_SECTION_HEADING_DEG) {
             in.reference=endpoint;
             in.reference_complete=in.capture_complete=1U;
         }
@@ -1018,34 +1053,17 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         }
         in.slot_from[i]=(FusionMotionPoint){from.x,from.y};
         in.slot_to[i]=(FusionMotionPoint){to.x,to.y};
-        in.slot_yaw_delta[i]=remainderf(to.yaw-from.yaw,6.28318530717958648f);
+        in.slot_yaw_delta[i]=0.0f;
     }
-#if APP_ZONE2_RADAR_NAV_ENABLE
-    in.turn_heading_feedback=!s_endpoint_recovery &&
-        (fabsf(in.slot_yaw_delta[0])>=1.0e-5f || fabsf(in.slot_yaw_delta[1])>=1.0e-5f ||
-         fabsf(in.slot_yaw_delta[2])>=1.0e-5f || fabsf(in.slot_yaw_delta[3])>=1.0e-5f);
-    if(in.turn_heading_feedback) {
-        FusionMotionVector turn_reference;
-        if(!Zone2MotionReference_Sample(&s_trajectory,s_section,
-            (int32_t)(s_live_map_heading_ms-s_section_ms),&turn_reference)) {
-            reference_fault(__LINE__);
-            return;
-        }
-        in.reference.yaw=turn_reference.yaw;
-        in.live_heading_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
-    }
-#endif
-    /* Reuse the existing3deg/s feedback yaw loop for a small post-stop
-     * correction; the moving-route PD must not reaccelerate that retry. */
-    if(!s_endpoint_recovery && fabsf(in.slot_yaw_delta[0])<1.0e-5f && fabsf(in.slot_yaw_delta[1])<1.0e-5f &&
-       fabsf(in.slot_yaw_delta[2])<1.0e-5f && fabsf(in.slot_yaw_delta[3])<1.0e-5f) {
+    if(!in.direct_yaw_enabled) {
         float angle=in.reference.yaw; /* Entry prefix can hold a different heading. */
+        float target_deg=remainderf(angle/ZONE2_DEG_TO_RAD,360.0f);
         float dx=(in.slot_to[0].x-in.slot_from[0].x)/0.08f;
         float dy=(in.slot_to[0].y-in.slot_from[0].y)/0.08f;
         float body_forward=dx*cosf(angle)+dy*sinf(angle);
         float body_lateral=-dx*sinf(angle)+dy*cosf(angle);
         float kp,kd,correction,error;
-        if(fabsf(in.reference.yaw*(180.0f/3.14159265358979323846f)-pose->heading_deg)<=10.0f) {
+        if(fabsf(remainderf(target_deg-pose->heading_deg,360.0f))<=10.0f) {
             if(fabsf(body_forward)>1.0f && fabsf(body_lateral)>1.0f) {
                 float longitudinal_kp=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
                 float longitudinal_kd=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
@@ -1060,7 +1078,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
                 kd=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
             }
             if(HeadingController_HoldStepRoute(&s_zone2_heading_controller,
-                in.reference.yaw*(180.0f/3.14159265358979323846f),pose->heading_deg,
+                target_deg,pose->heading_deg,
                 pose->omega_deg_s,pose->now_ms,kp,kd,(float)APP_SPEED_TRIAL160_HEADING_MAX_RPM,
                 &correction,&error)==1U) {
                 in.heading_correction_rpm=correction;
@@ -1377,7 +1395,7 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     const float dx=s_station_body.target.x_mm-pose->position.x_mm;
     const float dy=s_station_body.target.y_mm-pose->position.y_mm;
     const float distance=hypotf(dx,dy);
-    const float angle=remainderf(s_station_body.target_yaw-pose->heading_deg,360.0f);
+    const float angle=remainderf(s_station_body.target_yaw-s_live_map_heading_deg,360.0f);
     const float heading=pose->heading_deg*ZONE2_DEG_TO_RAD;
     const float c=cosf(heading),s=sinf(heading);
     const float mm_s_per_rpm=g_chassis_geometry.wheel_diameter_mm*(180.0f*ZONE2_DEG_TO_RAD/60.0f);
@@ -1393,14 +1411,14 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     const float gain=distance>position_stop_mm?
         fminf(visual?2.5f:1.2f,fminf((float)limit*mm_s_per_rpm,brake)/distance):0.0f;
     const uint32_t source_yaw=s_station_body.source_yaw_correction;
-    const float yaw_cap=source_yaw?SOURCE_YAW_MAX_DEG_S:10.0f;
-    const float yaw_gain=source_yaw?SOURCE_YAW_GAIN_S:2.0f;
+    const float yaw_cap=(source_yaw?SOURCE_YAW_MAX_DEG_S:10.0f)*ZONE2_DEG_TO_RAD;
     ChassisBodyVelocity body={gain*(dx*c+dy*s),gain*(dy*c-dx*s),
-        fabsf(angle)>yaw_stop_deg?fmaxf(-yaw_cap,fminf(yaw_cap,yaw_gain*angle))*ZONE2_DEG_TO_RAD:0.0f};
+        fabsf(angle)>yaw_stop_deg?fmaxf(-yaw_cap,fminf(yaw_cap,
+            FusionMotion_TurnYawRate(s_station_body.target_yaw*ZONE2_DEG_TO_RAD,s_live_map_heading_deg))):0.0f};
     ChassisWheelSpeeds wheels;
     if (!(distance<=STATION_STEP_MM+STATION_SWEEP_RESERVE_MM && fabsf(angle)<=2.0f*(source_yaw?SOURCE_YAW_STEP_DEG:STATION_STEP_DEG)) ||
         !station_step_clear(pose->position,s_station_body.target,
-            pose->heading_deg,s_station_body.target_yaw,s_station_body.turning)) return 0U;
+            s_live_map_heading_deg,s_station_body.target_yaw,s_station_body.turning)) return 0U;
     *at_target=distance<=position_stop_mm && fabsf(angle)<=yaw_stop_deg;
     if(!Chassis_Inverse(&g_chassis_geometry,&body,(float)limit,&wheels,0))return 0U;
     if(visual && !*at_target) {
@@ -1836,7 +1854,7 @@ static void restart_settled_heading(ChassisZone2CanStatus *can,
     if(s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE || s_schedule.session!=s_session)return;
 #if APP_ZONE2_MISSION_ENABLE
     if(!station_step_clear(pose->position,(FusionPoint){endpoint->x,endpoint->y},
-         pose->heading_deg,endpoint->yaw/ZONE2_DEG_TO_RAD,1U))return;
+         s_live_map_heading_deg,endpoint->yaw/ZONE2_DEG_TO_RAD,1U))return;
 #endif
     if(!ChassisAuto_Zone2ReleaseCompleted(ZONE2_RUN_ID,can->session))return;
     if(!ChassisAuto_ReadStatus(&backend) || backend.active ||
@@ -1873,7 +1891,7 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     }
     /* Completion acceptance2deg is distinct from the unchanged V1.13
      * 1deg geometric reserve; neither bypasses actual body clearance. */
-    if(!(fabsf(remainderf(pose->heading_deg-endpoint.yaw/ZONE2_DEG_TO_RAD,360.0f))<=2.0f)){
+    if(!(fabsf(remainderf(s_live_map_heading_deg-endpoint.yaw/ZONE2_DEG_TO_RAD,360.0f))<=2.0f)){
         restart_settled_heading(can,pose,&endpoint,now);return;
     }
     pose->stopped=1U;

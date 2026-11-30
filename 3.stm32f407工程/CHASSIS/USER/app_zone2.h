@@ -7,6 +7,9 @@
 void AppZone2_RequestStart(void);
 uint32_t AppZone2_CanPermit(uint32_t slot_ms);
 void AppZone2_Step(void);
+#if APP_ZONE2_NAV_MOTION_ENABLE
+float AppZone2_MapYawRateLimitDps(void);
+#endif
 
 #if APP_ZONE2_MISSION_ENABLE
 typedef enum {

@@ -1,5 +1,8 @@
 #include "app_odometry.h"
 #include "app_config.h"
+#if APP_ZONE2_NAV_MOTION_ENABLE
+#include "app_zone2.h"
+#endif
 #include "vehicle_tuning.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -353,7 +356,12 @@ static void AppOdometry_MapStep(const AppHeadingSource *source,
     if(source->healthy && (int32_t)(source->angle_ms-begin)>=0 &&
        App_HeadingFrameAge(source,now,1U)<ODOM_YAW_MAX_AGE_MS) {
         if(!s_map_odometry.yaw.count || (int32_t)(source->angle_ms-s_map_pose.angle_ms)>=0) {
+#if APP_ZONE2_NAV_MOTION_ENABLE
+            ChassisOdometry_YawAtRate(&s_map_odometry,source->yaw_deg,source->angle_ms,
+                AppZone2_MapYawRateLimitDps());
+#else
             ChassisOdometry_Yaw(&s_map_odometry,source->yaw_deg,source->angle_ms);
+#endif
             s_map_pose.angle_ms=source->angle_ms;
         }
     } else if(s_map_odometry.based) AppOdometry_MapGap(ODOM_STALE);

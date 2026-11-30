@@ -78,8 +78,9 @@ typedef struct {
     float slot_yaw_delta[CHASSIS_WHEEL_COUNT]; /* Signed reference radians over the slot. */
     float heading_correction_rpm;
     uint32_t heading_pd_enabled;
-    uint32_t turn_heading_feedback;
-    float live_heading_rad;
+    float direct_yaw_rad_s; /* Full turn command, independent of the committed trim. */
+    float direct_measured_yaw_rad; /* Fresh HWT in map axes for turn and wheel inverse. */
+    uint32_t direct_yaw_enabled;
     uint32_t reference_complete; /* Nominal duration reached at preparation time. */
     uint32_t capture_complete; /* Nominal duration reached at pose capture time. */
 } FusionMotionFeedbackInput;
@@ -89,6 +90,9 @@ typedef struct {
     ChassisMotorCommand commands[CHASSIS_WHEEL_COUNT];
     uint32_t finish_requested; /* Zero batch request. Caller verifies physical stop. */
 } FusionMotionFeedbackBatch;
+
+/* Wrap the surveyed map heading error, then apply the turn P gain (rad/s). */
+float FusionMotion_TurnYawRate(float target_rad,float measured_map_deg);
 
 /* Computes an 80 ms batch from an already validated reference and fresh pose.
  * Returns 0 on invalid inputs or unrepresentable commands, with out untouched. */

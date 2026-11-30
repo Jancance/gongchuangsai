@@ -12,7 +12,6 @@
 #define ZONE2_GRID_CELLS 25U
 #define ZONE2_GRID_COLUMNS 5U
 #define ZONE2_GRID_MASK ((1UL<<ZONE2_GRID_CELLS)-1UL)
-#define ZONE2_OUTER_CORNERS ((1UL<<0U)|(1UL<<4U)|(1UL<<20U)|(1UL<<24U))
 #endif
 
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg)
@@ -158,8 +157,13 @@ static Zone2NavPathResult convert_radar(const Zone2NavMap *map,const radar_clien
         if(result!=ZONE2_NAV_OK) return result;
         if(i+1U==path->waypoint_count && projects_inside_span(g->terminal,center,next)) break;
         if(!append(in,(FusionPoint){next.x_mm,next.y_mm})) return ZONE2_NAV_CAPACITY;
-        if(i+1U<path->waypoint_count && (ZONE2_OUTER_CORNERS&(1UL<<id)))
-            route->corner_mask|=1UL<<(in->count-1U);
+        if(i+1U<path->waypoint_count) {
+            FieldPoint following;
+            if(!FieldMap_CellCenter(path->waypoints[i+1U],&following))return ZONE2_NAV_FORMAT;
+            if((next.x_mm-center.x_mm)*(following.y_mm-next.y_mm)!=
+               (next.y_mm-center.y_mm)*(following.x_mm-next.x_mm))
+                route->corner_mask|=1UL<<(in->count-1U);
+        }
         center=next;
     }
     if(!append(in,g->terminal)) return ZONE2_NAV_CAPACITY;

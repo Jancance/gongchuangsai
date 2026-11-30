@@ -5,6 +5,8 @@
 #include "fusion_reference.h"
 #include "zone2_nav_path.h"
 
+enum { SPAN_LINE, SPAN_BLEND, SPAN_TURN, SPAN_S_LINE };
+
 #define ZONE2_MOTION_SPAN_COUNT (2U*FUSION_POINTS-1U)
 #define ZONE2_MOTION_SECTION_COUNT (FUSION_POINTS+1U)
 
@@ -47,6 +49,10 @@ uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,
     Zone2MotionReference *reference,uint32_t stop_node);
 /* Time is relative to the selected section, clamped at both ends. The
  * caller waits for real stop evidence before selecting the next section. */
+/* Finds the certified turn overlapping this batch or its completed turn in the
+ * same section. Returns 1 while in the turn and 2 on its certified trailing line. */
+uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
+    uint32_t section,int32_t batch_ms,float *target_rad);
 uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
     uint32_t section,int32_t elapsed_ms,FusionMotionVector *pose);
 
