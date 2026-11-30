@@ -1,0 +1,51 @@
+{
+  "version": "v1.14.3",
+  "baseline": "v1.14.2",
+  "source_changed_files": [
+    "USER/vehicle_parameters.h"
+  ],
+  "extension_rpm": 220,
+  "extension_accel_rpm_s": 600,
+  "ordinary_speed_entries": 5,
+  "matlab_checks": 245,
+  "production_encoder_checks": 8,
+  "artifacts": {
+    "Objects/Vehicle_Integrated/Vehicle_Integrated.axf": {
+      "bytes": 1924988,
+      "sha256": "6a2f764c8c42b26a5865a3673f156c533eb8e34d9861886087efb692bf5ee183"
+    },
+    "Objects/Vehicle_Integrated/Vehicle_Integrated-v1.14.3.bin": {
+      "bytes": 221224,
+      "sha256": "fee5f8d62f6b1ba87c36f4328d1edc47cc9380f5e0aa95f36508b60788ea4ffe"
+    },
+    "Objects/Vehicle_Offline/Vehicle_Offline.axf": {
+      "bytes": 1447556,
+      "sha256": "6418f6f00b180751863ef5ca96283cd27a3a6e220a72f102f1fea1efbeafaba1"
+    },
+    "Objects/Vehicle_Offline/Vehicle_Offline-v1.14.3.bin": {
+      "bytes": 117460,
+      "sha256": "aa9071aee5739e926169b0979d846df03a98152cd6238ba554801cf6b94b0d91"
+    }
+  },
+  "stm32_flashed": false,
+  "pi_changed": false,
+  "physical_passed": false,
+  "github_uploaded": false,
+  "requirements_R": [
+    "RUN-01",
+    "RUN-02",
+    "FIELD-06"
+  ],
+  "requirements_E": [
+    "MOT-02",
+    "SRC-04"
+  ],
+  "requirements_Q": "unchanged",
+  "known_open_items": [
+    "Latest node6 driver protection root cause unresolved; lower speed not proof of repair",
+    "Startup lift intermittent timeout and fault-to-IWDG reset chain unresolved",
+    "15s source performance unverified"
+  ],
+  "remote_main_read_only": "d36215d66c67785dcbc2437b9dfb677633a09589",
+  "local_repo": "no remote or commits; user local baseline retained; no pull claimed"
+}

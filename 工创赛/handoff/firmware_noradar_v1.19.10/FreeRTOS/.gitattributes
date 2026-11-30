@@ -1,0 +1,4 @@
+*   text=auto
+
+# Keep original source bytes in the frozen release.
+* -text

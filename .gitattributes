@@ -11,3 +11,7 @@
 
 # v1.13 source/firmware archive: preserve original GBK and line endings.
 工创赛/handoff/firmware_noradar_v1.13/** -text
+
+# V1.19.10 frozen firmware and vision source retain original bytes.
+工创赛/handoff/firmware_noradar_v1.19.10/** -text
+工创赛/handoff/pi_source_stable500_v1.19.10/** -text
