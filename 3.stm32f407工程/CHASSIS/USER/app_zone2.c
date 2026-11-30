@@ -1140,11 +1140,18 @@ static void finish_navigation(void)
 static void observe_qr_edge(const FusionObservation *pose)
 {
     uint32_t queued=0U;
+    FusionPoint before;
+    float qr_y,scan_tolerance,in_x,in_y;
     if(!s_schedule.route.qr_edge || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO))return;
     taskENTER_CRITICAL();
-    const float qr_y=s_schedule.route.qr_stop?FIELD_SCAN_Y_MM:ZONE2_QR_Y_MM;
-    if(pose->position.y_mm>=qr_y-(s_schedule.route.qr_stop?ZONE2_SECTION_POSITION_MM:0.0f) &&
+    before=s_schedule.route.reference.points[s_schedule.route.qr_edge-1U];
+    qr_y=s_schedule.route.reference.points[s_schedule.route.qr_edge].y_mm;
+    in_x=FIELD_SCAN_X_MM-before.x_mm;
+    in_y=qr_y-before.y_mm;
+    scan_tolerance=(s_schedule.route.qr_stop || before.y_mm==qr_y || qr_y==FIELD_SCAN_Y_MM)
+        ?ZONE2_SECTION_POSITION_MM:0.0f;
+    if(pose->position.y_mm>=qr_y-scan_tolerance &&
        pose->position.y_mm<FIELD_GRID_SIZE_MM &&
        fabsf(pose->position.x_mm-FIELD_SCAN_X_MM)<0.5f*FIELD_GRID_SIZE_MM &&
        fabsf(remainderf(s_live_map_heading_deg-90.0f,360.0f))<=2.0f) {
@@ -1164,7 +1171,9 @@ static void observe_qr_edge(const FusionObservation *pose)
             }
             s_qr_pending_code[0]=0;
         }
-        if(!g_zone2_qr_cross_ms[s_qr_retried]) {
+        if(!g_zone2_qr_cross_ms[s_qr_retried] &&
+           (pose->position.x_mm-FIELD_SCAN_X_MM)*in_x+(pose->position.y_mm-qr_y)*in_y>=
+               -ZONE2_SECTION_POSITION_MM*hypotf(in_x,in_y)) {
             g_zone2_qr_cross_y_mm[s_qr_retried]=pose->position.y_mm;
             g_zone2_qr_cross_speed_mm_s[s_qr_retried]=hypotf(pose->vx_mm_s,pose->vy_mm_s);
             g_zone2_qr_cross_ms[s_qr_retried]=pose->sample_ms;

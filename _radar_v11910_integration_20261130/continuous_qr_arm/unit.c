@@ -2,6 +2,7 @@
 #include "zone2_nav_schedule.h"
 #include "radar_zone_config.h"
 #include <string.h>
+#include <math.h>
 
 volatile uint32_t checks, failures, first_failure;
 #define CHECK(id, condition) do { checks++; if (!(condition)) { failures++; if (!first_failure) first_failure=(id); } } while (0)
@@ -176,18 +177,126 @@ static void exercise(uint8_t zone)
         published_reply.path.waypoints[0]=4U;
         CHECK(25,Zone2NavPath_PrepareQr(&map,1U,&s.qr_approach,&published_reply,
                     &geometry,&s.route,&s.plan)==ZONE2_NAV_OK);
-        CHECK(26,s.route.qr_stop && s.route.qr_edge &&
+        CHECK(26,s.route.qr_edge &&
             s.plan.input.points[s.route.qr_edge].y_mm==300.0f &&
             !(s.route.visited_mask&(1U<<7)));
         CHECK(27,Zone2MotionReference_PrepareRoute(&s.plan,&trajectory,&s.route));
         for(i=0,found=0;i<trajectory.section_count;i++) {
             const Zone2MotionSection *sec=&trajectory.sections[i];
-            const Zone2MotionSpan *last=&trajectory.spans[sec->first_span+sec->span_count-1U];
-            if((last->kind==SPAN_LINE || last->kind==SPAN_S_LINE) &&
-               last->data.line.to.x_mm==1200.0f && last->data.line.to.y_mm==300.0f &&
-               last->data.line.exit==0.0f)found++;
+            for(j=0,t=0;j+1U<sec->span_count;j++) {
+                const Zone2MotionSpan *span=&trajectory.spans[sec->first_span+j];
+                t+=span->duration_ms;
+                if(!Zone2MotionReference_Sample(&trajectory,i,t,&at) ||
+                   fabsf(at.x-1200.0f)>.05f || fabsf(at.y-300.0f)>.05f)continue;
+                found++;
+                CHECK(29,Zone2MotionReference_Sample(&trajectory,i,t-5,&before) &&
+                    Zone2MotionReference_Sample(&trajectory,i,t+5,&after) &&
+                    fabsf(at.x-before.x-2.0f)<.04f && fabsf(after.x-at.x-2.0f)<.04f &&
+                    fabsf(at.y-before.y)<.04f && fabsf(after.y-at.y)<.04f &&
+                    fabsf(at.yaw-1.5707963f)<.0001f);
+            }
         }
-        CHECK(28,found==1U);
+        CHECK(28,zone==1U?!found:found>0U);
+    }
+}
+
+static void exercise_scan_directions(uint8_t zone,uint32_t blocked,uint32_t from_north)
+{
+    static Zone2NavRoute route;
+    static FusionPlan plan;
+    static Zone2MotionReference trajectory;
+    const uint8_t start=zone==1U?4U:0U;
+    const int arrival=zone==1U?-1:1;
+    const float scan_y=blocked?300.0f:350.0f;
+    Zone2NavMap map={0};
+    Zone2NavGeometry geometry={0};
+    RadarObserverPathReply approach,departure;
+    const int direction=1;
+    fixture_zone=zone;
+    fixture(zone,start,2U);
+    map.valid=1U;
+    map.context=published_map.identity;
+    map.occupied_mask=blocked?1U<<7:0U;
+    approach=published_reply;
+    approach.path.waypoint_count=from_north?3U:1U;
+    approach.path.waypoints[0]=from_north?14U:2U;
+    approach.path.waypoints[1]=12U;
+    approach.path.waypoints[2]=2U;
+    departure=published_reply;
+    departure.path.start=2U;
+    departure.path.goal=14U;
+    departure.path.waypoint_count=2U;
+    departure.path.waypoints[1]=14U;
+    geometry.config=config();
+    geometry.speed_mm_s=2000.0f;
+    Zone2NavPath_Station(start,&geometry.actual);
+    Zone2NavPath_Station(14U,&geometry.terminal);
+    {
+        unsigned i,j,stopped=0U,moving=0U;
+        const uint32_t reverse=direction!=arrival;
+        departure.path.waypoint_count=2U;
+        departure.path.waypoints[0]=from_north?12U:4U;
+        departure.path.waypoints[1]=14U;
+        const Zone2NavPathResult result=Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+            &geometry,&route,&plan);
+        CHECK(24,result==ZONE2_NAV_OK);
+        if(result!=ZONE2_NAV_OK)return;
+        CHECK(25,route.qr_edge && route.qr_stop==reverse &&
+            plan.input.points[route.qr_edge].y_mm==scan_y &&
+            (from_north?plan.input.points[route.qr_edge+1U].y_mm>scan_y:
+                        plan.input.points[route.qr_edge+1U].x_mm>1200.0f));
+        if(!from_north) {
+            const FusionPoint previous=plan.input.points[route.qr_edge-2U];
+            CHECK(23,(previous.x_mm-1200.0f)*arrival<0.0f);
+        }
+        CHECK(26,Zone2MotionReference_PrepareRoute(&plan,&trajectory,&route));
+        for(i=0;i<trajectory.section_count;i++) {
+            const Zone2MotionSection *section=&trajectory.sections[i];
+            unsigned tick=0U;
+            for(j=0;j<section->span_count;j++) {
+                FusionMotionVector point,previous,next;
+                tick+=trajectory.spans[section->first_span+j].duration_ms;
+                if(!Zone2MotionReference_Sample(&trajectory,i,tick,&point) ||
+                   fabsf(point.x-1200.0f)>.05f || fabsf(point.y-scan_y)>.05f)continue;
+                CHECK(27,fabsf(point.yaw-1.5707963f)<.0001f);
+                if(tick==section->duration_ms && !section->terminal) {
+                    stopped++;
+                    CHECK(28,Zone2MotionReference_Sample(&trajectory,i,tick-5U,&previous) &&
+                            hypotf(point.x-previous.x,point.y-previous.y)<.1f);
+                    CHECK(29,Zone2MotionReference_Sample(&trajectory,i+1U,30U,&next) &&
+                            (from_north?next.y>point.y:next.x>point.x));
+                } else if(tick>5 && tick+5<section->duration_ms) {
+                    moving++;
+                    CHECK(30,Zone2MotionReference_Sample(&trajectory,i,tick-5,&previous) &&
+                             Zone2MotionReference_Sample(&trajectory,i,tick+5,&next) &&
+                             fabsf((point.x-previous.x)*direction-2.0f)<.04f &&
+                             fabsf((next.x-point.x)*direction-2.0f)<.04f);
+                }
+            }
+        }
+        CHECK(31,reverse?(stopped==1U && !moving):(moving==1U && !stopped));
+    }
+    if(zone==2U && !blocked) {
+        map.occupied_mask=1U<<6;
+        CHECK(21,Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+            &geometry,&route,&plan)==ZONE2_NAV_OK);
+        CHECK(22,route.qr_stop && route.qr_edge &&
+            plan.input.points[route.qr_edge].y_mm==350.0f &&
+            Zone2MotionReference_PrepareRoute(&plan,&trajectory,&route));
+    }
+    if(zone==2U && blocked) {
+        FusionInput *in=&route.reference;
+        in->count=3U;
+        in->config.start_heading_deg=90.0f;
+        in->points[0]=(FusionPoint){1175.0f,300.0f};
+        in->points[1]=(FusionPoint){1200.0f,300.0f};
+        in->points[2]=(FusionPoint){1225.0f,300.0f};
+        in->speed_mm_s[0]=in->speed_mm_s[1]=400.0f;
+        route.qr_edge=1U;
+        route.entry_needed=0U;
+        CHECK(21,!route.qr_stop && FusionReference_Prepare(&plan,in,0));
+        CHECK(22,Zone2MotionReference_PrepareRoute(&plan,&trajectory,&route) &&
+            route.qr_stop && trajectory.section_count==2U);
     }
 }
 
@@ -195,4 +304,9 @@ void test_entry(void)
 {
     exercise(1U);
     exercise(2U);
+    exercise_scan_directions(1U,0U,0U);
+    exercise_scan_directions(1U,0U,1U);
+    exercise_scan_directions(2U,0U,0U);
+    exercise_scan_directions(1U,1U,0U);
+    exercise_scan_directions(2U,1U,0U);
 }

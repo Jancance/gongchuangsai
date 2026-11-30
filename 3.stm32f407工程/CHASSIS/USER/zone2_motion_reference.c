@@ -449,7 +449,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(qr_node && (qr_node>=n || (turn_node && turn_node>=qr_node)))return 0U;
     if(qr_node) {
         const FusionPoint before=direction(p,qr_node-1U),after=direction(p,qr_node);
-        if(before.y_mm<.999f || after.y_mm<.999f)return 0U;
+        if(before.x_mm*after.x_mm+before.y_mm*after.y_mm<.9999f)return 0U;
     }
     for(i=0U;i<n;i++) {
         float heading=turn_node && i>=turn_node?goal:hold;
@@ -561,7 +561,7 @@ static uint32_t clear_turn_tail(const FusionInput *in,const Zone2MotionReference
 }
 
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
-    const Zone2NavRoute *route)
+    Zone2NavRoute *route)
 {
     FusionCheck check;
     uint32_t i,spans,sections,prepared=0U,stop_node,qr_node;
@@ -586,7 +586,11 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
             if(!FusionReference_Prepare(&parking_entry_plan,&p->input,&check)) return 0U;
             fallback=&parking_entry_plan;
         }
-        if(!prepare_with_stop(fallback,r,stop_node,route->visited_mask,qr_node)) return 0U;
+        if(!prepare_with_stop(fallback,r,stop_node,route->visited_mask,qr_node)) {
+            if(!qr_node || qr_node+1U>=p->input.count ||
+               !prepare_with_stop(fallback,r,qr_node,route->visited_mask,0U)) return 0U;
+            route->qr_stop=1U;
+        }
     }
     if(!route->entry_needed)return 1U;
     parking_entry_input=p->input;parking_entry_input.count=2U;

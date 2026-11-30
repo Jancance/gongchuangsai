@@ -44,8 +44,8 @@ typedef struct {
     uint32_t visited_mask;
     uint32_t corner_mask; /* Interior radar corner cells, indexed by reference point. */
     uint8_t completed_legs;
-    uint8_t qr_stop;
-    uint8_t qr_edge; /* Index of the moving scan point; zero when absent. */
+    uint8_t qr_edge; /* Index of the scan point; zero when absent. */
+    uint8_t qr_stop; /* A discontinuity at the scan point requires standstill. */
     Zone2NavTurns preferred,alternate;
     uint8_t has_alternate;
     uint8_t return_stop_node; /* 0=none; 1=configured raw parking return. */

@@ -288,7 +288,9 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     Zone2NavGeometry g=*geometry;
     Zone2NavLeg inbound;
     Zone2NavPathResult result;
-    uint32_t i,join;
+    FusionInput *in=&route->reference;
+    FusionPoint first,last,before,after;
+    uint32_t i,join,attempt,inbound_count,inbound_corners;
     if(startup) {
         if(!Zone2NavPath_Leg(map->context.start_id,0U,&inbound))return ZONE2_NAV_INPUT;
         g.terminal=scan;
@@ -313,20 +315,61 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         route->corner_mask=0U;
         route->entry_needed=0U;
     }
-    join=route->reference.count-1U;
-    for(i=1U;i<qr_departure.reference.count;i++) {
-        const uint32_t node=route->reference.count;
-        if(!append(&route->reference,qr_departure.reference.points[i]))return ZONE2_NAV_CAPACITY;
-        if(qr_departure.corner_mask&(1UL<<i))route->corner_mask|=1UL<<node;
-        route->reference.speed_mm_s[node-1U]=g.speed_mm_s;
+    if(!Zone2NavPath_GridCenter(departure->path.waypoints[0],&first))
+        return ZONE2_NAV_FORMAT;
+    inbound_count=in->count;
+    inbound_corners=route->corner_mask;
+    last=in->points[inbound_count-2U];
+    for(attempt=0U;attempt<2U;attempt++) {
+        uint32_t departure_index=1U;
+        join=in->count-1U;
+        if(!attempt && first.x_mm!=scan.x_mm) {
+            if(startup) {
+                FusionPoint arrival;
+                const uint32_t count=approach->path.waypoint_count;
+                const uint8_t previous=count>1U?approach->path.waypoints[count-2U]:approach->path.start;
+                if(!Zone2NavPath_GridCenter(previous,&arrival))return ZONE2_NAV_FORMAT;
+                if(arrival.x_mm!=scan.x_mm) {
+                    /* Stay on the arrival side selected by radar, including a U-turn. */
+                    in->count--;
+                    if(last.x_mm==scan.x_mm && last.y_mm==0.5f*FIELD_GRID_SIZE_MM)in->count--;
+                    if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,arrival.x_mm-scan.x_mm),scan.y_mm}) ||
+                       !append(in,scan)) return ZONE2_NAV_CAPACITY;
+                    join=in->count-1U;
+                }
+            }
+            if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,first.x_mm-scan.x_mm),scan.y_mm}))
+                return ZONE2_NAV_CAPACITY;
+            /* Replace the QR cell center by the exit point on the scan line. */
+            departure_index=2U;
+        }
+        for(i=departure_index;i<qr_departure.reference.count;i++) {
+            const uint32_t node=in->count;
+            if(!append(in,qr_departure.reference.points[i]))return ZONE2_NAV_CAPACITY;
+            if(in->count==node)continue;
+            if(qr_departure.corner_mask&(1UL<<i))route->corner_mask|=1UL<<node;
+            in->speed_mm_s[node-1U]=g.speed_mm_s;
+        }
+        in->speed_mm_s[join-1U]=ZONE2_QR_SPEED_MM_S;
+        in->speed_mm_s[join]=ZONE2_QR_SPEED_MM_S;
+        if(FusionReference_Prepare(plan,in,0))break;
+        if(attempt || departure_index==1U)return ZONE2_NAV_GEOMETRY;
+        /* If the lateral splice is blocked, retain the checked radar centerlines. */
+        in->count=inbound_count;
+        in->points[inbound_count-2U]=last;
+        in->points[inbound_count-1U]=scan;
+        in->speed_mm_s[inbound_count-2U]=g.speed_mm_s;
+        route->corner_mask=inbound_corners;
     }
     route->visited_mask|=qr_departure.visited_mask;
-    route->qr_stop=blocked!=0U;
-    route->reference.speed_mm_s[join-1U]=ZONE2_QR_SPEED_MM_S;
-    route->reference.speed_mm_s[join]=ZONE2_QR_SPEED_MM_S;
+    before=in->points[join-1U];
+    after=in->points[join+1U];
+    route->qr_stop=attempt || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
+                              (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<=0.0f ||
+                   (scan.x_mm-before.x_mm)*(after.y_mm-scan.y_mm)!=
+                   (scan.y_mm-before.y_mm)*(after.x_mm-scan.x_mm);
     route->qr_edge=(uint8_t)join;
     route->completed_legs=startup?2U:1U;
-    if(!FusionReference_Prepare(plan,&route->reference,0))return ZONE2_NAV_GEOMETRY;
     return ZONE2_NAV_OK;
 }
 

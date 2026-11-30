@@ -42,7 +42,7 @@ typedef struct {
  * time includes 160 ms at interior translation stops; real stops are separate. */
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
-    const Zone2NavRoute *route);
+    Zone2NavRoute *route);
 /* Explicit configured raw-parking return only (node 1, route path 3 or 6).
  * Uses the ordinary real section-end stop/quiet handshake, with no fixed dwell. */
 uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,
