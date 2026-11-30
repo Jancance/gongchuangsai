@@ -1,4 +1,5 @@
 #include "can.h"
+#include "vehicle_arm.h"
 #include "stm32f4xx_can.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -1014,11 +1015,22 @@ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t length,uin
         uint32_t spd=((uint32_t)q[3]<<8)|q[4];
         if(!spd || spd>3000U || (!q[5] && !q[6] && !q[7] && !q[8]))return 7U;
     }
-    else if(length!=15U || q[0]!=0xfd || q[1]>1 || q[12]!=2 || (q[13]!=0U && !(q[13]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length))) || q[14]!=0x6b || reply_length!=3U)return 7U;
+    else if(length!=15U || q[0]!=0xfd || q[1]>1 ||
+            (q[12]!=2U && !(q[12]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length)) && !(q[12]==1U && q[13]==0U && address==5U &&
+              LIFT_RULER_SERVICE_ENABLED && g_lift_ruler_controller.backoff_active &&
+              LiftRuler_CommandAllowed(&g_lift_ruler_controller,q,length))) ||
+            (q[13]!=0U && !(q[13]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length))) ||
+            q[14]!=0x6b || reply_length!=3U)return 7U;
     else
     {
         uint32_t speed=((uint32_t)q[6]<<8)|q[7];
-        if(!speed || speed>(address==5U?(uint32_t)(VEHICLE_LIFT_RPM*10.0f):(uint32_t)(VEHICLE_EXTENSION_RPM*10.0f)) || (!q[2] && !q[3]) || (!q[4] && !q[5]))return 7U;
+        uint32_t limit=(uint32_t)(VEHICLE_EXTENSION_RPM*10.0f);
+        if(address==5U){
+            uint32_t ascent=(q[12]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length))?
+                VehicleArm_SourceParallelAbsoluteAscent():q[1]==(VEHICLE_LIFT_DOWN_SIGN>0);
+            limit=(uint32_t)((ascent?VEHICLE_LIFT_ASCENT_RPM:VEHICLE_LIFT_RPM)*10.0f);
+        }
+        if(!speed || speed>limit || (!q[2] && !q[3]) || (!q[4] && !q[5]))return 7U;
     }
     if(!s_can1_normal_ready){r=CAN1_InitMode(CAN_Mode_Normal);if(r!=1U)return r;s_can1_normal_ready=1U;}
     for(flush=0;flush<3 && CAN_MessagePending(CAN1,CAN_FIFO0);flush++)StartupHome_Receive(&rx);

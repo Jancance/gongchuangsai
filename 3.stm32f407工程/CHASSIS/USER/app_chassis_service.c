@@ -175,6 +175,9 @@ void AppChassis_CanStep(void)
 #if APP_ZONE2_NAV_ENABLE
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+    VehicleArm_SourceParallelMonitorService();
+#endif
     if (g_can_test_result==1U) {
         if (!(phase&1U) && (g_chassis_auto_state==CHASSIS_AUTO_START ||
             g_chassis_auto_state==CHASSIS_AUTO_RUN) && !AppZone2_CanPermit(slot_ms))

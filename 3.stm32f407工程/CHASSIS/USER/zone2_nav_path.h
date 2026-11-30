@@ -1,17 +1,28 @@
 #ifndef ZONE2_NAV_PATH_H
 #define ZONE2_NAV_PATH_H
 
+#include "app_config.h"
 #include "fusion_reference.h"
+#if APP_ZONE2_RADAR_NAV_ENABLE
+#include "radar_observer.h"
+#endif
 #define ZONE2_NAV_LEGS 8U
 #define ZONE2_STATION_COUNT 6U
 
+#if APP_ZONE2_RADAR_NAV_ENABLE
+typedef RadarObserverMapIdentity Zone2NavContext;
+#else
 typedef struct {
     uint32_t run_id,map_generation,layout_id;
     uint8_t start_id;
 } Zone2NavContext;
+#endif
 
 typedef struct {
     Zone2NavContext context;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    uint32_t occupied_mask;
+#endif
     uint8_t valid;
 } Zone2NavMap;
 
@@ -31,6 +42,10 @@ typedef struct {
 typedef struct {
     FusionInput reference;
     uint32_t visited_mask;
+    uint32_t corner_mask; /* Interior radar corner cells, indexed by reference point. */
+    uint8_t completed_legs;
+    uint8_t qr_edge; /* Index of the scan point; zero when absent. */
+    uint8_t qr_stop; /* A discontinuity at the scan point requires standstill. */
     Zone2NavTurns preferred,alternate;
     uint8_t has_alternate;
     uint8_t return_stop_node; /* 0=none; 1=configured raw parking return. */
@@ -48,6 +63,21 @@ typedef enum {
 
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
 uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
+#define ZONE2_QR_Y_MM 350.0f
+#define ZONE2_QR_BLOCKED_CELL 7U
+#define ZONE2_QR_SPEED_MM_S 400.0f
+#if APP_ZONE2_RADAR_NAV_ENABLE
+uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);
+uint32_t Zone2NavPath_ContextMatches(const Zone2NavContext *a,const Zone2NavContext *b);
+Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startup,
+    const RadarObserverPathReply *approach,const RadarObserverPathReply *departure,
+    const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
+Zone2NavPathResult Zone2NavPath_PrepareRadar(const Zone2NavMap *map,uint32_t leg_index,
+    const RadarObserverPathReply *reply,const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
+Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zone2NavLeg *leg,
+    uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *geometry,
+    Zone2NavRoute *route,FusionPlan *plan);
+#endif
 /* Build the fixed field route directly from the current measured position.
  * No radar map, health frame or PATH transaction is synthesized. */
 Zone2NavPathResult Zone2NavPath_PrepareLocal(const Zone2NavMap *map,uint32_t leg_index,

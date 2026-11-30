@@ -99,6 +99,10 @@ void ChassisOdometry_Wheel(ChassisOdometry *c,uint32_t i,uint32_t sign,uint32_t 
 }
 void ChassisOdometry_Yaw(ChassisOdometry *c,float yaw,uint32_t ms)
 {
+    ChassisOdometry_YawAtRate(c,yaw,ms,ODOM_YAW_DEFAULT_RATE_DPS);
+}
+void ChassisOdometry_YawAtRate(ChassisOdometry *c,float yaw,uint32_t ms,float max_rate_dps)
+{
     float unwrapped=yaw;
     if(!c) return;
     if(!finite_value(yaw) || absolute(yaw)>180.0f) { reject(c); return; }
@@ -109,7 +113,7 @@ void ChassisOdometry_Yaw(ChassisOdometry *c,float yaw,uint32_t ms)
         float delta=wrap(yaw-wrap(old.value));
         if(!dt) { if(absolute(delta)>0.001f) reject(c); return; }
         if((int32_t)dt<0) { reject(c); return; }
-        if(dt>=ODOM_WHEEL_MAX_AGE_MS || absolute(delta)>0.12f*(float)dt+1.0f)
+        if(dt>=ODOM_WHEEL_MAX_AGE_MS || absolute(delta)>(max_rate_dps/1000.0f)*(float)dt+1.0f)
         { reject(c); c->yaw.count=c->yaw.head=0U; }
         else unwrapped=old.value+delta;
     }
@@ -160,9 +164,8 @@ void ChassisOdometry_Update(ChassisOdometry *c,uint32_t now)
         for(i=0U;i<4U;i++) wheel[i]-=c->previous_mm[i];
         dx=(wheel[0]+wheel[1]+wheel[2]+wheel[3])*0.25f;
         dy=(wheel[0]-wheel[1]-wheel[2]+wheel[3])*0.25f;
-        /* 按移动方向分别校正车体坐标增量，再由HWT航向旋转到场地坐标。 */
-        dx *= (dx >= 0.0f) ? CHASSIS_ODOM_FORWARD_DISTANCE_SCALE : CHASSIS_ODOM_REVERSE_DISTANCE_SCALE;
-        dy *= (dy >= 0.0f) ? CHASSIS_ODOM_LEFT_DISTANCE_SCALE : CHASSIS_ODOM_RIGHT_DISTANCE_SCALE;
+        /* Explicit first-stage odometry calibration; no command trim subtraction. */
+        dx*=CHASSIS_FORWARD_DISTANCE_SCALE;
         half=(yaw-c->previous_yaw)*ODOM_PI/360.0f;
         sinc=absolute(half)<0.0001f ? 1.0f : sinf(half)/half;
         angle=(wrap(c->previous_yaw)+c->heading_offset)*ODOM_PI/180.0f+half;

@@ -17,16 +17,15 @@
 #define SPF_STOW 16U
 #define SPF_DM_DEG_S 300.0f
 #define SPF_STAGE3_DM_DEG_S (SPF_DM_DEG_S / 2.0f)
+#define SPF_STORAGE_RETURN_DM_DEG_S 200.0f
 #define SPF_EXT_RPM VEHICLE_EXTENSION_RPM /* v1.11：指令值，沿用现有乘10编码；待载物实测。 */
-#define SPF_LIFT_RPM 2200.0f /* v1.11：普通升降候选；回零速度保持。 */
-#define SPF_STAGE3_CARRY_RISE_LIFT_RPM 2200.0f
+#define SPF_LIFT_RPM VEHICLE_LIFT_RPM /* v1.11：普通升降候选；回零速度保持。 */
+#define SPF_STAGE3_CARRY_RISE_LIFT_RPM VEHICLE_LIFT_RPM
 /* Empty LIFT-only return to the existing observation top; yaw starts only after true DONE. */
 #define SPF_SOURCE_EMPTY_OBSERVE_RETURN_LIFT_RPM VEHICLE_SOURCE_LIFT_RPM
-#define SPF_CARRIER_LOWER_LIFT_RPM 600.0f
-/* 2026-11-08: 45055 is not a legal stepper acceleration on this hardware -- it made
- * the extension axis run away (0 -> -670 deg in 0.18 s, overshoot past the 156 mm
- * target). The lift ruler uses 600 for the same drives; SPF_GroupBegin also pins
- * this value, so both must agree. */
+#define SPF_CARRIER_LOWER_LIFT_RPM VEHICLE_LIFT_RPM
+/* Group metadata is checked here; node-specific acceleration is encoded in VSP_Prepare.
+ * Historical extension overshoot does not determine the loaded lift acceleration. */
 #define SPF_STEPPER_ACCEL VEHICLE_PARALLEL_X_ACCEL_RPM_S /* v1.11：伸缩加减速候选；升降沿用fast-lift覆盖。 */
 enum { SPF_IDLE,SPF_DEPLOY,SPF_ALIGN,SPF_WAIT_TARGET,SPF_PICK,
  SPF_CLOSE,SPF_TRANSFER,SPF_PLACE,SPF_RELEASE,SPF_NEXT,
@@ -35,7 +34,7 @@ enum { SPF_CMD_DEPLOY=1,SPF_CMD_ALIGN,SPF_CMD_PICK,SPF_CMD_CLOSE,
  SPF_CMD_TRANSFER,SPF_CMD_PLACE,SPF_CMD_RELEASE,SPF_CMD_NEXT,
  SPF_CMD_ROUTE_AND_STOW,SPF_CMD_STOP,SPF_CMD_STAGE3_TOUCHDOWN,SPF_CMD_STAGE3_FAST_TRANSFER,
  SPF_CMD_STAGE3_LOADED_RETURN,SPF_CMD_STAGE3_EMPTY_HANDOFF,SPF_CMD_STAGE3_CARRY_RISE,SPF_CMD_STAGE3_CARRY_PLACE,SPF_CMD_STAGE3_STORAGE_EXIT,SPF_CMD_SOURCE_EMPTY_OBSERVE_RETURN,SPF_CMD_CARRIER_LOWER,SPF_CMD_SOURCE_OBSERVE_PREP };
-#define SPF_STAGE3_TOUCHDOWN_RPM 30.0f
+#define SPF_STAGE3_TOUCHDOWN_RPM VEHICLE_LIFT_RPM
 #define SPF_STAGE3_TOUCHDOWN_MAX_PULSES 1200U
 /* First real VSP poll failure. ARM uint32/float fields are 4 bytes; valid publishes last. */
 enum {SPF_POLL_DM_FIRSTFAULT=1,SPF_POLL_DM_STATE8,SPF_POLL_AXIS_DISABLED,
@@ -68,6 +67,7 @@ typedef struct {
  uint32_t pose_version,stepper_accel_rpm_s;
  /* Immutable per-command scope: zero keeps the source profile. */
  uint32_t lift_limit_pulses;
+ uint32_t carrier_yaw_arrival,storage_return;
  SPF_Pose goal;
  float dm_deg_s,extension_rpm,lift_rpm,gripper_deg;
  /* Full route+stow is one publication. Body must not wait on arm busy. */

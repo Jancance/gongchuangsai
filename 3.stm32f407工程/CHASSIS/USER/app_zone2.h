@@ -7,6 +7,9 @@
 void AppZone2_RequestStart(void);
 uint32_t AppZone2_CanPermit(uint32_t slot_ms);
 void AppZone2_Step(void);
+#if APP_ZONE2_NAV_MOTION_ENABLE
+float AppZone2_MapYawRateLimitDps(void);
+#endif
 
 #if APP_ZONE2_MISSION_ENABLE
 typedef enum {
@@ -36,6 +39,7 @@ void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms)
 void AppZone2_DisplayTaskCode(void);
 uint32_t AppZone2_CopyTaskCode(char code[16]);
 uint32_t AppZone2_StationRead(AppZone2Station *station);
+uint32_t AppZone2_SourceHeadingReady(void);
 /* 仅提前发布工位票据；交接前行驶底盘仍由原导航控制。 */
 uint32_t AppZone2_StationApproaching(void);
 uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action action,

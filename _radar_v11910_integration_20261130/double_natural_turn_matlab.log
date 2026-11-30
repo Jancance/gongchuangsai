@@ -1,0 +1,14 @@
+PASS outer 9  0  4  5 yaw -180: clearance >= 42.87 mm, joins 128.21/128.21 mm/s
+PASS outer 9  0  4  5 yaw +180: clearance >= 42.87 mm, joins 128.21/128.21 mm/s
+PASS outer 5  4  0  9 yaw -180: clearance >= 32.87 mm, joins 128.21/128.21 mm/s
+PASS outer 5  4  0  9 yaw +180: clearance >= 32.87 mm, joins 128.21/128.21 mm/s
+PASS central cross rejected, clear endpoint fallback selected
+PASS occupied corner rejected, blocked endpoint fallback rejected
+PASS 19 mm corner spacing rejected, clear endpoint fallback selected
+PASS outer pair with unsafe post-turn tail rejected
+PASS 14→4→2→12→10, moving yaw on 4/2: clearance 0.30 mm, joins 128.21/128.21 mm/s
+PASS raw station prefix and stopped center cross; full-radius center cut refused
+PASS single natural corner 4 selects first 90 at start, second 90 moving
+PASS direct 14→10 route without natural corners selects two endpoint turns
+PASS: 5 moving pairs, 4 rejected pair cases, and fallback priority 2 > 1 > 0; MATLAB 2020a
+PASS: live first-to-second 90 degree handoff, wraparound, and sticky release

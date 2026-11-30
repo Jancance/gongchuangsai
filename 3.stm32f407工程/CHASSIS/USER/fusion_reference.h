@@ -47,6 +47,9 @@ typedef struct {
     float lengths[FUSION_POINTS-1U],prefix[FUSION_POINTS];
     float node_cap[FUSION_POINTS],hold_heading_deg;
     int32_t turn_direction; /* -1=CW, +1=CCW, 0=no split 180. */
+    uint32_t heading_node; /* First moving turn node, or zero for a stationary start. */
+    uint32_t heading_node2; /* Second moving turn node, or zero for other plans. */
+    float middle_heading_deg; /* Heading between two turns in a split plan. */
 } FusionPlan;
 typedef struct { uint32_t reason,edge; } FusionCheck;
 typedef struct {
@@ -68,6 +71,15 @@ typedef struct {
     FusionOutput cached;
 } FusionState;
 uint32_t FusionReference_Prepare(FusionPlan *plan,const FusionInput *input,FusionCheck *check);
+/* Validate held-heading edges on each side of a proposed interior turn.
+ * A joint trajectory and changing-heading clearance must be checked separately. */
+uint32_t FusionReference_PrepareHeadingAtNode(FusionPlan *plan,const FusionInput *input,
+    uint32_t node,FusionCheck *check);
+/* Check a net 180-degree plan with two same-direction quarter turns. The first
+ * may be stationary at node zero; the second must be interior. The joint
+ * planner must check moving-turn clearance separately. */
+uint32_t FusionReference_PrepareSplitHeading(FusionPlan *plan,const FusionInput *input,
+    uint32_t first,uint32_t second,int32_t direction,FusionCheck *check);
 void FusionReference_Reset(FusionState *state);
 /* Invalid/recovery returns zero desired output; never reuse a prior output as fresh.
  * Duplicate sample may be observed but cannot advance phase/edge. Bad input does not

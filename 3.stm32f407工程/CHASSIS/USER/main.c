@@ -24,6 +24,10 @@
 extern volatile RouteCheck g_route_check;
 #include "dm_can2.h"
 #include "radar_zone_switch.h"
+#if APP_ZONE2_RADAR_NAV_ENABLE
+#include "radar_observer.h"
+#include "radar_servo.h"
+#endif
 #include "fine_rpm_telemetry.h"
 #include "app_entry.h"
 #include "usart.h"
@@ -267,6 +271,9 @@ static void App_TestTaskA(void *argument)
             Buzzer_StartPulse(s_zone2_radar_test_beep_ms);
         }
 #endif
+#if APP_ZONE2_RADAR_NAV_ENABLE
+        RadarObserver_Service();
+#endif
         Buzzer_Update();
         HWT101_Update();
         #if APP_HEADING_SESSION_TEST || (APP_HWT_STATIC_TEST && !APP_HWT_TURN_TEST)
@@ -476,8 +483,8 @@ int main(void)
     Power_Init();
 #if !APP_BASELINE40_ACTIVE
     RadarZoneSwitch_Init();
-#if !APP_ZONE2_RADAR_CALIBRATION_TEST
-    /* Fixed field mode: PA1 selection only, no radar servo initialization. */
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    (void)RadarServo_Init();
 #endif
     if (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE) StartupPose_Init();
 #endif

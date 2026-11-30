@@ -9,12 +9,12 @@
 #define MOTION_PI 3.14159265358979323846f
 #define FEEDBACK_DT_S (FUSION_MOTION_FEEDBACK_PERIOD_MS * 0.001f)
 #define FEEDBACK_RAD_PER_DEG (MOTION_PI / 180.0f)
-#define FEEDBACK_POSITION_CAP 12.0f
+#define FEEDBACK_POSITION_CAP 30.0f
 #define FEEDBACK_YAW_CAP (3.0f * FEEDBACK_RAD_PER_DEG)
 
 const FusionMotionLimits g_fusion_motion_limits = {
     1700.0f,2500.0f,12000.0f,MOTION_PI/2.0f,MOTION_PI,8.0f*MOTION_PI,
-    640.0f,1000.0f,4500.0f
+    680.0f,1000.0f,4500.0f
 };
 
 typedef struct { ChassisWheelSpeeds x,y,yaw; } MotionWheelMap;
@@ -51,7 +51,6 @@ static float norm_xy(FusionMotionVector v)
 
 static uint32_t wheel_speeds(FusionMotionVector v,ChassisWheelSpeeds *wheels);
 
-/* Used for both the position correction limit and the circular slew limit. */
 static void limit_xy(FusionMotionVector *v,float limit)
 {
     const float n=norm_xy(*v);
@@ -66,54 +65,69 @@ static float limit_signed(float v,float limit)
     return fmaxf(-limit,fminf(v,limit));
 }
 
+float FusionMotion_TurnYawRate(float target_rad,float measured_map_deg)
+{
+    return 2.430f*remainderf(target_rad-measured_map_deg*FEEDBACK_RAD_PER_DEG,2.0f*MOTION_PI);
+}
+
 uint32_t FusionMotion_FeedbackBatch(const FusionMotionFeedbackInput *input,FusionMotionFeedbackBatch *out)
 {
     FusionMotionFeedbackBatch batch={0};
-    FusionMotionVector error,target,step={0};
-    ChassisWheelSpeeds rpm={{0}};
-    float cos_yaw,sin_yaw;
+    FusionMotionVector error,target;
+    ChassisWheelSpeeds rpm={{0}},turn_rpm={{0}};
+    float measured_yaw,cos_yaw,sin_yaw,turn_scale=1.0f;
     uint32_t i,heading_in_band;
     if(!input || !out || !vector_valid(input->reference) || !vector_valid(input->measured) ||
+        (input->direct_yaw_enabled && (!finite(input->direct_yaw_rad_s) || !finite(input->direct_measured_yaw_rad))) ||
         !vector_valid(input->committed) || norm_xy(input->committed)>FEEDBACK_POSITION_CAP+1e-5f ||
         fabsf(input->committed.yaw)>FEEDBACK_YAW_CAP+1e-7f) return 0U;
 
     error.x=input->reference.x-input->measured.x;
     error.y=input->reference.y-input->measured.y;
-    error.yaw=input->reference.yaw-input->measured.yaw;
+    measured_yaw=input->direct_yaw_enabled?input->direct_measured_yaw_rad:input->measured.yaw;
+    error.yaw=input->reference.yaw-measured_yaw;
     if(!vector_valid(error) || !finite(norm_xy(error))) return 0U;
     error.yaw=atan2f(sinf(error.yaw),cosf(error.yaw));
     heading_in_band=fabsf(error.yaw)<=
         (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)*FEEDBACK_RAD_PER_DEG;
-    target.x=1.4f*error.x;
-    target.y=1.4f*error.y;
+    target.x=2.0f*error.x;
+    target.y=2.0f*error.y;
     target.yaw=input->heading_pd_enabled ? 0.0f : limit_signed(2.2f*error.yaw,FEEDBACK_YAW_CAP);
     if(!finite(norm_xy(target))) return 0U;
     limit_xy(&target,FEEDBACK_POSITION_CAP);
-    step.x=target.x-input->committed.x;
-    step.y=target.y-input->committed.y;
-    limit_xy(&step,28.0f*FEEDBACK_DT_S);
-    batch.correction.x=input->committed.x+step.x;
-    batch.correction.y=input->committed.y+step.y;
-    batch.correction.yaw=(heading_in_band || input->heading_pd_enabled) ? 0.0f : input->committed.yaw+
+    batch.correction.x=target.x;
+    batch.correction.y=target.y;
+    batch.correction.yaw=(heading_in_band || input->heading_pd_enabled || input->direct_yaw_enabled) ? 0.0f : input->committed.yaw+
         limit_signed(target.yaw-input->committed.yaw,10.0f*FEEDBACK_RAD_PER_DEG*FEEDBACK_DT_S);
     batch.finish_requested=input->reference_complete && input->capture_complete && norm_xy(error)<=2.5f &&
         heading_in_band;
 
     if(!batch.finish_requested) {
-        cos_yaw=cosf(input->measured.yaw);
-        sin_yaw=sinf(input->measured.yaw);
+        cos_yaw=cosf(measured_yaw);
+        sin_yaw=sinf(measured_yaw);
+        if(input->direct_yaw_enabled &&
+           !wheel_speeds((FusionMotionVector){0.0f,0.0f,input->direct_yaw_rad_s},&turn_rpm))return 0U;
         for(i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
             const float x=(input->slot_to[i].x-input->slot_from[i].x)/FEEDBACK_DT_S+batch.correction.x;
             const float y=(input->slot_to[i].y-input->slot_from[i].y)/FEEDBACK_DT_S+batch.correction.y;
             const FusionMotionVector body={
                 x*cos_yaw+y*sin_yaw, -x*sin_yaw+y*cos_yaw,
-                input->slot_yaw_delta[i]/FEEDBACK_DT_S+batch.correction.yaw
+                input->direct_yaw_enabled?0.0f:
+                    input->slot_yaw_delta[i]/FEEDBACK_DT_S+batch.correction.yaw
             };
             ChassisWheelSpeeds slot;
             if(!wheel_speeds(body,&slot)) return 0U;
             rpm.rpm[i]=slot.rpm[i];
+            if(turn_rpm.rpm[i]!=0.0f) {
+                const float room=g_fusion_motion_limits.wheel_rpm-
+                    copysignf(1.0f,turn_rpm.rpm[i])*rpm.rpm[i];
+                turn_scale=fminf(turn_scale,fmaxf(0.0f,room)/fabsf(turn_rpm.rpm[i]));
+            }
         }
-        if(input->heading_pd_enabled) {
+        if(input->direct_yaw_enabled) {
+            /* Apply a single signed yaw correction within all four wheels' headroom. */
+            for(i=0U;i<CHASSIS_WHEEL_COUNT;i++)rpm.rpm[i]+=turn_scale*turn_rpm.rpm[i];
+        } else if(input->heading_pd_enabled) {
             rpm.rpm[CHASSIS_LEFT_REAR]-=input->heading_correction_rpm;
             rpm.rpm[CHASSIS_RIGHT_REAR]+=input->heading_correction_rpm;
             rpm.rpm[CHASSIS_LEFT_FRONT]-=input->heading_correction_rpm;

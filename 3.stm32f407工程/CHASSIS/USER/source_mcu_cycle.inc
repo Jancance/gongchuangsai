@@ -13,7 +13,7 @@ volatile uint32_t g_source_cycle_request,g_source_cycle_state,g_source_cycle_fau
 volatile uint32_t g_source_cycle_run,g_source_cycle_pose,g_source_cycle_item,g_source_cycle_prep;
 volatile uint32_t g_source_cycle_colors[3]={0U,0U,0U};
 volatile float g_source_cycle_yaw[3]={195.0f,165.0f,180.0f};
-volatile float g_source_cycle_extension[3]={164.0708363f,167.9699163f,0.0f};
+volatile float g_source_cycle_extension[3]={164.0708363f,165.9699163f,0.0f};
 volatile uint32_t g_source_cycle_rx,g_source_cycle_rx_bad,g_source_cycle_tx,g_source_cycle_rejected;
 volatile uint32_t g_source_cycle_body_steps,g_source_cycle_beeps,g_source_cycle_beep_started,g_source_cycle_beep_done;
 volatile uint32_t g_source_cycle_started,g_source_cycle_done,g_source_cycle_piece_ms[3];
@@ -42,7 +42,9 @@ static void SC_PickBeep(uint32_t now)
  g_source_cycle_pick_beeps++;g_source_cycle_pick_beep_pending--;
  Buzzer_StartTimed(1U,80U,80U);
 }
-static char sc_input[192];
+static char sc_input[256];
+static uint32_t sc_gate,sc_stable_ms,sc_stop_age,sc_rotation_mdeg;
+volatile uint32_t g_source_first_gate,g_source_first_stop_age,g_source_rotation_mdeg;
 /* TaskA owns scanner queue/parser and screen. CAN owns task validation and
  * publishes locked_run last; the mailbox stays immutable until consumed. */
 extern volatile uint32_t g_scan_display_result,g_scan_display_count;
@@ -169,21 +171,24 @@ static void SC_Fail(uint32_t why)
  else if(g_it_state==1U)g_it_request=9U;
  if(SourceBodyStep_Busy())g_source_body_step_request=9U;
 }
-static uint32_t SC_Fresh(uint32_t now)
-{return sc_valid && (uint32_t)(now-sc_rx_tick)<=500U && sc_frame_age<=500U &&
- (uint32_t)(now-sc_rx_tick)+sc_frame_age<=500U;}
+static uint32_t SC_ObservationValid(void)
+{return sc_valid && sc_frame;}
 static void SC_Line(uint32_t now)
 {
  unsigned long run,pose,seq,valid,norm,ready,left,right,down,age,color=0,delay0=0,delay1=0,delay2=0;long dx,dy;
- int n=0,count;uint32_t crc,continuous;
+ unsigned long gate0=0,stable0=0,stop0=0,angle0=0;
+ int n=0,count;uint32_t crc,continuous,extended;
  if(sc_used && sc_input[sc_used-1U]=='\r')sc_used--;
  sc_input[sc_used]='\0';
- continuous=!strncmp(sc_input,"OC2,",4U);
- if(continuous)count=sscanf(sc_input,"OC2,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
+ extended=!strncmp(sc_input,"OC3,",4U);
+ continuous=extended || !strncmp(sc_input,"OC2,",4U);
+ if(extended)count=sscanf(sc_input,"OC3,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
+  &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&color,&delay0,&delay1,&delay2,&gate0,&stable0,&stop0,&angle0,&n);
+ else if(continuous)count=sscanf(sc_input,"OC2,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
   &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&color,&delay0,&delay1,&delay2,&n);
  else count=sscanf(sc_input,"OC1,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%n",
   &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&n);
- if(count!=(continuous?16:12) || n<=0 || (uint32_t)n+4U!=sc_used){g_source_cycle_rx_bad++;return;}
+ if(count!=(extended?20:(continuous?16:12)) || n<=0 || (uint32_t)n+4U!=sc_used){g_source_cycle_rx_bad++;return;}
  {uint32_t i;crc=0U;for(i=0;i<4U;i++){
   char h=sc_input[n+(int)i];uint32_t v;
   if(h>='0' && h<='9')v=(uint32_t)(h-'0');
@@ -194,12 +199,15 @@ static void SC_Line(uint32_t now)
     delay0>0x7fffffffUL || delay1>0x7fffffffUL || delay2>0x7fffffffUL ||
     left>6UL || right>6UL || down>6UL || seq==0UL || seq>0xffffffffUL ||
     norm>0xffffffffUL || dx<-2147483647L || dx>2147483647L || dy<-2147483647L || dy>2147483647L){g_source_cycle_rx_bad++;return;}
+ if(gate0>2UL || stable0>0xffffffffUL || stop0>0xffffffffUL || angle0>360000UL){g_source_cycle_rx_bad++;return;}
  if(run!=g_source_cycle_run || pose!=g_source_cycle_pose ||
    (g_source_cycle_state!=2U && g_source_cycle_state!=6U) ||
-   (sc_frame && (int32_t)((uint32_t)seq-sc_frame)<=0) || age>500UL)return;
+   (sc_frame && (int32_t)((uint32_t)seq-sc_frame)<=0) || age>0x7fffffffUL)return;
  sc_frame=(uint32_t)seq;sc_rx_tick=now;sc_frame_age=(uint32_t)age;
  sc_continuous=continuous;sc_valid=(uint32_t)valid;sc_target_ready=sc_continuous?(uint32_t)ready:0U;
  sc_target_color=(uint32_t)color;
+ sc_gate=extended?(uint32_t)gate0:0U;sc_stable_ms=(uint32_t)stable0;
+ sc_stop_age=(uint32_t)stop0;sc_rotation_mdeg=(uint32_t)angle0;
  g_source_cycle_start_delay_ms[0]=(uint32_t)delay0;g_source_cycle_start_delay_ms[1]=(uint32_t)delay1;g_source_cycle_start_delay_ms[2]=(uint32_t)delay2;
  if(g_source_cycle_state==2U && sc_valid){
   g_source_cycle_right_milli_mm=(int32_t)dx;g_source_cycle_forward_milli_mm=(int32_t)dy;
@@ -224,14 +232,16 @@ static uint32_t SourceCycle_SharedByte(uint8_t b,uint32_t now,uint32_t binary_ac
 }
 static void SourceCycle_Telemetry(uint32_t now)
 {
- char wire[192];int n;
+ char wire[256];int n;
  if((uint32_t)(now-sc_last_tx)<100U)return;
- n=snprintf(wire,sizeof(wire),"SC2,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,",
+ n=snprintf(wire,sizeof(wire),"SC3,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,",
   (unsigned long)g_source_cycle_run,(unsigned long)g_source_cycle_state,(unsigned long)g_source_cycle_pose,
   (unsigned long)g_source_cycle_prep,(unsigned long)g_source_cycle_item,
   (unsigned long)g_source_cycle_colors[0],(unsigned long)g_source_cycle_colors[1],(unsigned long)g_source_cycle_colors[2],
   (unsigned long)g_low_accepted_sequence,(unsigned long)g_low_done_sequence,(unsigned long)g_low_phase,
-  (unsigned long)g_source_cycle_scheduled,(unsigned long)((g_source_cycle_scheduled && (int32_t)(g_source_cycle_due_tick-now)>0)?g_source_cycle_due_tick-now:0U));
+  (unsigned long)g_source_cycle_scheduled,(unsigned long)((g_source_cycle_scheduled && (int32_t)(g_source_cycle_due_tick-now)>0)?g_source_cycle_due_tick-now:0U),
+  (unsigned long)(g_source_cycle_beep_started!=0U),(unsigned long)(g_source_cycle_beep_done!=0U),
+  (unsigned long)(g_source_cycle_beep_started?now-g_source_cycle_beep_started:0U));
  if(n<=0 || (uint32_t)n>=sizeof(wire)-7U)return;
  snprintf(wire+n,sizeof(wire)-(uint32_t)n,"%04X\r\n",SC_Crc(wire,(uint32_t)n));
 #if APP_ZONE2_MISSION_ENABLE
@@ -244,6 +254,37 @@ static void SourceCycle_Telemetry(uint32_t now)
  }
 #endif
  if(USART6_VisionSend((const uint8_t*)wire,(uint16_t)((uint32_t)n+6U))){sc_last_tx=now;g_source_cycle_tx++;}
+}
+/* Forecasts prepare camera-neutral outputs only; XYZ still needs a fresh final observation. */
+volatile uint32_t g_source_forecast_prepared,g_source_forecast_region,g_source_forecast_eta_ms;
+volatile float g_source_forecast_yaw,g_source_forecast_extension;
+static uint32_t sc_forecast_run,sc_forecast_item;
+static void SC_PrepareForecast(void)
+{
+ uint32_t i,region=0U,slot;
+ if(sc_valid || !sc_continuous || sc_gate || !sc_frame ||
+    sc_target_color!=g_source_cycle_colors[g_source_cycle_item] ||
+    !g_source_plan_ready || g_it_state!=2U || g_it_request || Low_Busy() ||
+    VehicleArm_Busy() || !it_at_top() || !it_dm_fresh() ||
+    fabsf(g_dm_can2_logical_position_deg-180.0f)>1.0f || !g_low_wheel_hold_ready)return;
+ if(sc_forecast_run==g_source_cycle_run && sc_forecast_item==g_source_cycle_item+1U)return;
+ for(i=1U;i<3U;i++)if(g_source_cycle_start_delay_ms[i]<g_source_cycle_start_delay_ms[region])region=i;
+ slot=sc_plan[g_source_cycle_item][region].slot;
+ if(!slot || slot>3U)return;
+ if(!CarrierPwm_Write(500U+((slot-1U)*120U*2000U+135U)/270U)){
+  SC_Fail(7U);return;
+ }
+ sc_forecast_run=g_source_cycle_run;sc_forecast_item=g_source_cycle_item+1U;
+ g_source_forecast_region=region;g_source_forecast_eta_ms=g_source_cycle_start_delay_ms[region];
+ g_source_forecast_yaw=sc_plan[g_source_cycle_item][region].yaw;
+ g_source_forecast_extension=sc_plan[g_source_cycle_item][region].extension;
+ g_source_forecast_prepared++;
+}
+static uint32_t SC_FirstGateValid(void)
+{
+ return (sc_gate==1U || sc_gate==2U) && SC_ObservationValid() && sc_stop_age<=1500U &&
+  (sc_gate==1U?sc_stable_ms>=SOURCE_FIRST_PICK_STABLE_MS:
+   (sc_rotation_mdeg>=30000U && g_source_cycle_beep_started));
 }
 static void SourceCycle_Service(uint32_t now)
 {
@@ -292,7 +333,7 @@ static void SourceCycle_Service(uint32_t now)
    if(sc_stream_started && g_source_align_command_seq!=sc_step_sequence){
     sc_stream_started=0U;SC_Pose();return;
    }
-   if(!SC_Fresh(now))return;
+   if(!SC_ObservationValid())return;
    if(g_source_cycle_error_milli_mm<=5000U){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
@@ -301,18 +342,15 @@ static void SourceCycle_Service(uint32_t now)
     }
     SC_Pose();g_source_cycle_state=5U;return;
    }
-   axis=labs((long)right)>=labs((long)forward)?0U:1U;amount=axis?forward:right;
-   distance=labs((long)amount)>=20000L?20U:(uint32_t)((labs((long)amount)+500L)/1000L);
-   if(distance<1U)distance=1U;
-   if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,sc_rx_tick-sc_frame_age,
-      2U,axis?(amount>0?0U:3U):(amount>0?2U:1U),(float)distance)){
+   if(SourceBodyStep_StreamXY(g_source_cycle_run,g_source_cycle_pose,sc_frame,
+       sc_rx_tick-sc_frame_age,(float)right/1000.0f,(float)forward/1000.0f)){
     if(!sc_stream_started)sc_step_sequence=g_source_align_command_seq;
     sc_stream_started=1U;g_source_cycle_body_steps++;
    }
    return;
   }
 #endif
-  if(!SC_Fresh(now))return;
+  if(!SC_ObservationValid())return;
   if(g_source_cycle_error_milli_mm<=5000U){
    SC_Pose();
    if(g_source_align_chain_active){g_source_body_step_request=7U;g_source_cycle_state=4U;}
@@ -344,8 +382,13 @@ static void SourceCycle_Service(uint32_t now)
  }
  if(g_source_cycle_state==6U){
   uint32_t i,region=0U,color;
-  if(!SC_Fresh(now) || !sc_continuous || !sc_target_ready || g_it_state!=2U || g_low_request || Low_Busy())return;
-  color=g_source_cycle_colors[g_source_cycle_item];
+  SC_PrepareForecast();if(g_source_cycle_state==9U)return;
+  if(!SC_ObservationValid() || !sc_continuous || !sc_target_ready || g_it_state!=2U || g_low_request || Low_Busy())return;
+  color=g_source_cycle_colors[g_source_cycle_item];
+  if(g_source_cycle_item==0U){
+   if(!SC_FirstGateValid())return;
+   g_source_first_gate=sc_gate;g_source_first_stop_age=sc_stop_age;g_source_rotation_mdeg=sc_rotation_mdeg;
+  }
   if(sc_target_color!=color)return;
   for(i=1U;i<3U;i++)if(g_source_cycle_start_delay_ms[i]<g_source_cycle_start_delay_ms[region])region=i;
   for(i=0U;i<3U;i++)if(sc_colors[i]){

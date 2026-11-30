@@ -9,6 +9,7 @@ extern volatile uint32_t g_lift_ruler_state,g_lift_ruler_phase,g_lift_ruler_caus
 extern volatile uint32_t g_lift_ruler_options,g_lift_ruler_encoder_before,g_lift_ruler_encoder_after;
 extern volatile uint32_t g_lift_ruler_stop_pending,g_lift_ruler_stop_unconfirmed,g_lift_ruler_vm_request;
 extern volatile int32_t g_lift_ruler_before_raw,g_lift_ruler_after_raw,g_lift_ruler_target_raw;
+uint32_t LiftRuler_StartupPrepare(void);
 void LiftRuler_DebugKey(void);
 void LiftRuler_DebugService(void);
 void LiftRuler_DebugSafety(void);

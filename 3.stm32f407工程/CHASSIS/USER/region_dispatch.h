@@ -33,10 +33,16 @@ uint32_t RegionDispatch_MotionAllowed(void);
 uint32_t RegionDispatch_MotionRequestAllowed(uint32_t request);
 uint32_t RegionDispatch_ParallelAxesAllowed(uint32_t axes,float yaw,float extension);
 uint32_t RegionDispatch_ApproachTurnAllowed(void);
+/* Bound stationary rough/storage observation preparation, not a working-state flag. */
+uint32_t RegionDispatch_StoppedObservationOwned(void);
 uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp);
 uint32_t RegionDispatch_ParallelFaulted(void);
+uint32_t RegionDispatch_HealthSnapshot(uint32_t values[18]);
 uint32_t RegionDispatch_StopServiceNeeded(void);
+extern volatile uint32_t g_region_source_departure_prepare_ms,g_region_source_departure_nav_begin_ms;
+extern volatile uint32_t g_region_source_departure_first_batch_ms,g_region_source_departure_batch_due_ms;
 uint32_t RegionDispatch_SourceDepartureCommitted(void);
+void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms);
 void RegionDispatch_StationStopped(uint32_t ticket);
 #endif
 #endif

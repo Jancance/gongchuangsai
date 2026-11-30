@@ -1,4 +1,8 @@
 #include "app_odometry.h"
+#include "app_config.h"
+#if APP_ZONE2_NAV_MOTION_ENABLE
+#include "app_zone2.h"
+#endif
 #include "vehicle_tuning.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -58,6 +62,9 @@ static AppMapPose s_map_pose,s_map_published __attribute__((section(".bss.map_po
 static uint32_t s_map_start,s_map_begin,s_map_gap_run;
 static uint32_t s_map_sign[4],s_map_raw[4],s_map_power_epoch,s_map_sample_begin;
 static AppMapStationAnchor s_map_anchor;
+volatile float g_coarse_anchor_previous_x_mm,g_coarse_anchor_previous_y_mm;
+volatile float g_coarse_anchor_target_x_mm;
+volatile uint32_t g_coarse_anchor_applied_ms,g_coarse_anchor_ticket;
 static void AppOdometry_MapGap(uint32_t reason)
 {
     s_map_pose.state=APP_MAP_GAP;
@@ -235,11 +242,18 @@ static void AppOdometry_MapAnchorStep(const AppHeadingSource *source,
  if(a.state!=1U || !AppOdometry_AnchorQuiet(&a,source,now,a.request_ms))return;
  if(s_map_pose.state!=APP_MAP_TRACKING || !s_map_odometry.status.valid ||
     s_map_odometry.status.continuity_lost || s_map_odometry.status.reasons)return;
- x=a.cell==10U?FIELD_COARSE_X_MM+50.0f:FIELD_STORAGE_X_MM;
- y=a.cell==10U?FIELD_COARSE_Y_MM:FIELD_STORAGE_Y_MM;
+ x=a.cell==10U?FIELD_COARSE_ANCHOR_X_MM:FIELD_STORAGE_X_MM;
+ y=a.cell==10U?FIELD_COARSE_ANCHOR_Y_MM:FIELD_STORAGE_Y_MM;
  heading=remainderf(source->yaw_deg+s_map_odometry.heading_offset,360.0f);
  if(!ChassisOdometry_SetPose(&s_map_odometry,x,y,heading,source->yaw_deg)) {
   taskENTER_CRITICAL();s_map_anchor.state=4U;taskEXIT_CRITICAL();return;
+ }
+ if(a.cell==10U){
+  g_coarse_anchor_previous_x_mm=s_map_pose.pose.x_mm;
+  g_coarse_anchor_previous_y_mm=s_map_pose.pose.y_mm;
+  g_coarse_anchor_target_x_mm=x;
+  g_coarse_anchor_ticket=a.ticket;
+  g_coarse_anchor_applied_ms=now;
  }
  /* Never splice a pre-cutover wheel/yaw into the fresh native baseline. */
  s_map_sample_begin=now+1U;
@@ -301,7 +315,13 @@ static void AppOdometry_MapStep(const AppHeadingSource *source,
            App_HeadingFrameAge(source,now,1U)>=ODOM_YAW_MAX_AGE_MS) goto publish;
         if(!ChassisOdometry_SetPose(&s_map_odometry,
             start==1U?FIELD_START1_X_MM:FIELD_START2_X_MM,
-            start==1U?FIELD_START1_Y_MM:FIELD_START2_Y_MM,90.0f,source->yaw_deg)) goto publish;
+            start==1U?FIELD_START1_Y_MM:FIELD_START2_Y_MM,
+#if APP_ZONE2_RADAR_NAV_ENABLE
+            start==1U?90.0f:0.0f,
+#else
+            90.0f,
+#endif
+            source->yaw_deg)) goto publish;
         s_map_power_epoch=power.enable_count;
     }
     AppCanDiagnostics_ReadPositionSamples(&diagnostic);
@@ -336,7 +356,12 @@ static void AppOdometry_MapStep(const AppHeadingSource *source,
     if(source->healthy && (int32_t)(source->angle_ms-begin)>=0 &&
        App_HeadingFrameAge(source,now,1U)<ODOM_YAW_MAX_AGE_MS) {
         if(!s_map_odometry.yaw.count || (int32_t)(source->angle_ms-s_map_pose.angle_ms)>=0) {
+#if APP_ZONE2_NAV_MOTION_ENABLE
+            ChassisOdometry_YawAtRate(&s_map_odometry,source->yaw_deg,source->angle_ms,
+                AppZone2_MapYawRateLimitDps());
+#else
             ChassisOdometry_Yaw(&s_map_odometry,source->yaw_deg,source->angle_ms);
+#endif
             s_map_pose.angle_ms=source->angle_ms;
         }
     } else if(s_map_odometry.based) AppOdometry_MapGap(ODOM_STALE);
@@ -364,7 +389,9 @@ publish:
     s_map_pose.pose.age_ms=s_map_pose.based?now-s_map_pose.pose.sample_ms:0xFFFFFFFFU;
     s_map_pose.source=s_map_pose.nav_applied?APP_MAP_CALIBRATED_WHEEL_HWT:APP_MAP_RAW_WHEEL_HWT;
     s_map_pose.map_version=VEHICLE_MAP_VERSION;
-    s_map_pose.now_ms=now;AppOdometry_MapAnchorAck(source,now);s_map_published=s_map_pose;
+    s_map_pose.now_ms=now;AppOdometry_MapAnchorAck(source,now);
+    s_map_pose.heading_offset_deg=s_map_odometry.heading_offset;
+    s_map_published=s_map_pose;
     taskEXIT_CRITICAL();
 }
 #endif

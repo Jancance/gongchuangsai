@@ -25,6 +25,7 @@ typedef struct {
  uint32_t reuse_reference,reuse_count;
  uint8_t home_parameters[17];
  uint32_t backoff_active,backoff_valid;
+ uint32_t startup_barrier,startup_release;
  int64_t safe_position_raw;
 } LiftRulerController;
 void LiftRuler_Init(LiftRulerController*);

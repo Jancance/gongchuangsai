@@ -19,6 +19,11 @@ typedef struct {
     uint32_t run_id,layout_id,leg,session,prepared_sample_ms;
     uint8_t start_id;
     Zone2NavMap map;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    uint32_t radar_status_sequence;
+    uint8_t qr_retried,qr_prefetch,qr_returning;
+    RadarObserverPathReply reply,qr_approach,cache[2U];
+#endif
     Zone2NavGeometry geometry;
     Zone2NavRoute route;
     FusionPlan plan;
@@ -36,6 +41,10 @@ bool Zone2NavSchedule_BeginLeg(Zone2NavSchedule *s,const FusionIdentity *identit
  * feedback. The observation must carry the active plan identity. */
 bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_arrived,
     const FusionObservation *pose,uint32_t now_ms);
+#if APP_ZONE2_RADAR_NAV_ENABLE
+/* Once after the first raw-stop arrival if this run still lacks a valid task code. */
+bool Zone2NavSchedule_RetryQr(Zone2NavSchedule *s,uint32_t session,const FusionObservation *pose,uint32_t now_ms);
+#endif
 bool Zone2NavSchedule_MapCurrent(const Zone2NavSchedule *s);
 void Zone2NavSchedule_Abort(Zone2NavSchedule *s);
 

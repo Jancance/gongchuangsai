@@ -35,6 +35,18 @@ extern volatile uint32_t g_can_test_result,g_can_guard_ready,g_vm_test_request,g
  * LiftRuler_DebugSafety 随即发 STOP(cause2 GUARD)。现在只要求 DM 链路健康：无故障、状态有效、反馈新鲜；
  * 从未启动过 DM 动作(jog_state==0)时照旧放行，保持原有启动路径不变。 */
 static uint32_t ruler_manual_return(void);
+/* Before joint release, the DM controller is still acquiring its first
+ * feedback. Native lift home has not started and phase23 cannot issue it
+ * until the existing joint barrier releases. Defer only this dependency. */
+static uint32_t ruler_startup_preparing(void)
+{
+ return g_lift_ruler_controller.startup_barrier &&
+  !g_lift_ruler_controller.startup_release && !g_lift_ruler_controller.home_started &&
+  g_lift_ruler_controller.operation==0U &&
+  g_lift_ruler_controller.state>LRC_IDLE && g_lift_ruler_controller.state<LRC_DONE &&
+  (g_startup_axes_state==1U || g_startup_axes_state==2U) && !g_startup_axes_cause &&
+  g_dm_jog_state>=1U && g_dm_jog_state<=3U;
+}
 static uint32_t dm_parallel_ok(void)
 {
  if (g_dm_jog_first_fault) return 0U;
@@ -45,6 +57,7 @@ static uint32_t dm_parallel_ok(void)
  if(ruler_manual_return() && g_dm_jog_state==8U && g_dm_jog_result==2U &&
     g_dm_jog_stop_result==1U && !g_dm_jog_request)return 1U;
  if (g_dm_jog_state==0U) return 1U;
+ if (ruler_startup_preparing()) return 1U;
  /* 运动中(4/5)：由 DM 自身状态机看护(JogPoll超时/BOFF/超差都会转成 first_fault)，
   * 这里不再因单次反馈采样间隙判 not ready，否则升降会被误 STOP(cause1 CANCEL)。 */
  if (g_dm_jog_state==4U || g_dm_jog_state==5U) return 1U;
@@ -66,11 +79,16 @@ static uint32_t ruler_manual_return(void)
 #endif
 }
 
+static uint32_t ruler_startup_owned(void)
+{
+ return g_lift_ruler_controller.startup_barrier && g_startup_axes_state>=1U &&
+  g_startup_axes_state<=4U && !g_startup_axes_cause;
+}
 static uint32_t ruler_ready(void)
 {
  return g_safety_ready==1U && g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched &&
   !g_chassis_auto_active && g_it_lift_permit && (g_vehicle_arm_state==0U || g_vehicle_arm_state==2U) &&
-  (g_startup_axes_state==0U || (g_startup_axes_state==4U && !g_startup_axes_cause && g_extension_hold_confirmed) || ruler_manual_return()) &&
+  (g_startup_axes_state==0U || (g_startup_axes_state==4U && !g_startup_axes_cause && g_extension_hold_confirmed) || ruler_manual_return() || ruler_startup_owned()) &&
   dm_parallel_ok();
 }
 #if !APP_MOTOR_OFFLINE_ONLY
@@ -126,6 +144,16 @@ void LiftRuler_DebugKey(void)
   !g_lift_ruler_request)?LRC_REQUEST_START:LRC_REQUEST_STOP;
  taskEXIT_CRITICAL();
 }
+uint32_t LiftRuler_StartupPrepare(void)
+{
+ if(g_lift_ruler_controller.state!=LRC_IDLE || g_lift_ruler_controller.operation ||
+    g_lift_ruler_controller.cause || g_lift_ruler_controller.stop_pending)return 0U;
+ g_lift_ruler_controller.startup_barrier=1U;
+ g_lift_ruler_controller.startup_release=0U;
+ g_it_lift_permit=1U;
+ g_lift_ruler_request=LRC_REQUEST_START;
+ return 1U;
+}
 void LiftRuler_DebugService(void)
 {
  uint32_t request;
@@ -147,7 +175,7 @@ void LiftRuler_DebugService(void)
  if(request==4U){g_lift_ruler_rejected=0U;if(!LiftRuler_StartRelease(&g_lift_ruler_controller,now,ready))g_lift_ruler_rejected=1U;}
  if(request==3U && !(Stage3_Owns()?
   LiftRuler_StartReturnWithLimitSpeed(&g_lift_ruler_controller,now,ready,SPF_STAGE3_MAX_LIFT_PULSES,
-   Stage3_CarrierReturn600Owned()?6000U:18464U):
+   (uint32_t)(VEHICLE_LIFT_RPM*10.0f)):
   LiftRuler_StartReturn(&g_lift_ruler_controller,now,ready)))g_lift_ruler_rejected=1U;
  if(request==LRC_REQUEST_STOP)LiftRuler_Stop(&g_lift_ruler_controller,now);
  Power_ReadCommandStatus(&power);

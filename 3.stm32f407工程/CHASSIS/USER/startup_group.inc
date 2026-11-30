@@ -1,3 +1,6 @@
+#include "lift_ruler_adapter.h"
+extern volatile uint32_t g_vehicle_lift_reference_valid,g_vehicle_lift_feedback_valid;
+extern volatile float g_vehicle_lift_current_deg;
 /* 复用已验伸缩回零控制器，保留独立状态，再由本编排统一释放/取消。
  * 只有唯一CAN任务发总线命令；安全任务只发布停止并撤VM。
  */
@@ -33,6 +36,25 @@ static uint32_t sg_begin,sg_last;
 static uint32_t sg_dm_started;
 #endif
 volatile uint32_t g_startup_group_fault[12]={0};
+/* Existing cause2 branches only. No new threshold or failure decision. */
+volatile uint32_t g_startup_group_guard_first[12];
+static void StartupGroup_GuardSnapshot(uint32_t branch,uint32_t a,uint32_t b,uint32_t stamp)
+{
+ taskENTER_CRITICAL();
+ if(!g_startup_group_guard_first[0]){
+  g_startup_group_guard_first[1]=stamp;g_startup_group_guard_first[2]=branch;
+  g_startup_group_guard_first[3]=a;g_startup_group_guard_first[4]=b;
+  g_startup_group_guard_first[5]=g_startup_axes_state;
+  g_startup_group_guard_first[6]=sg_last;
+  g_startup_group_guard_first[7]=stamp-sg_last;
+  g_startup_group_guard_first[8]=g_startup_group_go;
+  g_startup_group_guard_first[9]=g_startup_axes_vm_request;
+  g_startup_group_guard_first[10]=g_dm_jog_state;
+  g_startup_group_guard_first[11]=g_group_extension_state;
+  g_startup_group_guard_first[0]=1U;
+ }
+ taskEXIT_CRITICAL();
+}
 static void StartupGroup_Fail(uint32_t cause)
 {
     if(g_startup_axes_state!=5U && g_startup_axes_state!=6U){
@@ -47,6 +69,7 @@ static void StartupGroup_Fail(uint32_t cause)
         g_startup_axes_state=5U;g_startup_axes_cause=cause;
     }
     GroupExtension_Cancel();g_dm_jog_request=3U;
+    if(g_lift_ruler_controller.startup_barrier && g_lift_ruler_controller.state<LRC_DONE)g_lift_ruler_request=LRC_REQUEST_STOP;
 #if APP_FAULT_CUT_VM_ENABLE
     g_startup_axes_vm_request=0U;
 #endif
@@ -77,7 +100,8 @@ uint32_t StartupAxes_Begin(void)
     g_startup_group_go=g_startup_group_pwm_result=g_startup_group_release_ms=0U;
     g_dm_startup_go=0U;sg_dm_started=0U;sg_begin=sg_last=(uint32_t)xTaskGetTickCount();
     if(!GroupExtension_Begin()){StartupGroup_Fail(11U);return 0U;}
-    g_startup_axes_cause=0U;g_startup_axes_state=1U;g_startup_axes_vm_request=1U;return 1U;
+    g_startup_axes_cause=0U;g_startup_axes_state=1U;g_startup_axes_vm_request=1U;
+    if(!LiftRuler_StartupPrepare()){StartupGroup_Fail(11U);return 0U;}return 1U;
 #endif
 }
 void StartupAxes_Cancel(void)
@@ -85,6 +109,7 @@ void StartupAxes_Cancel(void)
     if(g_extension_calibration_only){GroupExtension_Cancel();g_startup_axes_state=g_group_extension_state;g_startup_axes_cause=g_group_extension_cause;return;}
     if(g_startup_axes_state!=5U){g_startup_axes_state=6U;g_startup_axes_cause=2U;}
     GroupExtension_Cancel();g_dm_jog_request=3U;
+    if(g_lift_ruler_controller.startup_barrier && g_lift_ruler_controller.state<LRC_DONE)g_lift_ruler_request=LRC_REQUEST_STOP;
 #if APP_FAULT_CUT_VM_ENABLE
     g_startup_axes_vm_request=0U;
 #endif
@@ -95,7 +120,10 @@ void StartupAxes_Safety(uint32_t healthy)
     if(g_extension_calibration_only){GroupExtension_Safety(healthy);g_startup_axes_state=g_group_extension_state;g_startup_axes_cause=g_group_extension_cause;return;}
     if(g_startup_axes_state>=1U && g_startup_axes_state<=4U){
         GroupExtension_Safety(healthy);
-        if(!healthy || (uint32_t)(now-sg_last)>150U)StartupGroup_Fail(2U);
+        if(!healthy || (uint32_t)(now-sg_last)>150U){
+            StartupGroup_GuardSnapshot(!healthy?1U:2U,healthy,(uint32_t)(now-sg_last),now);
+            StartupGroup_Fail(2U);
+        }
         else if(g_group_extension_state>=5U)StartupGroup_Fail(11U);
         else if(g_dm_jog_first_fault)StartupGroup_Fail(7U);
         /* v1.12.3: no startup total duration limit. */
@@ -113,10 +141,12 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
     }
     if(g_startup_axes_state<1U || g_startup_axes_state>4U)return;
     sg_last=now;
-    if(!platform_ready){StartupGroup_Fail(2U);return;}
+    LiftRuler_DebugService();
+    if(g_lift_ruler_cause || g_lift_ruler_rejected){StartupGroup_Fail(11U);return;}
+    if(!platform_ready){StartupGroup_GuardSnapshot(3U,platform_ready,can_guard_ready,now);StartupGroup_Fail(2U);return;}
     Power_ReadCommandStatus(&power);
     if(!power.active || !can_guard_ready){
-        if(g_startup_group_go)StartupGroup_Fail(2U);
+        if(g_startup_group_go){StartupGroup_GuardSnapshot(4U,power.active,can_guard_ready,now);StartupGroup_Fail(2U);}
         else GroupExtension_Service(platform_ready,can_guard_ready);
         return;
     }
@@ -132,7 +162,8 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
     DM_CAN2_ModuleService(1U,0U);
     if(g_dm_jog_first_fault || (g_dm_jog_state==8U && !DM_CAN2_SourceTransitionPending())){StartupGroup_Fail(7U);return;}
     if(!g_startup_group_go && g_group_extension_state==2U && eh_phase>=5U &&
-       g_dm_jog_state==3U && g_dm_can2_motor_state==1U){
+       g_dm_jog_state==3U && g_dm_can2_motor_state==1U &&
+       g_lift_ruler_controller.phase==23U && !g_lift_ruler_controller.home_started){
         /* PWM、CAN1回零、CAN2放行在同一服务轮串行提交，非硬件同步。 */
         /* 临界区只含PWM寄存器操作和标志发布，不在临界区内等CAN。 */
         taskENTER_CRITICAL();
@@ -140,11 +171,13 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
             g_startup_group_pwm_result=StartupPose_GroupCommand();
             if(g_startup_group_pwm_result==1U && g_startup_axes_state==2U && g_startup_axes_vm_request){
                 g_startup_group_release_ms=now;g_startup_group_go=g_dm_startup_go=1U;
+                g_lift_ruler_controller.startup_release=1U;
             }
         }
         taskEXIT_CRITICAL();
         if(g_startup_axes_state!=2U || !g_startup_axes_vm_request)return;
         if(g_startup_group_pwm_result!=1U){StartupGroup_Fail(12U);return;}
+        LiftRuler_DebugService();
         GroupExtension_Service(platform_ready,can_guard_ready);
         if(g_startup_axes_state>=5U || !g_startup_axes_vm_request){GroupExtension_Cancel();return;}
         if(g_group_extension_state>=5U){StartupGroup_Fail(11U);return;}
@@ -158,8 +191,12 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
     }
     taskENTER_CRITICAL();
     if(g_startup_axes_state==3U && g_startup_axes_vm_request && g_group_extension_state==4U && g_extension_home_reported &&
+       g_lift_ruler_state==LRC_DONE && g_lift_ruler_controller.top_valid &&
        g_dm_jog_state==7U && g_dm_jog_result==1U && g_dm_posvel_holding &&
        (uint32_t)(now-g_startup_group_release_ms)>=STARTUP_GROUP_SERVO_SETTLE_MS){
+        g_vehicle_lift_reference_valid=g_vehicle_lift_feedback_valid=1U;
+        g_vehicle_lift_current_deg=(float)g_lift_ruler_controller.position_after_raw/
+          (float)g_lift_ruler_controller.top_scale;
         g_startup_axes_state=4U;g_dm_posvel_speed_deg_s=DM_CAN2_POSVEL_SPEED_DEG_S;
     }
     taskEXIT_CRITICAL();

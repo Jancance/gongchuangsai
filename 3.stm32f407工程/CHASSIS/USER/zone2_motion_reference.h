@@ -5,6 +5,8 @@
 #include "fusion_reference.h"
 #include "zone2_nav_path.h"
 
+enum { SPAN_LINE, SPAN_BLEND, SPAN_TURN, SPAN_S_LINE };
+
 #define ZONE2_MOTION_SPAN_COUNT (2U*FUSION_POINTS-1U)
 #define ZONE2_MOTION_SECTION_COUNT (FUSION_POINTS+1U)
 
@@ -17,11 +19,12 @@ typedef struct {
 typedef struct {
     uint32_t duration_ms,kind,ramp_ms;
     union {
-        FusionPoint control[6];
+        struct { FusionPoint control[6]; float start_rad,delta_rad; } blend;
         struct {
             FusionPoint from,to;
             float entry,cruise,exit;
             float rise_s,fall_s;
+            float heading_rad;
         } line;
         struct { FusionPoint center; float start_rad,delta_rad; } turn;
     } data;
@@ -39,13 +42,20 @@ typedef struct {
  * time includes 160 ms at interior translation stops; real stops are separate. */
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
-    const Zone2NavRoute *route);
+    Zone2NavRoute *route);
 /* Explicit configured raw-parking return only (node 1, route path 3 or 6).
  * Uses the ordinary real section-end stop/quiet handshake, with no fixed dwell. */
 uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,
     Zone2MotionReference *reference,uint32_t stop_node);
 /* Time is relative to the selected section, clamped at both ends. The
  * caller waits for real stop evidence before selecting the next section. */
+/* Finds the certified turn overlapping this batch or its completed turn in the
+ * same section. Returns 1 while in the turn and 2 on its certified trailing line. */
+uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
+    uint32_t section,int32_t batch_ms,float *target_rad);
+/* Previous is the current target until a second moving turn begins in this section. */
+uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
+    uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
 uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
     uint32_t section,int32_t elapsed_ms,FusionMotionVector *pose);
 

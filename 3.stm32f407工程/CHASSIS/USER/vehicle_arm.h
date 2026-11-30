@@ -10,22 +10,6 @@ void VehicleArm_Service(void);
 void VehicleArm_Cancel(void);
 uint32_t VehicleArm_Busy(void);
 uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t n,uint8_t reply_n,void *out);
-uint32_t VehicleArm_BeginSourcePreparation(void);
-extern volatile uint32_t g_source_prepare_state,g_source_prepare_cause,g_source_prepare_done_mask;
-extern volatile uint32_t g_source_prepare_release_ms,g_source_prepare_elapsed_ms,g_source_prepare_segment;
-extern volatile float g_source_prepare_extension_mm,g_source_prepare_grip_deg;
-typedef struct {
- uint32_t reason,tick,phase,segment,command,result,rx_id,dlc,raw_hi,raw_lo,bad_count,position_age;
- int32_t origin_mdeg,current_mdeg,goal_mdeg;
-} SourcePrepFault;
-extern volatile SourcePrepFault g_source_prepare_fault;
-typedef struct {uint32_t tick,phase,segment,command,result,raw_hi,raw_lo,options,units;int32_t before_mdeg,goal_mdeg,driver_mdeg;} SourcePrepTrace;
-#define SOURCE_PREP_TRACE_CAPACITY 128U
-extern volatile SourcePrepTrace g_source_prepare_trace[SOURCE_PREP_TRACE_CAPACITY];
-extern volatile uint32_t g_source_prepare_trace_count,g_source_prepare_trace_dropped;
-extern volatile uint32_t g_source_prepare_command_units,g_source_prepare_command_options;
-extern volatile int32_t g_source_prepare_command_before_mdeg,g_source_prepare_command_goal_mdeg;
-extern volatile int32_t g_source_prepare_driver_target_mdeg;
 extern volatile uint32_t g_extension_calibration_only;
 extern volatile uint32_t g_extension_cal_state,g_extension_cal_cause,g_extension_cal_samples;
 extern volatile uint32_t g_extension_cal_options,g_extension_cal_encoder_before,g_extension_cal_encoder_after;
@@ -45,4 +29,7 @@ uint32_t VehicleArm_SourceParallelAllowsBody(void);
 uint32_t VehicleArm_BeginSourceParallel(const SPF_Command*,uint32_t,uint32_t);
 uint32_t VehicleArm_SourceParallelCanAllowed(uint8_t,const uint8_t*,uint32_t);
 extern volatile uint32_t g_source_parallel_state,g_source_parallel_cause,g_source_parallel_stop_mask;
+uint32_t VehicleArm_SourceParallelAbsoluteAscent(void);
+uint32_t VehicleArm_PositionChainActive(void);
+void VehicleArm_SourceParallelMonitorService(void);
 #endif

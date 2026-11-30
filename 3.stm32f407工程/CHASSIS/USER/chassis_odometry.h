@@ -40,7 +40,10 @@ uint32_t ChassisOdometry_SetPose(ChassisOdometry *context, float x_mm,
     float y_mm, float heading_deg, float raw_yaw_deg);
 void ChassisOdometry_Wheel(ChassisOdometry *context, uint32_t wheel,
     uint32_t sign, uint32_t raw, uint32_t sample_ms);
+#define ODOM_YAW_DEFAULT_RATE_DPS 120.0f
 void ChassisOdometry_Yaw(ChassisOdometry *context, float yaw_deg, uint32_t sample_ms);
+void ChassisOdometry_YawAtRate(ChassisOdometry *context, float yaw_deg,
+    uint32_t sample_ms, float max_rate_dps);
 void ChassisOdometry_Invalidate(ChassisOdometry *context);
 void ChassisOdometry_Update(ChassisOdometry *context, uint32_t now_ms);
 #endif

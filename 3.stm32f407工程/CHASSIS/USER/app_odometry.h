@@ -26,6 +26,7 @@ typedef struct {
     uint32_t source,calibration_scope,nav_applied,wheel_ms[4],angle_ms;
     float raw_x_mm,raw_y_mm,correction_x_mm,correction_y_mm;
     uint32_t action_epoch,calibration_flags,calibration_direction;
+    float heading_offset_deg;
 } AppMapPose;
 /* Fixed-station reference: CAN owner applies native SetPose and ACKs only a fresh baseline. */
 typedef struct {

@@ -15,14 +15,14 @@
 /* 用户2026-11-02要求：放行已示教105000等效脉冲的单条X下降；默认步长仍5000。 */
 #define LIFT_DOWN_MAX_PULSES  105000U
 /* 参考X报文常用速度1846.4RPM，Emm以整数RPM明确设1846，不复制uint16溢出。 */
-#define LIFT_DOWN_JOG_RPM     1846U
-#define LIFT_JOG_RPM          1846U
+#define LIFT_DOWN_JOG_RPM     3000U
+#define LIFT_JOG_RPM          3000U
 #define LIFT_JOG_ACCELERATION 255U
 #define LIFT_MOVE_TIMEOUT_MS  12000U
 #define LIFT_POLL_MS          100U
 
 /* X模式单位：速度0.1RPM，加/减速度RPM/s。旧细分须实读后填入。 */
-#define LIFT_X_SPEED_DECI_RPM 18464U
+#define LIFT_X_SPEED_DECI_RPM 30000U
 #define LIFT_X_ACCEL_RPM_S 45055U
 #define LIFT_X_DECEL_RPM_S 45055U
 #define LIFT_X_LEGACY_MSTEP 16U

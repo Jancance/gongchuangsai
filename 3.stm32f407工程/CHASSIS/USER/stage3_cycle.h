@@ -2,8 +2,8 @@
 #define STAGE3_CYCLE_H
 #include <stdint.h>
 #define S3_STRICT_NORM_UM 5000U
-#define S3_STRICT_YAW_MDEG 1000L
-#define S3_STRICT_YAW_DEG 1.0f
+#define S3_STRICT_YAW_MDEG 2000L
+#define S3_STRICT_YAW_DEG 2.0f
 #define S3_STRICT_TRANSLATE_MIN_MM 0.25f
 #define S3_STRICT_TRANSLATE_ARRIVAL_MM 0.1f
 #define S3_STRICT_HEADING_ARRIVAL_DEG 0.25f
@@ -39,4 +39,5 @@ typedef struct {uint32_t run_id,batch_id,colors[3],positions[3];} Stage3_Task;
 uint32_t Stage3_BindMission(const Stage3_Task *task,const uint32_t slot_colors[3]);
 extern volatile uint32_t g_stage3_slot_colors[3],g_stage3_task_run,g_stage3_task_batch;
 extern volatile uint32_t g_stage3_teach_sequence,g_stage3_teach_saved_sequence;
+uint32_t Stage3_PositionChainActive(void);
 #endif
