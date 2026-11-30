@@ -78,14 +78,15 @@ uint32_t FusionMotion_FeedbackBatch(const FusionMotionFeedbackInput *input,Fusio
 
     error.x=input->reference.x-input->measured.x;
     error.y=input->reference.y-input->measured.y;
-    error.yaw=input->reference.yaw-input->measured.yaw;
+    error.yaw=input->reference.yaw-(input->turn_heading_feedback?input->live_heading_rad:input->measured.yaw);
     if(!vector_valid(error) || !finite(norm_xy(error))) return 0U;
     error.yaw=atan2f(sinf(error.yaw),cosf(error.yaw));
     heading_in_band=fabsf(error.yaw)<=
         (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)*FEEDBACK_RAD_PER_DEG;
     target.x=2.0f*error.x;
     target.y=2.0f*error.y;
-    target.yaw=input->heading_pd_enabled ? 0.0f : limit_signed(2.2f*error.yaw,FEEDBACK_YAW_CAP);
+    target.yaw=input->heading_pd_enabled ? 0.0f :
+        limit_signed((input->turn_heading_feedback?2.430f:2.2f)*error.yaw,FEEDBACK_YAW_CAP);
     if(!finite(norm_xy(target))) return 0U;
     limit_xy(&target,FEEDBACK_POSITION_CAP);
     batch.correction.x=target.x;

@@ -78,6 +78,8 @@ typedef struct {
     float slot_yaw_delta[CHASSIS_WHEEL_COUNT]; /* Signed reference radians over the slot. */
     float heading_correction_rpm;
     uint32_t heading_pd_enabled;
+    uint32_t turn_heading_feedback;
+    float live_heading_rad;
     uint32_t reference_complete; /* Nominal duration reached at preparation time. */
     uint32_t capture_complete; /* Nominal duration reached at pose capture time. */
 } FusionMotionFeedbackInput;

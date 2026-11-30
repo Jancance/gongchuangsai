@@ -118,6 +118,8 @@ static uint32_t s_begin_ms, s_session, s_power_epoch, s_primed, s_zone_locked;
 static uint32_t s_startup_axes_started;
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static uint8_t s_radar_configured,s_radar_stow_requested,s_radar_first_motion_pending;
+static float s_live_map_heading_deg;
+static uint32_t s_live_map_heading_ms;
 #endif
 volatile uint32_t g_boot_main_init_done=0U,g_boot_app_init_done=0U,g_boot_app_selftests_skipped=0U;
 static uint32_t s_boot_last_tx,s_boot_sequence,s_boot_last_sequence,s_boot_beeped;
@@ -880,6 +882,10 @@ static uint32_t observation(const ChassisZone2CanStatus *can,uint32_t now,
         VEHICLE_MAP_VERSION,s_schedule.layout_id,0U,0U};
     o->position=(FusionPoint){map.pose.x_mm,map.pose.y_mm};
     o->heading_deg=map.pose.heading_deg;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    s_live_map_heading_deg=remainderf(heading->yaw_deg+map.heading_offset_deg,360.0f);
+    s_live_map_heading_ms=heading->angle_ms;
+#endif
     o->vx_mm_s=c*body.vx_mm_s-s*body.vy_mm_s;
     o->vy_mm_s=s*body.vx_mm_s+c*body.vy_mm_s;
     o->omega_deg_s=heading->rate_dps;
@@ -1014,6 +1020,21 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         in.slot_to[i]=(FusionMotionPoint){to.x,to.y};
         in.slot_yaw_delta[i]=remainderf(to.yaw-from.yaw,6.28318530717958648f);
     }
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    in.turn_heading_feedback=!s_endpoint_recovery &&
+        (fabsf(in.slot_yaw_delta[0])>=1.0e-5f || fabsf(in.slot_yaw_delta[1])>=1.0e-5f ||
+         fabsf(in.slot_yaw_delta[2])>=1.0e-5f || fabsf(in.slot_yaw_delta[3])>=1.0e-5f);
+    if(in.turn_heading_feedback) {
+        FusionMotionVector turn_reference;
+        if(!Zone2MotionReference_Sample(&s_trajectory,s_section,
+            (int32_t)(s_live_map_heading_ms-s_section_ms),&turn_reference)) {
+            reference_fault(__LINE__);
+            return;
+        }
+        in.reference.yaw=turn_reference.yaw;
+        in.live_heading_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
+    }
+#endif
     /* Reuse the existing3deg/s feedback yaw loop for a small post-stop
      * correction; the moving-route PD must not reaccelerate that retry. */
     if(!s_endpoint_recovery && fabsf(in.slot_yaw_delta[0])<1.0e-5f && fabsf(in.slot_yaw_delta[1])<1.0e-5f &&

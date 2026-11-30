@@ -381,7 +381,9 @@ publish:
     s_map_pose.pose.age_ms=s_map_pose.based?now-s_map_pose.pose.sample_ms:0xFFFFFFFFU;
     s_map_pose.source=s_map_pose.nav_applied?APP_MAP_CALIBRATED_WHEEL_HWT:APP_MAP_RAW_WHEEL_HWT;
     s_map_pose.map_version=VEHICLE_MAP_VERSION;
-    s_map_pose.now_ms=now;AppOdometry_MapAnchorAck(source,now);s_map_published=s_map_pose;
+    s_map_pose.now_ms=now;AppOdometry_MapAnchorAck(source,now);
+    s_map_pose.heading_offset_deg=s_map_odometry.heading_offset;
+    s_map_published=s_map_pose;
     taskEXIT_CRITICAL();
 }
 #endif

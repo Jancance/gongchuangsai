@@ -96,7 +96,7 @@ static uint32_t prepare(FusionPlan *p,const FusionInput *in,uint32_t heading_nod
  for(i=0;i<in->count;i++)if(!point_ok(in->points[i]))return 0U;
  p->input=*in;n=in->count-1U;d=wrap(in->config.goal_heading_deg-in->config.start_heading_deg);h=wrap(in->config.goal_heading_deg);
  if(heading_node){
-  if(heading_node>=n || (abs_f(abs_f(d)-90.0f)>=.001f && abs_f(abs_f(d)-180.0f)>=.001f))return 0U;
+  if(heading_node>=n || abs_f(abs_f(d)-90.0f)>=.001f)return 0U;
   p->heading_node=heading_node;h=wrap(in->config.start_heading_deg);
  }else if(abs_f(d)<.001f)h=wrap(in->config.start_heading_deg);
  else if(abs_f(abs_f(d)-90.0f)<.001f){if(!clear_turn(in,in->points[0])){check->reason=FUSION_GEOMETRY;return 0U;}}
