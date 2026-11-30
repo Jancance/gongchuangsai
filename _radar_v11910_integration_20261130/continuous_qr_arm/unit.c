@@ -287,6 +287,27 @@ static void exercise_scan_directions(uint8_t zone,uint32_t blocked,uint32_t from
                 }
             }
             CHECK(17,turns==(blocked?0U:1U));
+            if(blocked) {
+                const unsigned turn_section=1U;
+                const Zone2MotionSection *spin=&trajectory.sections[turn_section];
+                FusionMotionVector start_line,in_line;
+                CHECK(19,trajectory.section_count>turn_section+1U &&
+                    spin->span_count==1U && spin->rolling_turn_exit &&
+                    trajectory.spans[spin->first_span].kind==SPAN_TURN);
+                const FusionPoint center={240.0f,240.0f};
+                CHECK(11,Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,center,87.5f,88,6));
+                CHECK(12,!Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,center,86.9f,88,6));
+                CHECK(13,!Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,center,88,86.9f,6));
+                CHECK(14,!Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,center,88,88,8.1f));
+                CHECK(15,!Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,center,88,88,-6));
+                CHECK(16,!Zone2MotionReference_CanRollFromTurn(&trajectory,0,center,88,88,6));
+                CHECK(17,!Zone2MotionReference_CanRollFromTurn(&trajectory,turn_section,
+                    (FusionPoint){243.0f,240.0f},88,88,6));
+                CHECK(20,Zone2MotionReference_Sample(&trajectory,turn_section+1U,0U,&start_line) &&
+                    Zone2MotionReference_Sample(&trajectory,turn_section+1U,80U,&in_line) &&
+                    fabsf(start_line.x-240.0f)<.05f && fabsf(start_line.y-240.0f)<.05f &&
+                    in_line.x>start_line.x && fabsf(in_line.yaw-1.5707963f)<.0001f);
+            } else CHECK(19,!section->rolling_turn_exit);
             if(!blocked) {
                 FusionMotionVector at;
                 unsigned tick=0U,scan_in_first=0U;

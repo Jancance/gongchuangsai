@@ -637,6 +637,50 @@ static uint32_t prepare_split_route(const FusionInput *in,Zone2MotionReference *
     return 0U;
 }
 
+uint32_t Zone2MotionReference_CanRollFromTurn(const Zone2MotionReference *r,
+    uint32_t section,FusionPoint position,float live_deg,float odom_deg,float rate_dps)
+{
+    const Zone2MotionSpan *turn;
+    float target,error;
+    if(!r || section+1U>=r->section_count || !r->sections[section].rolling_turn_exit) return 0U;
+    turn=&r->spans[r->sections[section].first_span];
+    target=(turn->data.turn.start_rad+turn->data.turn.delta_rad)/DEG_TO_RAD;
+    error=wraps_deg(target-live_deg);
+    return fabsf(error)<=ZONE2_ROLLING_EXIT_ERROR_DEG &&
+        fabsf(wraps_deg(target-odom_deg))<=ZONE2_ROLLING_EXIT_ERROR_DEG &&
+        fabsf(rate_dps)<=ZONE2_ROLLING_EXIT_RATE_DPS && error*rate_dps>=0.0f &&
+        norm(delta(position,turn->data.turn.center))<=2.5f;
+}
+
+static void certify_start_turn_exit(const FusionInput *in,Zone2MotionReference *r)
+{
+    FusionConfig envelope=in->config;
+    const Zone2MotionSection *line;
+    const Zone2MotionSpan *turn;
+    FusionPoint extent;
+    uint32_t i;
+    if(r->section_count<2U || r->sections[0].span_count!=1U) return;
+    turn=&r->spans[0];
+    line=&r->sections[1];
+    if(turn->kind!=SPAN_TURN) return;
+    const Zone2MotionSpan *first=&r->spans[line->first_span];
+    if((first->kind!=SPAN_LINE && first->kind!=SPAN_S_LINE) ||
+       turn->data.turn.center.x_mm!=240.0f || turn->data.turn.center.y_mm!=240.0f ||
+       first->data.line.to.x_mm<=first->data.line.from.x_mm) return;
+    envelope.heading_budget_deg+=ZONE2_ROLLING_EXIT_ERROR_DEG;
+    extent=body_extent(&envelope,(turn->data.turn.start_rad+turn->data.turn.delta_rad)/DEG_TO_RAD);
+    for(i=0U;i<line->span_count;i++) {
+        const Zone2MotionSpan *span=&r->spans[line->first_span+i];
+        if(span->kind==SPAN_BLEND && span->data.blend.delta_rad==0.0f) {
+            if(!sweep(in,span->data.blend.control,6U,extent,TRACK_MM,7U)) return;
+        } else if(span->kind==SPAN_LINE || span->kind==SPAN_S_LINE) {
+            const FusionPoint pair[2]={span->data.line.from,span->data.line.to};
+            if(!sweep(in,pair,2U,extent,TRACK_MM,7U)) return;
+        } else return;
+    }
+    r->sections[0].rolling_turn_exit=1U;
+}
+
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
     Zone2NavRoute *route)
 {
@@ -675,6 +719,8 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
         }
     }
     if(!route->entry_needed)return 1U;
+    if(route->qr_edge && route->completed_legs==2U && p->input.identity.start_id==2U)
+        certify_start_turn_exit(&p->input,r);
     parking_entry_input=p->input;parking_entry_input.count=2U;
     parking_entry_input.points[0]=route->entry_from;parking_entry_input.points[1]=route->entry_to;
     parking_entry_input.config.goal_heading_deg=parking_entry_input.config.start_heading_deg;
