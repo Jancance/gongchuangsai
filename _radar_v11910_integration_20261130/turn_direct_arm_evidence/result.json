@@ -1,6 +1,6 @@
 {
   "scope": "actual target feedback, yaw history and zone2 trajectory planner on Cortex-M4 emulation",
-  "checks": 86,
+  "checks": 100,
   "failures": 0,
   "first_failure": 0,
   "reverse_rpm": [
@@ -10,20 +10,20 @@
     -187.0
   ],
   "headroom_rpm": [
-    640.0,
-    -70.0,
-    65.0,
-    500.0,
-    -79.0,
-    640.0,
-    472.0,
-    80.0
+    680.0,
+    -75.0,
+    70.0,
+    530.0,
+    -84.0,
+    680.0,
+    502.0,
+    85.0
   ],
   "completed": true,
   "hardware_accessed": false,
   "source_sha256": {
-    "_radar_v11910_integration_20261130\\turn_direct_arm_evidence\\unit.c": "f2e73d1dae607eb7606914df5766e189dbcb8800fc8004064d66efd9d9afcc37",
-    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_motion.c": "9ef0f20f76d23204c6c029146e0821a00c86acd0c10ee0c116028b4f523370ee",
+    "_radar_v11910_integration_20261130\\turn_direct_arm_evidence\\unit.c": "6fe7a8bc4c5f249bdd942548f0e62d826a2fd4a9f2a5c2344d51477b4e18774e",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_motion.c": "ccebb67e62fe27cb8fbdba402c41b2abcea8104ddabf525fc76db4198f4e8ad7",
     "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\chassis_odometry.c": "38079f28d76c8a59670976426c5692da0f0877c7836cc1567439565814fffb5e",
     "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\chassis_kinematics.c": "6359641dda82eb3bf91ed98e96918ea2c8f57e0c2e1b95929c9c4e311fb7b42a",
     "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_reference.c": "1e6e4ede5c8a0f945af2c21086ed7df16387be55ec3c981adaecee505f407fdc",
@@ -34,5 +34,5 @@
     "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_reference.h": "9b6dc24a3b0d1a7c87b932bfa345c5e6010e257c9f1987875fa36222c9e75b9b",
     "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\app_config.h": "56944cd62735655438d551ce3ba4f62b9d7abb674570615f185796dcfd234eb4"
   },
-  "compiled_unit_sha256": "1a35dc6777cd67af736ba545a282ba3e25969871ebf908a9bea39c649e802b55"
+  "compiled_unit_sha256": "1e1a777e24d7c3bfb846dc950a51b192ed945dc653914c967dd205cd99596f68"
 }

@@ -31,7 +31,7 @@ assert(120*sampleSeconds+1==3.4 && abs(280*sampleSeconds+1-6.6)<1e-9);
 angles = [90,-90];
 offset = 173.5; % Synthetic HWT zero bias; forces an angle-wrap crossing.
 wheel = [1,1,-209;1,-1,209;1,-1,-209;1,1,209]/(77*pi/60);
-rpmCap = 640;
+rpmCap = 680;
 rpmTrim = max(vecnorm(wheel(:,1:2),2,2))*30;
 rateCap = rad2deg((rpmCap-rpmTrim)/max(abs(wheel(:,3))));
 assert(isequal(sign(wheel(:,3))',[-1,1,-1,1]));
@@ -63,13 +63,13 @@ fprintf('Direct startup step %.1f deg/s^2 and %.1f RPM/s; prior reference bounds
     unclamped/dt,rpmTurn/dt);
 movingRpmBound = rpmTurn+max(vecnorm(wheel(:,1:2),2,2))*430;
 axisTranslationRpm = max(abs(wheel*[400;0;0]));
-assert(rpmTurn+axisTranslationRpm>210 && movingRpmBound<640);
+assert(rpmTurn+axisTranslationRpm>210 && movingRpmBound<rpmCap);
 fprintf('Direct 90 plus translation: aligned 400 mm/s can require %.2f RPM; arbitrary-heading 400+30 bound %.2f RPM\n', ...
     rpmTurn+axisTranslationRpm,movingRpmBound);
 % Four slots can have different translation vectors. One yaw scale keeps
 % all slots within the wheel limit while preserving their XY contribution.
 for direction=[-1,1]
-    for speed=[0,400,1600]
+    for speed=[0,400,1600,1700]
         heading=direction*45;
         yawError=direction*45;
         rotation=[cosd(heading),sind(heading);-sind(heading),cosd(heading)];
@@ -80,7 +80,7 @@ for direction=[-1,1]
         result=translationRpm+yawScale*yawRpm;
         assert(all(abs(translationRpm)<rpmCap) && all(abs(result)<=rpmCap+1e-9));
         assert(all(abs(result-yawScale*yawRpm-translationRpm)<1e-9));
-        if speed==1600
+        if speed==1700
             assert(max(abs(translationRpm+yawRpm))>rpmCap && yawScale<1);
             assert(abs(max(abs(result))-rpmCap)<1e-9);
         else

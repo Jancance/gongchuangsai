@@ -14,7 +14,7 @@
 
 const FusionMotionLimits g_fusion_motion_limits = {
     1700.0f,2500.0f,12000.0f,MOTION_PI/2.0f,MOTION_PI,8.0f*MOTION_PI,
-    640.0f,1000.0f,4500.0f
+    680.0f,1000.0f,4500.0f
 };
 
 typedef struct { ChassisWheelSpeeds x,y,yaw; } MotionWheelMap;

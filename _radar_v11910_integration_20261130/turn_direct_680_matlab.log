@@ -1,0 +1,49 @@
+Straight P/D deadband: +/-0.3 deg AND filtered +/-0.3 deg/s. Station criterion: +/-2 deg.
+Offline moving-corner handoff objective: +/-1.0 deg.
+HWT 0.00 -> 4.64: +232 deg/s, normal 0, active turn 1
+HWT 0.00 -> -4.64: -232 deg/s, normal 0, active turn 1
+HWT 0.00 -> 7.00: +350 deg/s, normal 0, active turn 0
+HWT 0.00 -> -7.00: -350 deg/s, normal 0, active turn 0
+HWT 179.00 -> -176.36: +232 deg/s, normal 0, active turn 1
+HWT 179.00 -> 174.36: -232 deg/s, normal 0, active turn 1
+HWT 179.00 -> -174.00: +350 deg/s, normal 0, active turn 0
+HWT 179.00 -> 172.00: -350 deg/s, normal 0, active turn 0
+HWT -179.00 -> -174.36: +232 deg/s, normal 0, active turn 1
+HWT -179.00 -> 176.36: -232 deg/s, normal 0, active turn 1
+HWT -179.00 -> -172.00: +350 deg/s, normal 0, active turn 0
+HWT -179.00 -> 174.00: -350 deg/s, normal 0, active turn 0
+80 ms, P 2.430 deg/s per deg, modeled handoff band +/-1.0 deg, cap 739.9 deg/s
+lag 0 ms  +90 deg: first in band 1.68 s, one zero/quiet frame 1.76 s, two turns 3.52 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 0 ms  -90 deg: first in band 1.68 s, one zero/quiet frame 1.76 s, two turns 3.52 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 40 ms  +90 deg: first in band 1.52 s, one zero/quiet frame 1.60 s, two turns 3.20 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 40 ms  -90 deg: first in band 1.52 s, one zero/quiet frame 1.60 s, two turns 3.20 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 80 ms  +90 deg: first in band 1.28 s, one zero/quiet frame 1.36 s, two turns 2.72 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 80 ms  -90 deg: first in band 1.28 s, one zero/quiet frame 1.36 s, two turns 2.72 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 120 ms  +90 deg: first in band 0.96 s, one zero/quiet frame 1.28 s, two turns 2.56 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 120 ms  -90 deg: first in band 0.96 s, one zero/quiet frame 1.28 s, two turns 2.56 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 160 ms  +90 deg: first in band 0.88 s, one zero/quiet frame 1.92 s, two turns 3.84 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+lag 160 ms  -90 deg: first in band 0.88 s, one zero/quiet frame 1.92 s, two turns 3.84 s, peak 218.7 deg/s, peak discrete dv/dt 2733.8 deg/s^2
+Single uninterrupted 180: ideal in-band 2.00 s, with one quiet frame 2.08 s
+Direct 90 degree turn: peak 197.87 RPM; 30 mm/s XY adds up to 10.52 RPM; total 208.39 RPM
+Direct startup step 2733.8 deg/s^2 and 2473.4 RPM/s; prior reference bounds 180 deg/s^2 and 1000 RPM/s
+Direct 90 plus translation: aligned 400 mm/s can require 297.08 RPM; arbitrary-heading 400+30 bound 348.70 RPM
+Slot headroom: pose -45 deg, error -45 deg, XY 0+30 mm/s, max raw 109.46 RPM, yaw scale 1.000000, result 109.46 RPM
+Slot headroom: pose -45 deg, error -45 deg, XY 400+30 mm/s, max raw 249.77 RPM, yaw scale 1.000000, result 249.77 RPM
+Slot headroom: pose -45 deg, error -45 deg, XY 1600+30 mm/s, max raw 670.70 RPM, yaw scale 1.000000, result 670.70 RPM
+Slot headroom: pose -45 deg, error -45 deg, XY 1700+30 mm/s, max raw 705.77 RPM, yaw scale 0.739505, result 680.00 RPM
+Slot headroom: pose +45 deg, error +45 deg, XY 0+30 mm/s, max raw 109.46 RPM, yaw scale 1.000000, result 109.46 RPM
+Slot headroom: pose +45 deg, error +45 deg, XY 400+30 mm/s, max raw 239.24 RPM, yaw scale 1.000000, result 239.24 RPM
+Slot headroom: pose +45 deg, error +45 deg, XY 1600+30 mm/s, max raw 660.17 RPM, yaw scale 1.000000, result 660.17 RPM
+Slot headroom: pose +45 deg, error +45 deg, XY 1700+30 mm/s, max raw 695.25 RPM, yaw scale 0.845868, result 680.00 RPM
+Movement yaw interval evidence: ideal fully quiet 1.76 s, 160ms lag fixture 1.92 s
+Full-angle swept radius with XY/tracking margins 197.135 mm
+Outer (240,240) direction 0 trim 160: conservative gap 42.865 mm
+Outer (240,240) direction 1 trim 160: conservative gap 42.865 mm
+Outer (2160,240) direction 0 trim 160: conservative gap 42.865 mm
+Outer (2160,240) direction 1 trim 160: conservative gap 42.865 mm
+Outer (2160,2160) direction 0 trim 160: conservative gap 42.865 mm
+Outer (2160,2160) direction 1 trim 160: conservative gap 42.865 mm
+Outer (240,2160) direction 0 trim 160: conservative gap 42.865 mm
+Outer (240,2160) direction 1 trim 160: conservative gap 42.865 mm
+Central cross full circle at center 2.865 mm, central 160mm blend -35.468 mm
+PASS: direct moving-turn fixtures, straight deadband, wrapped rate gate, wheel limits and swept hulls

@@ -105,8 +105,9 @@ static void test_headroom(void)
     uint32_t direction,scenario,i;
     for(direction=0U;direction<2U;direction++) {
         float sign=direction?1.0f:-1.0f;
-        for(scenario=0U;scenario<2U;scenario++) {
-            float speed=scenario?1600.0f:400.0f;
+        for(scenario=0U;scenario<3U;scenario++) {
+            const float speeds[]={400.0f,1600.0f,1700.0f};
+            float speed=speeds[scenario];
             float ratio=1.0f;
             uint32_t id=400U+direction*50U+scenario*10U;
             memset(&input,0,sizeof(input));
@@ -122,14 +123,14 @@ static void test_headroom(void)
                 input.slot_to[i]=(FusionMotionPoint){(speed+vx_offset[i])*.08f,vy[i]*.08f};
                 base[i]=(c*x+s*vy[i]+side_sign[i]*(-s*x+c*vy[i]))/mm_per_rpm;
                 yaw[i]=209.0f*yaw_sign[i]*input.direct_yaw_rad_s/mm_per_rpm;
-                candidate=(640.0f-copysignf(1.0f,yaw[i])*base[i])/fabsf(yaw[i]);
+                candidate=(680.0f-copysignf(1.0f,yaw[i])*base[i])/fabsf(yaw[i]);
                 if(candidate<ratio)ratio=candidate;
             }
-            CHECK(id,scenario ? ratio<1.0f : ratio==1.0f);
+            CHECK(id,scenario==2U ? ratio<1.0f : ratio==1.0f);
             CHECK(id+1,FusionMotion_FeedbackBatch(&input,&batch));
             CHECK(id+2,fabsf(batch.correction.x-30.0f)<1e-5f && batch.correction.y==0.0f);
             for(i=0U;i<4U;i++) {
-                if(scenario)headroom_rpm[direction][i]=batch.wheels.rpm[i];
+                if(scenario==2U)headroom_rpm[direction][i]=batch.wheels.rpm[i];
                 CHECK(id+3+i,fabsf(batch.wheels.rpm[i]-(base[i]+ratio*yaw[i]))<.501f);
             }
         }
