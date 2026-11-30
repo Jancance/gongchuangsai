@@ -7,6 +7,9 @@
 
 enum { SPAN_LINE, SPAN_BLEND, SPAN_TURN, SPAN_S_LINE };
 
+#define ZONE2_ROLLING_EXIT_ERROR_DEG 3.0f
+#define ZONE2_ROLLING_EXIT_RATE_DPS 8.0f
+
 #define ZONE2_MOTION_SPAN_COUNT (2U*FUSION_POINTS-1U)
 #define ZONE2_MOTION_SECTION_COUNT (FUSION_POINTS+1U)
 
@@ -14,6 +17,7 @@ typedef struct {
     uint32_t duration_ms;
     uint32_t first_span,span_count,terminal;
     float hold_rad; /* Per-section heading, including checked coarse exit prefix. */
+    uint32_t rolling_turn_exit; /* Next section is certified to start during the turn tail. */
 } Zone2MotionSection;
 
 typedef struct {
@@ -51,6 +55,8 @@ uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,
  * caller waits for real stop evidence before selecting the next section. */
 /* Finds the certified turn overlapping this batch or its completed turn in the
  * same section. Returns 1 while in the turn and 2 on its certified trailing line. */
+uint32_t Zone2MotionReference_CanRollFromTurn(const Zone2MotionReference *reference,
+    uint32_t section,FusionPoint position,float live_deg,float odom_deg,float rate_dps);
 uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
     uint32_t section,int32_t batch_ms,float *target_rad);
 /* Previous is the current target until a second moving turn begins in this section. */

@@ -100,6 +100,7 @@ static Zone2MotionReference s_trajectory;
 static FusionMotionVector s_correction, s_proposed;
 static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
 static uint8_t s_second_turn_released;
+static uint8_t s_rolling_turn_tail;
 static uint32_t s_endpoint_recovery;
 volatile uint32_t g_zone2_endpoint_recovery_count,g_zone2_endpoint_recovery_ms;
 static HeadingHoldController s_zone2_heading_controller;
@@ -913,6 +914,7 @@ static void start_section(uint32_t batch_ms)
 {
     s_section_ms=batch_ms;
     s_second_turn_released=0U;
+    s_rolling_turn_tail=0U;
     if(s_endpoint_recovery)s_section_ms-=s_trajectory.sections[s_section].duration_ms;
 #if !APP_ZONE2_MISSION_ENABLE
     s_section_progress_started=0U;
@@ -936,7 +938,7 @@ float AppZone2_MapYawRateLimitDps(void)
     if(s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO && g_zone2_phase!=ZONE2_STOP))
         return ODOM_YAW_DEFAULT_RATE_DPS;
-    if(s_endpoint_recovery)return 280.0f;
+    if(s_endpoint_recovery || s_rolling_turn_tail)return 280.0f;
     turn=Zone2MotionReference_TurnTarget(&s_trajectory,s_section,(int32_t)(now_ms()-s_section_ms),&target);
     /* Keep the turn bound through the measured angular coast onto the line. */
     if(turn==1U || (turn==2U && turn_tail_pending(target/ZONE2_DEG_TO_RAD)))return 280.0f;
@@ -1007,6 +1009,16 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         s_correction=s_proposed;
         s_generation=0U;
     }
+    if(!s_endpoint_recovery &&
+       Zone2MotionReference_CanRollFromTurn(&s_trajectory,s_section,pose->position,
+           s_live_map_heading_deg,s_odom_map_heading_deg,s_live_map_yaw_rate_dps)) {
+        s_section++;
+        start_section(can->next_batch_ms);
+        s_rolling_turn_tail=1U;
+        sample=(int32_t)(pose->sample_ms-s_section_ms);
+        next=0;
+        end=(int32_t)s_trajectory.sections[s_section].duration_ms;
+    }
     if (!Zone2MotionReference_Sample(&s_trajectory,s_section,sample,&in.reference)) {
         reference_fault(__LINE__);
         return;
@@ -1022,6 +1034,11 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         } else s_second_turn_released=1U;
     }
     if(s_endpoint_recovery) {turn=1U;turn_target=in.reference.yaw;}
+    if(s_rolling_turn_tail) {
+        turn_target=in.reference.yaw;
+        if(turn_tail_pending(turn_target/ZONE2_DEG_TO_RAD))turn=2U;
+        else s_rolling_turn_tail=0U;
+    }
     if(turn) {
         in.reference.yaw=turn_target;
         /* Return to the existing line PD once inside its validated heading envelope. */
