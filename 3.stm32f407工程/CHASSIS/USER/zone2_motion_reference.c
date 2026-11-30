@@ -564,16 +564,18 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     const Zone2NavRoute *route)
 {
     FusionCheck check;
-    uint32_t i,spans,sections,prepared=0U;
+    uint32_t i,spans,sections,prepared=0U,stop_node,qr_node;
     const FusionPlan *fallback=p;
     if(!r) return 0U;
     r->section_count=0U;
     if(!route || !p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
        (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
+    stop_node=route->qr_stop?route->qr_edge:route->return_stop_node;
+    qr_node=route->qr_stop?0U:route->qr_edge;
     if(route->visited_mask && !route->qr_edge) for(i=1U;i+1U<p->input.count;i++) {
         if(!(route->corner_mask&(1UL<<i)))continue;
         if(FusionReference_PrepareHeadingAtNode(&parking_entry_plan,&p->input,i,&check) &&
-           prepare_with_stop(&parking_entry_plan,r,route->return_stop_node,route->visited_mask,route->qr_edge) &&
+           prepare_with_stop(&parking_entry_plan,r,stop_node,route->visited_mask,qr_node) &&
            clear_turn_tail(&parking_entry_plan.input,r)) {
             prepared=1U;
             break;
@@ -584,7 +586,7 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
             if(!FusionReference_Prepare(&parking_entry_plan,&p->input,&check)) return 0U;
             fallback=&parking_entry_plan;
         }
-        if(!prepare_with_stop(fallback,r,route->return_stop_node,route->visited_mask,route->qr_edge)) return 0U;
+        if(!prepare_with_stop(fallback,r,stop_node,route->visited_mask,qr_node)) return 0U;
     }
     if(!route->entry_needed)return 1U;
     parking_entry_input=p->input;parking_entry_input.count=2U;

@@ -1143,7 +1143,8 @@ static void observe_qr_edge(const FusionObservation *pose)
     if(!s_schedule.route.qr_edge || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO))return;
     taskENTER_CRITICAL();
-    if(pose->position.y_mm>=ZONE2_QR_Y_MM &&
+    const float qr_y=s_schedule.route.qr_stop?FIELD_SCAN_Y_MM:ZONE2_QR_Y_MM;
+    if(pose->position.y_mm>=qr_y-(s_schedule.route.qr_stop?ZONE2_SECTION_POSITION_MM:0.0f) &&
        pose->position.y_mm<FIELD_GRID_SIZE_MM &&
        fabsf(pose->position.x_mm-FIELD_SCAN_X_MM)<0.5f*FIELD_GRID_SIZE_MM &&
        fabsf(remainderf(s_live_map_heading_deg-90.0f,360.0f))<=2.0f) {

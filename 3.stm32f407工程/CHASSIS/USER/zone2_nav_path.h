@@ -44,6 +44,7 @@ typedef struct {
     uint32_t visited_mask;
     uint32_t corner_mask; /* Interior radar corner cells, indexed by reference point. */
     uint8_t completed_legs;
+    uint8_t qr_stop;
     uint8_t qr_edge; /* Index of the moving scan point; zero when absent. */
     Zone2NavTurns preferred,alternate;
     uint8_t has_alternate;
@@ -63,6 +64,7 @@ typedef enum {
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
 uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
 #define ZONE2_QR_Y_MM 350.0f
+#define ZONE2_QR_BLOCKED_CELL 7U
 #define ZONE2_QR_SPEED_MM_S 400.0f
 #if APP_ZONE2_RADAR_NAV_ENABLE
 uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);

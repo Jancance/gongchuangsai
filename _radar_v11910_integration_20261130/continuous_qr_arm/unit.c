@@ -173,6 +173,21 @@ static void exercise(uint8_t zone)
         Zone2NavPath_Station(start,&geometry.actual);
         CHECK(24,Zone2NavPath_PrepareQr(&map,1U,&s.qr_approach,&published_reply,
                     &geometry,&s.route,&s.plan)!=ZONE2_NAV_OK);
+        published_reply.path.waypoints[0]=4U;
+        CHECK(25,Zone2NavPath_PrepareQr(&map,1U,&s.qr_approach,&published_reply,
+                    &geometry,&s.route,&s.plan)==ZONE2_NAV_OK);
+        CHECK(26,s.route.qr_stop && s.route.qr_edge &&
+            s.plan.input.points[s.route.qr_edge].y_mm==300.0f &&
+            !(s.route.visited_mask&(1U<<7)));
+        CHECK(27,Zone2MotionReference_PrepareRoute(&s.plan,&trajectory,&s.route));
+        for(i=0,found=0;i<trajectory.section_count;i++) {
+            const Zone2MotionSection *sec=&trajectory.sections[i];
+            const Zone2MotionSpan *last=&trajectory.spans[sec->first_span+sec->span_count-1U];
+            if((last->kind==SPAN_LINE || last->kind==SPAN_S_LINE) &&
+               last->data.line.to.x_mm==1200.0f && last->data.line.to.y_mm==300.0f &&
+               last->data.line.exit==0.0f)found++;
+        }
+        CHECK(28,found==1U);
     }
 }
 

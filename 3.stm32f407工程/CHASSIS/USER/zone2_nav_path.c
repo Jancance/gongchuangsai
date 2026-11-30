@@ -148,7 +148,8 @@ static Zone2NavPathResult convert_radar(const Zone2NavMap *map,const radar_clien
         if(result!=ZONE2_NAV_OK) return result;
         if(!(path->start==2U && path->goal==14U && g->actual.y_mm==ZONE2_QR_Y_MM) &&
            i+1U==path->waypoint_count && projects_inside_span(g->terminal,center,next) &&
-           !(path->goal==2U && g->terminal.y_mm==ZONE2_QR_Y_MM && center.y_mm==next.y_mm)) break;
+           !(path->goal==2U &&
+             (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM) && center.y_mm==next.y_mm)) break;
         if(!append(in,(FusionPoint){next.x_mm,next.y_mm})) return ZONE2_NAV_CAPACITY;
         if(i+1U<path->waypoint_count) {
             FieldPoint following;
@@ -259,7 +260,7 @@ Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zon
        reply->path.start!=leg->start || reply->path.goal!=leg->goal) return ZONE2_NAV_IDENTITY;
     if(!reply->status.path_valid || reply->status.stage<5U || reply->status.stage>8U ||
        reply->status.error || reply->path.status) return ZONE2_NAV_STATUS;
-    if(path_id==1U && (map->context.start_id==2U || g->terminal.y_mm==ZONE2_QR_Y_MM)) {
+    if(path_id==1U && (map->context.start_id==2U || (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM))) {
         if(!Zone2NavPath_GridCenter(leg->start,&entry)) return ZONE2_NAV_FORMAT;
         return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry);
     }
@@ -281,7 +282,8 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     const RadarObserverPathReply *approach,const RadarObserverPathReply *departure,
     const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan)
 {
-    const FusionPoint scan={FIELD_SCAN_X_MM,ZONE2_QR_Y_MM};
+    const uint32_t blocked=map->occupied_mask&(1UL<<ZONE2_QR_BLOCKED_CELL);
+    const FusionPoint scan={FIELD_SCAN_X_MM,blocked?FIELD_SCAN_Y_MM:ZONE2_QR_Y_MM};
     const Zone2NavLeg outbound={2U,14U,90.0f,90.0f};
     Zone2NavGeometry g=*geometry;
     Zone2NavLeg inbound;
@@ -319,6 +321,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         route->reference.speed_mm_s[node-1U]=g.speed_mm_s;
     }
     route->visited_mask|=qr_departure.visited_mask;
+    route->qr_stop=blocked!=0U;
     route->reference.speed_mm_s[join-1U]=ZONE2_QR_SPEED_MM_S;
     route->reference.speed_mm_s[join]=ZONE2_QR_SPEED_MM_S;
     route->qr_edge=(uint8_t)join;
