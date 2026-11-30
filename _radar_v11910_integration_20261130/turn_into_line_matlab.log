@@ -1,0 +1,17 @@
+Gate 2 deg / 6 deg/s: same-distance lead 0.240..0.640 s, before quiet 0.230..0.470 s, overlap travel <=98.00 mm, blended wheel bound 112.8 RPM.
+  zone2 grid0 east       min overlap clearance  +85.20 mm
+  raw to coarse west     min overlap clearance   +1.87 mm
+  central cross west     min overlap clearance  +46.64 mm
+  near lower field edge  min overlap clearance   +8.94 mm
+Gate 3 deg / 8 deg/s: same-distance lead 0.320..0.880 s, before quiet 0.310..0.695 s, overlap travel <=188.00 mm, blended wheel bound 114.6 RPM.
+  zone2 grid0 east       min overlap clearance  +83.14 mm
+  raw to coarse west     min overlap clearance   +0.93 mm
+  central cross west     min overlap clearance  +45.13 mm
+  near lower field edge  min overlap clearance   +6.62 mm
+Gate 5 deg / 12 deg/s: same-distance lead 0.480..1.120 s, before quiet 0.470..0.935 s, overlap travel <=284.00 mm, blended wheel bound 117.4 RPM.
+  zone2 grid0 east       min overlap clearance  +79.32 mm
+  raw to coarse west     min overlap clearance   -0.56 mm
+  central cross west     min overlap clearance  +42.79 mm
+  near lower field edge  min overlap clearance   +2.27 mm
+PASS: 432 combinations, comparison baseline permits early completion and starts on the quiet batch plus 0/80/160 ms zero confirmation assumption.
+Nominal 3 deg gate: early 0.480s, measured quiet 0.990s, serial baseline 1.120s, actual overlap 0.510s. Times are from synthetic tail start.
