@@ -165,6 +165,7 @@ bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id
     s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
     memset(s->cache,0,sizeof(s->cache));
     s->qr_prefetch=0U;s->qr_retried=0U;s->qr_returning=0U;
+    s->path_retries=s->detour_step=0U;s->detour_tried=0U;
 #else
     s->map=(Zone2NavMap){{run_id,layout_id,layout_id,start_id},1U};
     s->phase=ZONE2_SCHEDULE_POSE;
@@ -185,6 +186,50 @@ static uint32_t select_radar_leg(const Zone2NavSchedule *s,Zone2NavLeg *leg)
     return s->leg+1U;
 }
 
+#define ZONE2_PATH_DIRECT_RETRIES 2U
+enum { DETOUR_FIRST=1U,DETOUR_SECOND,DETOUR_JOINED };
+
+bool Zone2NavSchedule_TryDetour(Zone2NavSchedule *s)
+{
+    Zone2NavLeg leg;
+    FusionPoint start,goal;
+    uint32_t endpoint_mask,unavailable,i,via=25U;
+    float best=1.0e10f;
+    if(!select_radar_leg(s,&leg) || !Zone2NavSchedule_MapCurrent(s) ||
+       !Zone2NavPath_GridCenter(leg.start,&start) || !Zone2NavPath_GridCenter(leg.goal,&goal))return false;
+    endpoint_mask=(1UL<<leg.start)|(1UL<<leg.goal);
+    if(s->map.occupied_mask&endpoint_mask)return false;
+    unavailable=s->map.occupied_mask|s->detour_tried|endpoint_mask;
+    for(i=0U;i<25U;i++) {
+        FusionPoint point;
+        float a,b,score;
+        if((unavailable&(1UL<<i)) || !Zone2NavPath_GridCenter((uint8_t)i,&point))continue;
+        a=fabsf(point.x_mm-start.x_mm)+fabsf(point.y_mm-start.y_mm);
+        b=fabsf(point.x_mm-goal.x_mm)+fabsf(point.y_mm-goal.y_mm);
+        score=a+b+0.1f*fmaxf(a,b);
+        if(score<best){best=score;via=i;}
+    }
+    if(via>=25U)return false;
+    s->detour_tried|=1UL<<via;s->detour_via=(uint8_t)via;s->detour_step=DETOUR_FIRST;
+    s->plan.valid=0U;s->phase=ZONE2_SCHEDULE_REQUEST;
+    return true;
+}
+
+static bool join_detour(Zone2NavSchedule *s)
+{
+    const radar_client_path_result_t *first=&s->detour_first.path;
+    radar_client_path_result_t *second=&s->reply.path;
+    const uint32_t a=first->waypoint_count,b=second->waypoint_count;
+    if(!a || !b || a+b>RADAR_CLIENT_MAX_WAYPOINTS ||
+       first->goal!=second->start ||
+       !Zone2NavPath_ContextMatches(&s->detour_first.identity,&s->reply.identity))return false;
+    memmove(second->waypoints+a,second->waypoints,b);
+    memcpy(second->waypoints,first->waypoints,a);
+    second->start=first->start;
+    second->waypoint_count=(uint8_t)(a+b);
+    return true;
+}
+
 static bool radar_failed(const Zone2NavSchedule *s)
 {
     RadarObserverStatus status;
@@ -201,6 +246,7 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     bool cached;
     uint32_t path_id;
     const RadarObserverPathReply *reply;
+    uint8_t request_start,request_goal;
 #endif
     if(s->phase==ZONE2_SCHEDULE_IDLE || s->phase>=ZONE2_SCHEDULE_DONE) return s->phase;
 #if APP_ZONE2_RADAR_NAV_ENABLE
@@ -231,7 +277,9 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #if APP_ZONE2_RADAR_NAV_ENABLE
     path_id=select_radar_leg(s,&leg);
     if(!path_id) return fail(s,ZONE2_NAV_INPUT);
-    cached=s->leg==5U || s->leg==6U;
+    cached=(s->leg==5U || s->leg==6U) && !s->detour_step;
+    request_start=s->detour_step==DETOUR_SECOND?s->detour_via:leg.start;
+    request_goal=s->detour_step==DETOUR_FIRST?s->detour_via:leg.goal;
     reply=cached?&s->cache[s->leg-5U]:&s->reply;
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
         if(cached) {
@@ -242,22 +290,47 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
         } else {
             RadarObserverStatus status;
             RadarObserver_GetStatus(&status);
-            if(!RadarObserver_RequestPath(&s->map.context,leg.start,leg.goal)) return s->phase;
+            if(!RadarObserver_RequestPath(&s->map.context,request_start,request_goal)) return s->phase;
             s->radar_status_sequence=status.sequence;
             s->phase=ZONE2_SCHEDULE_REPLY;
             return s->phase;
         }
     }
     if(s->phase==ZONE2_SCHEDULE_REPLY) {
-        if(!RadarObserver_GetPathReply(&s->map.context,leg.start,leg.goal,&s->reply))
+        uint8_t path_status;
+        if(!RadarObserver_GetPathReply(&s->map.context,request_start,request_goal,&s->reply))
             return radar_failed(s)?fail(s,ZONE2_NAV_STATUS):s->phase;
+        path_status=s->reply.path.status;
+        if(s->reply.status.stage<5U || s->reply.status.stage>8U || s->reply.status.error)
+            return fail(s,ZONE2_NAV_STATUS);
+        if(path_status) {
+            const bool retryable=(path_status>=RADAR_PATH_START_OCCUPIED &&
+                path_status<=RADAR_PATH_UNREACHABLE) || path_status==RADAR_PATH_CAPACITY;
+            if(!s->detour_step && retryable && s->path_retries<ZONE2_PATH_DIRECT_RETRIES) {
+                s->path_retries++;
+                return s->phase=ZONE2_SCHEDULE_REQUEST;
+            }
+            if(retryable && (s->detour_step || path_status==RADAR_PATH_UNREACHABLE ||
+               path_status==RADAR_PATH_CAPACITY) && Zone2NavSchedule_TryDetour(s))return s->phase;
+            return fail(s,ZONE2_NAV_STATUS);
+        }
+        if(!s->reply.status.path_valid)return fail(s,ZONE2_NAV_STATUS);
+        if(s->detour_step==DETOUR_FIRST) {
+            s->detour_first=s->reply;
+            s->detour_step=DETOUR_SECOND;
+            return s->phase=ZONE2_SCHEDULE_REQUEST;
+        }
+        if(s->detour_step==DETOUR_SECOND) {
+            if(!join_detour(s)) {
+                if(Zone2NavSchedule_TryDetour(s))return s->phase;
+                return fail(s,ZONE2_NAV_FORMAT);
+            }
+            s->detour_step=DETOUR_JOINED;
+        }
 #if APP_ZONE2_POSE_TRACE_ENABLE
         trace_reply(s->leg==0U && s->qr_prefetch?1U:s->leg,&s->reply.path,
             (uint8_t)(s->leg==0U && s->qr_prefetch?2U:s->leg+1U),now_ms);
 #endif
-        if(!s->reply.status.path_valid || s->reply.status.stage<5U ||
-           s->reply.status.stage>8U || s->reply.status.error || s->reply.path.status)
-            return fail(s,ZONE2_NAV_STATUS);
         s->phase=ZONE2_SCHEDULE_POSE;
     }
 #else
@@ -267,12 +340,16 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #if APP_ZONE2_RADAR_NAV_ENABLE
     if(s->leg==0U && s->start_id==2U)leg.start_heading_deg=0.0f;
 #endif
-    if(!(fabsf(remainderf(pose->heading_deg-leg.start_heading_deg,360.0f))<=2.0f)) return s->phase;
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+    if(s->leg<2U)
+#endif
+        if(!(fabsf(remainderf(pose->heading_deg-leg.start_heading_deg,360.0f))<=2.0f)) return s->phase;
     s->geometry.actual=pose->position;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     if(s->leg==0U && !s->qr_prefetch) {
         s->qr_approach=s->reply;
         s->qr_prefetch=1U;
+        s->path_retries=s->detour_step=0U;s->detour_tried=0U;
         s->phase=ZONE2_SCHEDULE_REQUEST;
         return s->phase;
     }
@@ -293,7 +370,15 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #else
     result=Zone2NavPath_PrepareLocal(&s->map,s->leg,&s->geometry,&s->route,&s->plan);
 #endif
-    if(result!=ZONE2_NAV_OK) return fail(s,result);
+    if(result!=ZONE2_NAV_OK) {
+#if APP_ZONE2_RADAR_NAV_ENABLE
+        if((result==ZONE2_NAV_GEOMETRY || result==ZONE2_NAV_CAPACITY ||
+            (s->detour_step==DETOUR_JOINED && (result==ZONE2_NAV_REPEAT ||
+             result==ZONE2_NAV_NON_AXIS || result==ZONE2_NAV_OCCUPIED))) &&
+           Zone2NavSchedule_TryDetour(s))return s->phase;
+#endif
+        return fail(s,result);
+    }
     if(!Zone2NavSchedule_MapCurrent(s)) return fail(s,ZONE2_NAV_STALE_MAP);
 #if APP_ZONE2_RADAR_NAV_ENABLE
     if(s->qr_returning)s->route.completed_legs=0U;
@@ -350,6 +435,7 @@ bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_a
     s->plan.valid=0U;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     s->qr_returning=0U;
+    s->path_retries=s->detour_step=0U;s->detour_tried=0U;
     s->leg+=s->route.completed_legs;
     s->phase=s->leg==ZONE2_NAV_LEGS?ZONE2_SCHEDULE_DONE:ZONE2_SCHEDULE_REQUEST;
 #else

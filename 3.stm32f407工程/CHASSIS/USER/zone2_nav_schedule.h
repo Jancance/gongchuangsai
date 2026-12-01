@@ -22,7 +22,9 @@ typedef struct {
 #if APP_ZONE2_RADAR_NAV_ENABLE
     uint32_t radar_status_sequence;
     uint8_t qr_retried,qr_prefetch,qr_returning;
-    RadarObserverPathReply reply,qr_approach,cache[2U];
+    uint8_t path_retries,detour_step,detour_via;
+    uint32_t detour_tried;
+    RadarObserverPathReply reply,qr_approach,cache[2U],detour_first;
 #endif
     Zone2NavGeometry geometry;
     Zone2NavRoute route;
@@ -42,6 +44,8 @@ bool Zone2NavSchedule_BeginLeg(Zone2NavSchedule *s,const FusionIdentity *identit
 bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_arrived,
     const FusionObservation *pose,uint32_t now_ms);
 #if APP_ZONE2_RADAR_NAV_ENABLE
+/* Retry a rejected trajectory via an untried radar waypoint on the same map. */
+bool Zone2NavSchedule_TryDetour(Zone2NavSchedule *s);
 /* Once after the first raw-stop arrival if this run still lacks a valid task code. */
 bool Zone2NavSchedule_RetryQr(Zone2NavSchedule *s,uint32_t session,const FusionObservation *pose,uint32_t now_ms);
 #endif

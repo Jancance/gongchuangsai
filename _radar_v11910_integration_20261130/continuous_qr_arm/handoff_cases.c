@@ -240,8 +240,36 @@ static void stopped_return_cases(void)
 
 void competition_handoff_cases(void)
 {
+    static FusionPlan plan;
+    const FusionPoint center={1200.0f,1200.0f};
+    const float yaw=90.0f*ZONE2_DEG_TO_RAD;
+    uint32_t variant;
     qr_cases();
     turning_cases();
     return_cases();
     stopped_return_cases();
+    for(variant=0U;variant<4U;variant++) {
+        const float error=variant==0U?1.5f:variant==2U?100.0f:2.5f;
+        motion_fixture();
+        s_trajectory.section_count=s_trajectory.span_count=1U;
+        s_trajectory.duration_ms=1000U;
+        s_trajectory.sections[0]=(Zone2MotionSection){1000U,0U,1U,1U,yaw,0U};
+        s_trajectory.spans[0]=(Zone2MotionSpan){1000U,SPAN_LINE,0U,
+            {.line={{1200.0f,1200.0f},{1340.0f,1200.0f},0.0f,175.0f,0.0f,0.20f,0.20f,yaw}}};
+        plan.input.config=s_config;
+        plan.input.config.body_length_mm=VEHICLE_BODY_LENGTH_MM;
+        plan.input.config.body_width_mm=VEHICLE_BODY_WIDTH_MM;
+        plan.input.config.start_heading_deg=90.0f;
+        plan.input.box_count=variant==3U?1U:0U;
+        plan.input.boxes[0]=(FusionBox){1000.0f,1062.0f,1400.0f,1090.0f};
+        CHECK(118U,Zone2MotionReference_PrepareDeparture(&plan,&s_trajectory,center,
+            90.0f+error,90.0f+error)==(variant<3U));
+        CHECK(119U,s_trajectory.section_count==(variant==1U?2U:variant==2U?3U:1U));
+        if(variant==1U) {
+            CHECK(120U,Zone2MotionReference_CanRollFromTurn(&s_trajectory,0U,center,92.5f,92.5f,0.0f));
+        } else if(variant==2U) {
+            CHECK(121U,fabsf(s_trajectory.spans[0].data.turn.delta_rad/yaw)<1.0f &&
+                fabsf(s_trajectory.spans[1].data.turn.delta_rad/yaw)<1.0f);
+        }
+    }
 }
