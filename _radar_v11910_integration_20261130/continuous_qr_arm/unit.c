@@ -422,6 +422,10 @@ static void exercise_split_turns(void)
     }
 }
 
+#if COMPETITION_HANDOFF_CASES
+void competition_handoff_cases(void);
+#endif
+
 void test_entry(void)
 {
     exercise(1U);
@@ -432,4 +436,7 @@ void test_entry(void)
     exercise_scan_directions(1U,1U,0U);
     exercise_scan_directions(2U,1U,0U);
     exercise_split_turns();
+#if COMPETITION_HANDOFF_CASES
+    competition_handoff_cases();
+#endif
 }

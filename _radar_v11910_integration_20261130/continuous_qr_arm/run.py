@@ -5,6 +5,7 @@ import re
 import struct
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 out = Path(__file__).resolve().parent
 repo = out.parents[1]
@@ -31,6 +32,13 @@ sources = [out / "unit.c", *(user / name for name in (
     "zone2_nav_path.c", "zone2_nav_schedule.c", "field_map.c",
     "fusion_reference.c", "zone2_motion_reference.c",
 ))]
+app_handoff = "--app-handoff" in sys.argv[2:]
+if app_handoff:
+    target = ET.parse(firmware / "gongxun-f407.uvprojx").find("./Targets/Target")
+    compiler = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
+    includes = [firmware / path for path in compiler.findtext("IncludePath").split(";")]
+    defines = compiler.findtext("Define").split(",") + ["COMPETITION_HANDOFF_CASES=1"]
+    sources += [out / "handoff_cases.c", user / "heading_controller.c"]
 commands = []
 
 def run(parts):
@@ -55,8 +63,9 @@ for source in sources:
     "LR_ROM 0x08000000 0x00100000 { ER_ROM 0x08000000 0x00100000 "
     "{ unit.o (i.test_entry, +First) *(+RO) } RW_RAM 0x20000000 0x00020000 { *(+RW,+ZI) } }\n",
     encoding="ascii")
+unused_hardware = ["--unresolved=unexpected_hardware_call"] if app_handoff else []
 run([arm / "armlink.exe", "--entry", "test_entry", "--scatter", "unit.sct", *objects,
-     "--library_type=microlib", "-o", "unit.axf"])
+     *unused_hardware, "--library_type=microlib", "-o", "unit.axf"])
 symbols = run([arm / "fromelf.exe", "--text", "-s", "unit.axf"])
 
 def address(name):
@@ -87,8 +96,11 @@ def value(name):
 
 files = sources + [user / name for name in ("fusion_motion.h", "chassis_odometry.h",
          "zone2_motion_reference.h", "zone2_nav_schedule.h", "zone2_nav_path.h", "fusion_reference.h", "app_config.h")]
+if app_handoff:
+    files += [user / "app_zone2.c"]
 report = {
-    "scope": "startup radar prefetch, continuous QR trajectory and retry on Cortex-M4 emulation",
+    "scope": ("competition app handoffs and radar/QR trajectory" if app_handoff else
+              "startup radar prefetch, continuous QR trajectory and retry") + " on Cortex-M4 emulation",
     "checks": value("checks"),
     "failures": value("failures"),
     "first_failure": value("first_failure"),
@@ -99,6 +111,7 @@ report = {
                       for p in files},
     "compiled_unit_sha256": hashlib.sha256(program).hexdigest(),
 }
-(out / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+result_name = "handoff_result.json" if app_handoff else "result.json"
+(out / result_name).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 print(json.dumps(report))
 assert report["completed"] and report["checks"] and not report["failures"]
