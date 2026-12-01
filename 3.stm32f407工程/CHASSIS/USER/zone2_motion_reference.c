@@ -757,6 +757,51 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     return 1U;
 }
 
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *p,Zone2MotionReference *r,
+    FusionPoint position,float live_deg,float aligned_deg)
+{
+    const float target=wraps_deg(p->input.config.start_heading_deg);
+    const float live_error=wraps_deg(live_deg-target);
+    const float aligned_error=live_error+wraps_deg(aligned_deg-live_deg);
+    const float lower=fminf(0.0f,fminf(live_error,aligned_error));
+    const float upper=fmaxf(0.0f,fmaxf(live_error,aligned_error));
+    FusionConfig envelope=p->input.config;
+    const Zone2MotionSpan *first=&r->spans[0];
+    const uint32_t turns=fabsf(live_error)>90.0f?2U:1U;
+    uint32_t i;
+    if(fabsf(live_error)<=2.0f && fabsf(aligned_error)<=2.0f)return 1U;
+    if(!r->section_count || !r->span_count)return 0U;
+    if(first->kind==SPAN_TURN) {
+        const float first_target=(first->data.turn.start_rad+first->data.turn.delta_rad)/DEG_TO_RAD;
+        if(fabsf(wraps_deg(first_target-live_deg))<=90.0f &&
+           fabsf(wraps_deg(first_target-aligned_deg))<=90.0f)return 1U;
+    }
+    if(r->span_count+turns>ZONE2_MOTION_SPAN_COUNT ||
+       r->section_count+turns>ZONE2_MOTION_SECTION_COUNT)return 0U;
+    envelope.heading_budget_deg+=0.5f*(upper-lower);
+    if(!clear_hull(&p->input,&position,1U,body_extent(&envelope,target+0.5f*(lower+upper)),
+                   TRACK_MM+.5f))return 0U;
+
+    /* Same motion session; the certified exit launches the line during yaw settling. */
+    memmove(r->spans+turns,r->spans,r->span_count*sizeof(r->spans[0]));
+    memmove(r->sections+turns,r->sections,r->section_count*sizeof(r->sections[0]));
+    for(i=turns;i<r->section_count+turns;i++)r->sections[i].first_span+=turns;
+    for(i=0U;i<turns;i++) {
+        const float delta=-live_error/(float)turns;
+        const float start=target+live_error+(float)i*delta;
+        r->spans[i]=(Zone2MotionSpan){240U,SPAN_TURN,0U,
+            {.turn={position,start*DEG_TO_RAD,delta*DEG_TO_RAD}}};
+        r->sections[i]=(Zone2MotionSection){240U,i,1U,0U,(start+delta)*DEG_TO_RAD,0U};
+    }
+    r->section_count+=turns;
+    r->span_count+=turns;
+    r->duration_ms+=240U*turns;
+    certify_turn_exits(&p->input,r);
+    return 1U;
+}
+#endif
+
 static float ramp_area(float u)
 {
     return u*u*u*(1.0f-.5f*u);

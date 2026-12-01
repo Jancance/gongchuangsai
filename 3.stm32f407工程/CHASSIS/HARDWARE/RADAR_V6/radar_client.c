@@ -969,10 +969,11 @@ static void handle_path(const link_message_t *message)
     }
     if (!transaction_receiving() || transaction.operation != RADAR_CLIENT_OPERATION_PLAN_PATH ||
         result.request_sequence != transaction.request_sequence) return;
-    if (result.status != 0U || result.start != transaction.requested_start ||
-        result.goal != transaction.requested_goal ||
-        (result.waypoint_count == 0U && result.start != result.goal) ||
-        (result.waypoint_count != 0U && result.waypoints[result.waypoint_count-1U] != result.goal)) goto bad;
+    if (result.status > RADAR_PATH_CAPACITY || result.start != transaction.requested_start ||
+        result.goal != transaction.requested_goal) goto bad;
+    if (result.status == 0U &&
+        ((result.waypoint_count == 0U && result.start != result.goal) ||
+         (result.waypoint_count != 0U && result.waypoints[result.waypoint_count-1U] != result.goal))) goto bad;
     pending_path = result;
     transaction.result_seen = true;
     if (transaction.ack_ok) finish_transaction(true);

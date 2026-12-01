@@ -424,7 +424,66 @@ static void exercise_split_turns(void)
 
 #if COMPETITION_HANDOFF_CASES
 void competition_handoff_cases(void);
+void competition_radar_wire_cases(void);
 #endif
+
+static void recovery_reply(uint8_t start,uint8_t goal,uint8_t code)
+{
+    published_reply.path.start=start;
+    published_reply.path.goal=goal;
+    published_reply.path.status=code;
+    published_reply.path.waypoint_count=code?0U:1U;
+    published_reply.path.waypoints[0]=goal;
+    published_reply.status.path_valid=code==0U;
+}
+
+static void exercise_path_recovery(void)
+{
+    static Zone2NavSchedule s;
+    const FusionConfig cfg=config();
+    FusionObservation pose={0};
+    uint32_t attempt,variant;
+    fixture_zone=0U;
+    pose.valid=1U;pose.feedback_source=FUSION_MEASURED_FEEDBACK;
+    pose.identity=(FusionIdentity){21U,2U,0U,2U,0U,0U};
+    pose.sample_ms=1000U;
+    Zone2NavPath_Station(0U,&pose.position);
+    for(variant=0U;variant<2U;variant++) {
+        memset(&s,0,sizeof(s));
+        requests=0U;
+        fixture(2U,0U,2U);
+        map_available=1U;
+        CHECK(21,Zone2NavSchedule_Start(&s,21U,2U,2U,true,&cfg,1200.0f));
+        reply_available=1U;
+        for(attempt=0U;attempt<3U;attempt++) {
+            recovery_reply(0U,2U,attempt==2U && !variant?0U:RADAR_PATH_UNREACHABLE);
+            CHECK(22,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REPLY);
+            CHECK(23,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST);
+            CHECK(24,requests==attempt+1U && !s.plan.valid && Zone2NavSchedule_MapCurrent(&s));
+        }
+        if(!variant) {
+            CHECK(25,s.qr_prefetch && s.qr_approach.path.waypoint_count==1U && !s.detour_tried);
+        } else {
+            CHECK(26,!s.qr_prefetch && s.detour_via==1U);
+            recovery_reply(0U,1U,0U);
+            CHECK(27,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REPLY);
+            CHECK(28,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST);
+            recovery_reply(1U,2U,0U);
+            CHECK(29,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REPLY);
+            CHECK(30,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST &&
+                s.qr_prefetch && requests==5U && s.qr_approach.path.start==0U &&
+                s.qr_approach.path.waypoint_count==2U &&
+                s.qr_approach.path.waypoints[0]==1U && s.qr_approach.path.waypoints[1]==2U);
+        }
+        recovery_reply(2U,14U,0U);
+        published_reply.path.waypoint_count=2U;
+        published_reply.path.waypoints[0]=4U;
+        published_reply.path.waypoints[1]=14U;
+        CHECK(31,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REPLY);
+        CHECK(20,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_READY &&
+            s.plan.valid && s.route.qr_edge && s.route.completed_legs==2U);
+    }
+}
 
 void test_entry(void)
 {
@@ -436,7 +495,9 @@ void test_entry(void)
     exercise_scan_directions(1U,1U,0U);
     exercise_scan_directions(2U,1U,0U);
     exercise_split_turns();
+    exercise_path_recovery();
 #if COMPETITION_HANDOFF_CASES
     competition_handoff_cases();
+    competition_radar_wire_cases();
 #endif
 }

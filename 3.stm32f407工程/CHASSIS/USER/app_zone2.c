@@ -2252,7 +2252,13 @@ void AppZone2_Step(void)
 #if APP_ZONE2_RADAR_NAV_ENABLE
         if (!Zone2NavPath_ReturnStopValid(&s_schedule.route,&s_schedule.plan) ||
             !Zone2MotionReference_PrepareRoute(&s_schedule.plan,&s_trajectory,&s_schedule.route) ||
-            !s_trajectory.section_count || s_trajectory.section_count>ZONE2_MOTION_SECTION_COUNT) {
+            !s_trajectory.section_count || s_trajectory.section_count>ZONE2_MOTION_SECTION_COUNT
+#if APP_ZONE2_MISSION_ENABLE
+            || (s_schedule.leg>=2U && !Zone2MotionReference_PrepareDeparture(&s_schedule.plan,
+                &s_trajectory,pose.position,s_live_map_heading_deg,pose.heading_deg))
+#endif
+            ) {
+            if(Zone2NavSchedule_TryDetour(&s_schedule))return;
             reference_fault(__LINE__);
             return;
         }

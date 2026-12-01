@@ -41,6 +41,12 @@ typedef struct {
     Zone2MotionSpan spans[ZONE2_MOTION_SPAN_COUNT];
 } Zone2MotionReference;
 
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+/* Add a checked station-departure yaw correction to the prepared route. */
+uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2MotionReference *reference,
+    FusionPoint position,float live_deg,float aligned_deg);
+#endif
+
 /* Use distinct objects. The caller supplies a valid immutable FusionPlan and
  * static reference storage. On failure section_count is zero. The modeled
  * time includes 160 ms at interior translation stops; real stops are separate. */

@@ -23,6 +23,7 @@ static RadarObserverStatus status,published_status;
 static RadarObserverPath published_path;
 static RadarObserverMap nav_map,published_map;
 static RadarObserverPathReply nav_reply,published_reply;
+static uint8_t nav_reply_received,published_reply_received;
 static uint32_t scan_run,scan_layout,map_generation,link_generation;
 static uint8_t link_ready,published_ready,lift_claimed,scan_only;
 static uint8_t scan_map_published,path_during_return;
@@ -78,6 +79,7 @@ static void invalidate(void)
 {
     status.map_valid=0U;status.path_valid=0U;status.calibration_complete=0U;
     nav_map.valid=0U;
+    nav_reply_received=0U;
 }
 static bool same_map(const RadarObserverMapIdentity *a,const RadarObserverMapIdentity *b)
 {
@@ -185,11 +187,16 @@ static void on_calibration(const radar_client_calibration_t *c)
 static void on_path(const radar_client_path_result_t *p)
 {
     if((status.stage!=7U && !path_during_return) || !status.map_valid || path_done)return;
+    if(p->status && !competition) {
+        const radar_client_error_t error={RADAR_CLIENT_ERROR_BAD_EVENT,RADAR_CLIENT_OPERATION_PLAN_PATH,0U,0U};
+        on_error(&error);
+        return;
+    }
     if(nav_map.valid) {
         /* Client has matched the PLAN_PATH wire sequence and ACK. */
-        if(p->start!=request_start || p->goal!=request_goal || p->status!=0U ||
+        if(p->start!=request_start || p->goal!=request_goal ||
            p->waypoint_count>RADAR_CLIENT_MAX_WAYPOINTS ||
-           (p->waypoint_count?p->waypoints[p->waypoint_count-1U]!=p->goal:p->start!=p->goal))return;
+           (!p->status && (p->waypoint_count?p->waypoints[p->waypoint_count-1U]!=p->goal:p->start!=p->goal)))return;
         nav_reply.identity=nav_map.identity;
         nav_reply.path=*p;
     }
@@ -326,7 +333,7 @@ bool RadarObserver_RequestPath(const RadarObserverMapIdentity *expected,uint8_t 
     key=RadarUartPort_EnterCritical();
     if(scan_ready() && published_map.valid && same_map(expected,&published_map.identity)) {
         request_start=start;request_goal=goal;owner_busy=1U;command=CMD_PATH;
-        published_reply.status.path_valid=0U;ok=true;
+        published_reply.status.path_valid=0U;published_reply_received=0U;ok=true;
     }
     RadarUartPort_ExitCritical(key);return ok;
 }
@@ -335,8 +342,9 @@ bool RadarObserver_GetPathReply(const RadarObserverMapIdentity *expected,uint8_t
     uint32_t key;bool ok;
     if(!expected || !out)return false;
     key=RadarUartPort_EnterCritical();
-    ok=published_map.valid && published_reply.status.path_valid && !configure_pending &&
-        !command && !cancel_pending && same_map(expected,&published_reply.identity) &&
+    ok=published_map.valid && (published_reply.status.path_valid || published_reply_received) && !configure_pending &&
+        !command && !cancel_pending && (!competition || !owner_busy) &&
+        same_map(expected,&published_reply.identity) &&
         published_reply.path.start==start && published_reply.path.goal==goal;
     if(ok)*out=published_reply;
     RadarUartPort_ExitCritical(key);return ok;
@@ -438,6 +446,7 @@ static void service_competition(uint8_t cmd,bool stow)
     if(stow && competition_deployed && !competition_begin_stow()){fail(2U);return;}
     if(cmd==CMD_PATH) {
         status.sequence++;status.error=0U;status.path_valid=0U;path_done=0U;
+        nav_reply_received=0U;
         if(!nav_map.valid || !link_ready ||
            RadarClient_RequestPlanPath(request_start,request_goal)!=RADAR_CLIENT_REQUEST_ACCEPTED){competition_fail(3U);return;}
         stage(7U);
@@ -458,7 +467,9 @@ static void service_competition(uint8_t cmd,bool stow)
         publish_scan_map();
         stage(8U);
     } else if(status.stage==7U && path_done && !RadarClient_IsBusy()) {
-        status.path_valid=1U;
+        if(path.status==RADAR_PATH_NO_GRID){competition_fail(3U);return;}
+        status.path_valid=path.status==0U;
+        nav_reply_received=1U;
         stage(8U);
     } else if(status.stage==7U && !RadarClient_IsBusy()) {
         (void)RadarClient_RequestPlanPath(request_start,request_goal);
@@ -679,6 +690,6 @@ void RadarObserver_Service(void)
     published_ready=initialized && link_ready && !RadarClient_IsBusy();
     published_status=status;if(status.path_valid)published_path=path;
     nav_map.status=nav_reply.status=status;
-    published_map=nav_map;published_reply=nav_reply;
+    published_map=nav_map;published_reply=nav_reply;published_reply_received=nav_reply_received;
     RadarUartPort_ExitCritical(key);
 }

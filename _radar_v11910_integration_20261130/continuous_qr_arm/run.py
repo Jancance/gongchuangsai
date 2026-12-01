@@ -38,7 +38,7 @@ if app_handoff:
     compiler = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
     includes = [firmware / path for path in compiler.findtext("IncludePath").split(";")]
     defines = compiler.findtext("Define").split(",") + ["COMPETITION_HANDOFF_CASES=1"]
-    sources += [out / "handoff_cases.c", user / "heading_controller.c"]
+    sources += [out / "handoff_cases.c", out / "radar_wire_cases.c", user / "heading_controller.c"]
 commands = []
 
 def run(parts):
@@ -97,7 +97,8 @@ def value(name):
 files = sources + [user / name for name in ("fusion_motion.h", "chassis_odometry.h",
          "zone2_motion_reference.h", "zone2_nav_schedule.h", "zone2_nav_path.h", "fusion_reference.h", "app_config.h")]
 if app_handoff:
-    files += [user / "app_zone2.c"]
+    radar = firmware / "CHASSIS/HARDWARE/RADAR_V6"
+    files += [user / "app_zone2.c", radar / "radar_client.c", radar / "radar_observer.c"]
 report = {
     "scope": ("competition app handoffs and radar/QR trajectory" if app_handoff else
               "startup radar prefetch, continuous QR trajectory and retry") + " on Cortex-M4 emulation",
