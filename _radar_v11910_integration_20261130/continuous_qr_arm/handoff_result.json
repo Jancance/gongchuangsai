@@ -1,0 +1,35 @@
+{
+  "scope": "competition app handoffs and radar/QR trajectory on Cortex-M4 emulation",
+  "checks": 208,
+  "failures": 0,
+  "first_failure": 0,
+  "failed_mask": [
+    0,
+    0,
+    0
+  ],
+  "completed": true,
+  "hardware_accessed": false,
+  "source_sha256": {
+    "_radar_v11910_integration_20261130\\continuous_qr_arm\\unit.c": "9609112b294b46025d3ffc3da173e3d4836d4b2e0c4a6d695850cc44aabfd3d4",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_motion.c": "ccebb67e62fe27cb8fbdba402c41b2abcea8104ddabf525fc76db4198f4e8ad7",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\chassis_odometry.c": "38079f28d76c8a59670976426c5692da0f0877c7836cc1567439565814fffb5e",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\chassis_kinematics.c": "6359641dda82eb3bf91ed98e96918ea2c8f57e0c2e1b95929c9c4e311fb7b42a",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_nav_path.c": "f9d422a9c88c5432e91a91a1e8a97cf8fe8d053d1e7e2f5beda61028cc81ee5b",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_nav_schedule.c": "5ab5c260d3fa38c0d2564f4b2a516096cee23e93fab75c2d9b7604491d9f8632",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\field_map.c": "1e0231bc40d21cd21525520ec46bd29f2eb79794cf75ee2cf85405ec7c620cca",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_reference.c": "6a2c6bc90ba4ae86daf900f29855f83e16d32d0d08ced6aa8ec239187aec280e",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_motion_reference.c": "4af33cb94b035813e75f496042717c309e5796e8d36dcb2bdffb0bd92188cf0e",
+    "_radar_v11910_integration_20261130\\continuous_qr_arm\\handoff_cases.c": "e7221020e2899a84338fe5f1c73a8742459e72bfb4f57cb86b35ca12791382fa",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\heading_controller.c": "491bae2d7af65278a7e8928c6c67a57ef19b761848252653f89209413caff634",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_motion.h": "bf879b680efc5ce40fd4a226400f357848f7d3c4546a6d0efe2b31f948bfb232",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\chassis_odometry.h": "40a4c631afad05bf53c528b373a0b217eb4a7071768dc8f65049817f52d5674a",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_motion_reference.h": "20043a2bbf16fb701838b41d84e86eb0e29fd7e870809745e666cb1f05b54ce7",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_nav_schedule.h": "2c72cc6ee94f6aa2cb96e09a7ee4854a7e8864e0323f996702d48f6f278d4ea8",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\zone2_nav_path.h": "4faafa7927fc51a899ce7cd983ef24edd18b1cf840bc4b8331dbf459e2d602e6",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\fusion_reference.h": "617d18b1609035e5f703c4272fcdcbdf16f3290402c30e3677b9ea94094afb00",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\app_config.h": "56944cd62735655438d551ce3ba4f62b9d7abb674570615f185796dcfd234eb4",
+    "3.stm32f407\u5de5\u7a0b\\CHASSIS\\USER\\app_zone2.c": "22c4fe1853b97e15c9bc8a89b571fa1321216687f11dc57e430c7f6741d3a6e4"
+  },
+  "compiled_unit_sha256": "926017687ec5a1d73dfb6499cf3a426ba6306a2e661f3a6624cb545788f138c9"
+}
