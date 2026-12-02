@@ -5,6 +5,7 @@
 #include "radar_servo.h"
 #include "radar_servo_config.h"
 #include "radar_lift.h"
+#include "Buzzer.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include "stm32f4xx.h"
@@ -405,9 +406,10 @@ static void fail(uint32_t error)
     recovering=0U;status.recovered=0U;
 #endif
 }
-static void competition_fail(uint32_t error)
+static void competition_fail(uint32_t error,bool scan_failed)
 {
     fail(error);
+    if(scan_failed)Buzzer_Start(1U);
     if(competition_deployed)(void)competition_begin_stow();
 }
 #if APP_ZONE2_RADAR_CALIBRATION_TEST
@@ -437,8 +439,8 @@ static void service_competition(uint8_t cmd,bool stow)
         invalidate();status.sequence++;status.error=0U;status.obstacle_count=0U;
         scan_only=1U;calibrating=0U;
         grid_done=obstacles_done=path_done=pending_obstacles_valid=0U;
-        if(!link_ready || RadarClient_IsBusy()){competition_fail(1U);return;}
-        if(RadarServo_SetAngle(1U,RADAR_SERVO1_DEPLOY_DEG)!=1U){competition_fail(2U);return;}
+        if(!link_ready || RadarClient_IsBusy()){competition_fail(1U,true);return;}
+        if(RadarServo_SetAngle(1U,RADAR_SERVO1_DEPLOY_DEG)!=1U){competition_fail(2U,true);return;}
         competition_deployed=1U;
         stage(1U);
         return;
@@ -448,16 +450,16 @@ static void service_competition(uint8_t cmd,bool stow)
         status.sequence++;status.error=0U;status.path_valid=0U;path_done=0U;
         nav_reply_received=0U;
         if(!nav_map.valid || !link_ready ||
-           RadarClient_RequestPlanPath(request_start,request_goal)!=RADAR_CLIENT_REQUEST_ACCEPTED){competition_fail(3U);return;}
+           RadarClient_RequestPlanPath(request_start,request_goal)!=RADAR_CLIENT_REQUEST_ACCEPTED){competition_fail(3U,false);return;}
         stage(7U);
         return;
     }
     if(status.stage==0U || status.stage>=8U)return;
     if(status.error || !link_ready) {
-        competition_fail(status.error?status.error:5U);return;
+        competition_fail(status.error?status.error:5U,status.stage<7U);return;
     }
     if(status.stage==1U && elapsed>=COMPETITION_SERVO_INTERVAL_MS) {
-        if(RadarServo_SetAngle(2U,RADAR_SERVO2_DEPLOY_DEG)!=1U){competition_fail(2U);return;}
+        if(RadarServo_SetAngle(2U,RADAR_SERVO2_DEPLOY_DEG)!=1U){competition_fail(2U,true);return;}
         stage(3U);
     } else if(status.stage==3U && elapsed>=COMPETITION_SCAN_SETTLE_MS) {
         if(RadarClient_IsBusy())return;
@@ -467,7 +469,7 @@ static void service_competition(uint8_t cmd,bool stow)
         publish_scan_map();
         stage(8U);
     } else if(status.stage==7U && path_done && !RadarClient_IsBusy()) {
-        if(path.status==RADAR_PATH_NO_GRID){competition_fail(3U);return;}
+        if(path.status==RADAR_PATH_NO_GRID){competition_fail(3U,false);return;}
         status.path_valid=path.status==0U;
         nav_reply_received=1U;
         stage(8U);
@@ -529,7 +531,7 @@ static void service_owner(void)
         if(cancel) {
             if(cmd==CMD_SCAN){status.sequence++;status.error=0U;}
             if(cmd || competition_deployed || (status.stage>0U && status.stage<=8U))
-                competition_fail(4U);
+                competition_fail(4U,false);
             return;
         }
         /* Re-select once if the radar was already in this zone with a temporary pose.
