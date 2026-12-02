@@ -148,10 +148,14 @@
 #error Baseline40_requires_explicit_stage1_disabled
 #endif
 #ifndef APP_VM_CALIBRATION_ONLY_ENABLE
-#define APP_VM_CALIBRATION_ONLY_ENABLE 0U
+#define APP_VM_CALIBRATION_ONLY_ENABLE \
+    ((VEHICLE_FIELD_MODE == VEHICLE_FIELD_MODE_VM_CALIBRATION) && !APP_MOTOR_OFFLINE_ONLY)
 #endif
 #if APP_VM_CALIBRATION_ONLY_ENABLE > 1U
 #error Vm_calibration_only_enable_invalid
+#endif
+#if APP_VM_CALIBRATION_ONLY_ENABLE && APP_MOTOR_OFFLINE_ONLY
+#error Vm_calibration_only_requires_online_target
 #endif
 #if APP_VM_CALIBRATION_ONLY_ENABLE && !APP_IS_DEBUG
 #error Vm_calibration_only_requires_debug_entry
