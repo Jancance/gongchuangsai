@@ -247,6 +247,10 @@ bool RadarClient_GetState(radar_client_state_t *state);
 bool RadarClient_IsReady(void);
 /* 有普通事务正在等待ACK或最终事件时返回true。 */
 bool RadarClient_IsBusy(void);
+/* For an acknowledged grid scan with no valid progress, measure from the ACK. */
+bool RadarClient_GridScanNoProgressFor(uint32_t timeout_ms);
+/* Restart the protocol handshake with the current node and desired zone. */
+void RadarClient_Reconnect(void);
 
 /* 主动发送一次HELLO；通常无需调用，客户端会自动握手和健康探测。 */
 radar_client_request_result_t RadarClient_RequestHello(void);

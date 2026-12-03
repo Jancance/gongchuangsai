@@ -1218,6 +1218,23 @@ bool RadarClient_IsBusy(void)
     return transaction.active;
 }
 
+bool RadarClient_GridScanNoProgressFor(uint32_t timeout_ms)
+{
+    if (!transaction_receiving() ||
+        transaction.operation != RADAR_CLIENT_OPERATION_GRID_SCAN ||
+        !transaction.ack_ok || transaction.grid_progress_frames ||
+        transaction.grid_seen || transaction.locked_seen)
+        return false;
+    /* With no progress, deadline_ms is still the first ACK time plus the normal timeout. */
+    return time_reached(RadarUartPort_GetTick(),
+        transaction.deadline_ms - CLIENT_OPERATION_TIMEOUT_MS + timeout_ms);
+}
+
+void RadarClient_Reconnect(void)
+{
+    drop_link((radar_client_error_kind_t)0, 0U);
+}
+
 radar_client_request_result_t RadarClient_RequestHello(void)
 {
     if (!queue_encoded(current_node_id, LINK_CMD_HELLO, NULL, 0U,
