@@ -52,6 +52,7 @@
 #define ZONE2_SECTION_HEADING_DEG (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)
 #if APP_ZONE2_MISSION_ENABLE
 #define ZONE2_TASK_DISPLAY_ATTEMPTS 2U
+#define ZONE2_QR_RETURN_CODE_MAX_AGE_MS 2500U
 #define STATION_CORRECTION_MAX_RPM 7U
 #define STATION_STEP_MM 30.0f
 #define STATION_MIN_TRANSLATION_MM 0.25f
@@ -525,6 +526,12 @@ void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms)
 #if APP_ZONE2_RADAR_NAV_ENABLE
     else if(!s_mission.task_code[0] && s_qr_window_open &&
         (int32_t)(first_ms-s_qr_window_begin)>=0 && !s_qr_pending_code[0]) {
+        memcpy(s_qr_pending_code,code,sizeof(s_qr_pending_code));
+        s_qr_pending_last=last_ms;
+    } else if(!s_mission.task_code[0] && s_schedule.qr_returning &&
+              s_schedule.phase==ZONE2_SCHEDULE_ACTIVE &&
+              (g_zone2_phase==ZONE2_TRACK || g_zone2_phase==ZONE2_SECTION_ZERO ||
+               g_zone2_phase==ZONE2_STOP)) {
         memcpy(s_qr_pending_code,code,sizeof(s_qr_pending_code));
         s_qr_pending_last=last_ms;
     }
@@ -1253,6 +1260,21 @@ static void finish_navigation(void)
 
 #if APP_ZONE2_MISSION_ENABLE
 #if APP_ZONE2_RADAR_NAV_ENABLE
+static void accept_return_qr_code(uint32_t now)
+{
+    uint32_t queued=0U;
+    taskENTER_CRITICAL();
+    s_qr_window_open=0U;
+    if (!s_mission.task_code[0] && s_qr_pending_code[0] &&
+        now-s_qr_pending_last<=ZONE2_QR_RETURN_CODE_MAX_AGE_MS) {
+        latch_task_code(s_qr_pending_code,s_qr_pending_last);
+        queued=1U;
+    }
+    s_qr_pending_code[0]=0;
+    taskEXIT_CRITICAL();
+    if (queued && g_zone2_display_task) xTaskNotifyGive(g_zone2_display_task);
+}
+
 static void observe_qr_edge(const FusionObservation *pose)
 {
     uint32_t queued=0U;
@@ -2056,9 +2078,7 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     }
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
     if(s_schedule.leg==arriving_leg) {
-        taskENTER_CRITICAL();
-        s_qr_window_open=0U;
-        taskEXIT_CRITICAL();
+        accept_return_qr_code(now);
         release_to_prepare(can);
         return;
     }
