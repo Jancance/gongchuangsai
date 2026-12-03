@@ -1,0 +1,25 @@
+{
+  "matlab": "PASS dual-zone station order, same-endpoint retry and field-route fixtures.",
+  "arm_checks": 283,
+  "arm_failures": 0,
+  "builds": {
+    "Vehicle_Integrated": {
+      "errors": 0,
+      "warnings": 0,
+      "axf": "_radar_v11910_integration_20261130/station_endpoints_only_20261203/gongxun-f407/Objects/Vehicle_Integrated/Vehicle_Integrated.axf",
+      "sha256": "16190068595ac8d583debef04489490a85ca2032473451b6c1c8368047b32160"
+    },
+    "Vehicle_Offline": {
+      "errors": 0,
+      "warnings": 0,
+      "axf": "_radar_v11910_integration_20261130/station_endpoints_only_20261203/gongxun-f407/Objects/Vehicle_Offline/Vehicle_Offline.axf",
+      "sha256": "8587f3d659be19bc43699d70efecca59f95b7726fe7b075df02f2393ff7d422a"
+    }
+  },
+  "source_sha256": {
+    "app_zone2.c": "78de0b68202ce14643465064ac52e233434b4e64ed78a6492d7265e5ff943303",
+    "zone2_nav_schedule.c": "7b5e2cf5713632aaecd52c066f94c04b91b1d1933a06ece2f9f022a0c0d3c535",
+    "zone2_nav_schedule.h": "df65894332a08e202336e50bb6f54ada999ea186f3fd87ca6f7f91bb56d6fb0a"
+  },
+  "field_verified": false
+}

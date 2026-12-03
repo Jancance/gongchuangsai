@@ -876,7 +876,7 @@ volatile struct {
     uint32_t ms, leg, app_phase, schedule_phase, pose_rejection, can_guard_ready, path_error;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     uint32_t last_reply_sequence, last_reply_start, last_reply_goal, last_reply_status;
-    uint32_t path_retries, detour_step;
+    uint32_t path_retries;
 #endif
 } g_zone2_departure_prepare;
 #endif
@@ -2284,7 +2284,6 @@ void AppZone2_Step(void)
         g_zone2_departure_prepare.last_reply_goal=s_schedule.reply.path.goal;
         g_zone2_departure_prepare.last_reply_status=s_schedule.reply.path.status;
         g_zone2_departure_prepare.path_retries=s_schedule.path_retries;
-        g_zone2_departure_prepare.detour_step=s_schedule.detour_step;
 #endif
         g_zone2_departure_prepare.ms=now;
     }
@@ -2311,7 +2310,6 @@ void AppZone2_Step(void)
                 &s_trajectory,pose.position,s_live_map_heading_deg,pose.heading_deg))
 #endif
             ) {
-            if(Zone2NavSchedule_TryDetour(&s_schedule))return;
             reference_fault(__LINE__);
             return;
         }
