@@ -1,0 +1,24 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-route\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "image_sha256": "8a9b7ce8b6ee792e646feb47a5278b8b652cfa969cb2654338094ad17073c22c",
+  "target": "Vehicle_Integrated",
+  "checks": 14,
+  "passed": [
+    "yaw exit live=89.0 rate=1.5, expected=1",
+    "yaw exit live=88.99 rate=1.5, expected=0",
+    "yaw exit live=89.0 rate=1.51, expected=0",
+    "yaw exit live=91.0 rate=-1.5, expected=1",
+    "yaw exit live=91.01 rate=-1.5, expected=0",
+    "in-place feedback succeeds",
+    "committed residual and slot displacement cause no XY in a planned stationary turn",
+    "stationary reference emits pure rotation wheel pattern",
+    "ordinary feedback succeeds",
+    "ordinary XY compensation remains 1.4/s",
+    "current successful route accepts occupied wire start/goal/intervening cells",
+    "dock connector retains the direct west waypoint link",
+    "stale scan identity still rejects the path",
+    "radar status failure still rejects the path"
+  ],
+  "scope": "direct calls to the linked image after scatter-load, synthetic RAM fixtures",
+  "hardware_accessed": false
+}

@@ -1,0 +1,32 @@
+{
+  "scope": "competition app handoffs and radar/QR trajectory on Cortex-M4 emulation",
+  "checks": 120,
+  "failures": 0,
+  "first_failure": 0,
+  "completed": true,
+  "hardware_accessed": false,
+  "source_sha256": {
+    "unit.c": "6e988a8a547496cb33c58dc4323621d63bb42ffd4538917d90729b6e9acabdd2",
+    "fusion_motion.c": "2538a4a828a6fcd9b608de71d68422cfadedea5aab64d98adb60bdb794f98a00",
+    "chassis_odometry.c": "38079f28d76c8a59670976426c5692da0f0877c7836cc1567439565814fffb5e",
+    "chassis_kinematics.c": "6359641dda82eb3bf91ed98e96918ea2c8f57e0c2e1b95929c9c4e311fb7b42a",
+    "zone2_nav_path.c": "09344aa5bcacbdcc63e776198080924fc4cd75b83b0130f693b7884dcdb6e031",
+    "field_map.c": "1e0231bc40d21cd21525520ec46bd29f2eb79794cf75ee2cf85405ec7c620cca",
+    "fusion_reference.c": "400d8662d9c8647df5d8234372017dae281c030f9ae75d5cb26d660d567d4789",
+    "zone2_motion_reference.c": "faca1d43a7495ea40cd19f6a937119a9f1f1a970acd3e8977163c32db4096d09",
+    "handoff_cases.c": "18282cc40535f8be112ca0b5a4afa9bde3966f5d77663278543eee589654887d",
+    "heading_controller.c": "491bae2d7af65278a7e8928c6c67a57ef19b761848252653f89209413caff634",
+    "zone2_nav_schedule.c": "7b5e2cf5713632aaecd52c066f94c04b91b1d1933a06ece2f9f022a0c0d3c535",
+    "fusion_motion.h": "1e9fa99ff990626d5f2dd4379caad56f524542f55ea12a2071ca448db27fdfc6",
+    "chassis_odometry.h": "40a4c631afad05bf53c528b373a0b217eb4a7071768dc8f65049817f52d5674a",
+    "zone2_motion_reference.h": "38a8d4010da240abc4c9e384a0019fbef9fe6d1326b5bf58fdbac90f5f39b6e1",
+    "zone2_nav_schedule.h": "df65894332a08e202336e50bb6f54ada999ea186f3fd87ca6f7f91bb56d6fb0a",
+    "zone2_nav_path.h": "4faafa7927fc51a899ce7cd983ef24edd18b1cf840bc4b8331dbf459e2d602e6",
+    "fusion_reference.h": "3b8fbb539e0f4f269d20a8b154fb2a6805c6877b3f36eda1b3f0cad5ed0db8e5",
+    "app_config.h": "da6f3679748df36a23a689c702b7ac837e64366e5438101c71458a2071fb5079",
+    "app_zone2.c": "53d4b0ac074cebfd1e0165fa0486ddd2071af13136929fa3c5d24fc5ca8c79ba",
+    "radar_client.c": "96b69180dd7ad6ab7d71d3d6e0ae63a34d8d73dcfe7bac27cf7fc993c91ccfb0",
+    "radar_observer.c": "a1f70e89261e8713d920902581f07677546329b0824373de4f1f9d9ec3b286ce"
+  },
+  "compiled_unit_sha256": "7442bd1e0b9294e3bd9e8e2d9a79451e78bed8802f585147aab75cd052b03fb8"
+}
