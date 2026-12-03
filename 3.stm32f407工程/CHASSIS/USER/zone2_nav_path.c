@@ -298,11 +298,15 @@ Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zon
        reply->status.error || reply->path.status) return ZONE2_NAV_STATUS;
     if(path_id==1U && (map->context.start_id==2U || (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM))) {
         if(!Zone2NavPath_GridCenter(leg->start,&entry)) return ZONE2_NAV_FORMAT;
-        return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry,0U);
+        result=prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry,0U);
+        if(result==ZONE2_NAV_GEOMETRY && route->corner_mask)
+            return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry,1U);
+        return result;
     }
     result=prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0,0U);
     if(result!=ZONE2_NAV_GEOMETRY) return result;
-    if(leg->start==14U && leg->goal==10U && route->corner_mask)
+    if(route->corner_mask && ((leg->start==14U && leg->goal==10U) ||
+       (leg->start==2U && leg->goal==14U)))
         return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0,1U);
     /* Keep the station heading while translating inside the radar start cell. */
     if(leg->start==10U) {
