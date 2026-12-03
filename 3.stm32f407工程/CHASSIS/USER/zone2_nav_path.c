@@ -226,7 +226,7 @@ static uint32_t prepare_radar_split(const Zone2NavRoute *route,FusionPlan *plan)
 
 static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zone2NavLeg *leg,
     uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *g,
-    Zone2NavRoute *route,FusionPlan *plan,const FusionPoint *entry)
+    Zone2NavRoute *route,FusionPlan *plan,const FusionPoint *entry,uint32_t perimeter)
 {
     FusionInput *in=&route->reference;
     FusionCheck check;
@@ -241,6 +241,16 @@ static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zo
     }
     result=convert_radar(map,&reply->path,g,route);
     if(result!=ZONE2_NAV_OK) return result;
+    if(perimeter) {
+        /* Move the wire waypoints inside their original cells onto the gray lane
+         * between the white work area and the yellow zone. Leave both poses intact. */
+        for(i=1U;i+1U<in->count;i++) {
+            if(in->points[i].x_mm==0.5f*FIELD_GRID_SIZE_MM)
+                in->points[i].x_mm=350.0f;
+            if(in->points[i].y_mm==FIELD_SIZE_MM-0.5f*FIELD_GRID_SIZE_MM)
+                in->points[i].y_mm=2050.0f;
+        }
+    }
     route->completed_legs=1U;
     in->identity=(FusionIdentity){map->context.run_id,map->context.start_id,map->context.map_generation,
         map->context.layout_id,path_id,leg->start>leg->goal?1U:0U};
@@ -288,17 +298,19 @@ Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zon
        reply->status.error || reply->path.status) return ZONE2_NAV_STATUS;
     if(path_id==1U && (map->context.start_id==2U || (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM))) {
         if(!Zone2NavPath_GridCenter(leg->start,&entry)) return ZONE2_NAV_FORMAT;
-        return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry);
+        return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry,0U);
     }
-    result=prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0);
+    result=prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0,0U);
     if(result!=ZONE2_NAV_GEOMETRY) return result;
+    if(leg->start==14U && leg->goal==10U && route->corner_mask)
+        return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,0,1U);
     /* Keep the station heading while translating inside the radar start cell. */
     if(leg->start==10U) {
         if(!Zone2NavPath_Station(leg->start,&entry)) return ZONE2_NAV_TERMINAL;
     } else if(leg->start==22U) {
         entry=(FusionPoint){1200.0f,2000.0f};
     } else return result;
-    return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry);
+    return prepare_radar_geometry(map,leg,path_id,reply,g,route,plan,&entry,0U);
 }
 
 /* Scratch is owned by the navigation task, just like the active route. */

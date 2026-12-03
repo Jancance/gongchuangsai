@@ -1,0 +1,100 @@
+{
+  "base": "d26e2a87b625c50268cdd82f82e62a31f21c1b2e",
+  "field_run": false,
+  "target_mm": [
+    2120,
+    1200
+  ],
+  "target_heading_deg": 90,
+  "matlab": "PASS perimeter lane geometry, occupied-cell checks and 18 start offsets.",
+  "departure_cases_per_variant": 864,
+  "departure_accepted": {
+    "baseline": 88,
+    "corner_fix": 296,
+    "corner_fix_and_new_parking": 312
+  },
+  "inbound_cases": [
+    {
+      "zone": 1,
+      "leg_index": 1,
+      "variant": 0,
+      "plan": 0,
+      "trajectory": 1,
+      "terminal_matches": true
+    },
+    {
+      "zone": 1,
+      "leg_index": 1,
+      "variant": 1,
+      "plan": 0,
+      "trajectory": 1,
+      "terminal_matches": true
+    },
+    {
+      "zone": 1,
+      "leg_index": 4,
+      "variant": 0,
+      "plan": 0,
+      "trajectory": 0,
+      "terminal_matches": true
+    },
+    {
+      "zone": 1,
+      "leg_index": 4,
+      "variant": 1,
+      "plan": 12,
+      "trajectory": 0,
+      "terminal_matches": false
+    },
+    {
+      "zone": 2,
+      "leg_index": 1,
+      "variant": 0,
+      "plan": 0,
+      "trajectory": 1,
+      "terminal_matches": true
+    },
+    {
+      "zone": 2,
+      "leg_index": 1,
+      "variant": 1,
+      "plan": 0,
+      "trajectory": 1,
+      "terminal_matches": true
+    },
+    {
+      "zone": 2,
+      "leg_index": 4,
+      "variant": 0,
+      "plan": 0,
+      "trajectory": 0,
+      "terminal_matches": true
+    },
+    {
+      "zone": 2,
+      "leg_index": 4,
+      "variant": 1,
+      "plan": 12,
+      "trajectory": 0,
+      "terminal_matches": false
+    }
+  ],
+  "sources": {
+    "CHASSIS/USER/zone2_nav_path.c": "be7a7bb19d1deb87ef5620ea61b56403fcedd2b83c4dfc290b5a332ebdbb6c46",
+    "CHASSIS/USER/vehicle_tuning.h": "63127213a929fd08990fbacd2e30bd3d4e1ca61e898c87692930d912eaa95cd9"
+  },
+  "builds": {
+    "Vehicle_Integrated": {
+      "path": "_radar_v11910_integration_20261130/source_route_audit_20261203/park_1200/gongxun-f407/Objects/Vehicle_Integrated/Vehicle_Integrated.axf",
+      "sha256": "b361b1086277f79fc22215c9e567948ce4968bb0d359a658387b029aee105223",
+      "errors": 0,
+      "warnings": 0
+    },
+    "Vehicle_Offline": {
+      "path": "_radar_v11910_integration_20261130/source_route_audit_20261203/park_1200/gongxun-f407/Objects/Vehicle_Offline/Vehicle_Offline.axf",
+      "sha256": "8e4575c13a13750c3c2dc617f50996f4c738e39c5a3dacc3cdf4bb00a4d653d8",
+      "errors": 0,
+      "warnings": 0
+    }
+  }
+}
