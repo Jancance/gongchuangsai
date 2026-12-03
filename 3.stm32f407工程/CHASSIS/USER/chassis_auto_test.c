@@ -2270,7 +2270,7 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
     }
     taskEXIT_CRITICAL();
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
-    if(departure_ack)RegionDispatch_SourceDepartureWheelAck(receipt.tx_ms);
+    if(departure_ack)RegionDispatch_SourceDepartureWheelAck(receipt.tx_ms,receipt.reply_ms);
 #endif
 }
 

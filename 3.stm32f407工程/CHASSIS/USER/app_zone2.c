@@ -797,6 +797,20 @@ static uint32_t healthy(uint32_t caller)
  return mask==0U;
 }
 
+static void stop_failed_navigation(void)
+{
+    if (!s_primed) return;
+#if APP_ZONE2_MISSION_ENABLE
+    /* Keep real wheel polling while the arm still owns the common VM.
+     * Active navigation must use the existing STOP path. */
+    if (!g_chassis_auto_active && g_startup_axes_vm_request &&
+        (g_chassis_auto_state==CHASSIS_AUTO_IDLE || g_chassis_auto_state==CHASSIS_AUTO_DONE) &&
+        !g_chassis_auto_cut_vm && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched)
+        return;
+#endif
+    if (ChassisAuto_Zone2Disarm()) s_primed=0U;
+}
+
 static void fail_at(Zone2Fault reason,uint32_t reference_line)
 {
     taskENTER_CRITICAL();
@@ -833,7 +847,7 @@ static void fail_at(Zone2Fault reason,uint32_t reference_line)
 #endif
     Zone2NavSchedule_Abort(&s_schedule);
     g_zone2_phase=ZONE2_FAILED;
-    if (s_primed) (void)ChassisAuto_Zone2Disarm();
+    stop_failed_navigation();
     if (s_zone_locked) RadarZoneSwitch_Unlock();
 }
 
@@ -852,41 +866,59 @@ static uint32_t current_map(void)
     return Zone2NavSchedule_MapCurrent(&s_schedule);
 }
 
-static uint32_t sources(const ChassisZone2CanStatus *can,uint32_t *now,
+typedef enum {
+    ZONE2_POSE_OK, ZONE2_POSE_CAN, ZONE2_POSE_MAP,
+    ZONE2_POSE_MAP_AGE, ZONE2_POSE_HEADING, ZONE2_POSE_WHEEL
+} Zone2PoseRejection;
+
+#if APP_ZONE2_MISSION_ENABLE
+volatile struct {
+    uint32_t ms, leg, app_phase, schedule_phase, pose_rejection, can_guard_ready, path_error;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    uint32_t last_reply_sequence, last_reply_start, last_reply_goal, last_reply_status;
+    uint32_t path_retries, detour_step;
+#endif
+} g_zone2_departure_prepare;
+#endif
+
+static Zone2PoseRejection sources(const ChassisZone2CanStatus *can,uint32_t *now,
     AppMapPose *map,AppHeadingSource *heading)
 {
     AppOdometry_ReadMap(map);
-    if (!App_HeadingSourceRead(heading)) return 0U;
+    if (!App_HeadingSourceRead(heading)) return ZONE2_POSE_HEADING;
     *now=now_ms();
-    return can->run_id==ZONE2_RUN_ID && can->power_epoch && can->feedback_ready &&
-        (!s_power_epoch || can->power_epoch==s_power_epoch) &&
-        map->run_id==ZONE2_RUN_ID && map->start_id==s_zone_locked &&
-        map->map_version==VEHICLE_MAP_VERSION && map->state==APP_MAP_TRACKING &&
-        map->based && map->pose.valid && !map->pose.local_origin &&
-        !map->pose.continuity_lost && !map->pose.reasons &&
-        *now-map->pose.sample_ms<=ZONE2_POSE_MS && heading->healthy &&
-        App_HeadingFrameAge(heading,*now,1U)<ODOM_YAW_MAX_AGE_MS &&
-        App_HeadingFrameAge(heading,*now,2U)<ODOM_YAW_MAX_AGE_MS &&
-        fabsf(heading->rate_dps)<=360.0f;
+    if (can->run_id!=ZONE2_RUN_ID || !can->power_epoch || !can->feedback_ready ||
+        (s_power_epoch && can->power_epoch!=s_power_epoch)) return ZONE2_POSE_CAN;
+    if (map->run_id!=ZONE2_RUN_ID || map->start_id!=s_zone_locked ||
+        map->map_version!=VEHICLE_MAP_VERSION || map->state!=APP_MAP_TRACKING ||
+        !map->based || !map->pose.valid || map->pose.local_origin ||
+        map->pose.continuity_lost || map->pose.reasons) return ZONE2_POSE_MAP;
+    if (*now-map->pose.sample_ms>ZONE2_POSE_MS) return ZONE2_POSE_MAP_AGE;
+    if (!heading->healthy ||
+        App_HeadingFrameAge(heading,*now,1U)>=ODOM_YAW_MAX_AGE_MS ||
+        App_HeadingFrameAge(heading,*now,2U)>=ODOM_YAW_MAX_AGE_MS ||
+        !(fabsf(heading->rate_dps)<=360.0f)) return ZONE2_POSE_HEADING;
+    return ZONE2_POSE_OK;
 }
 
-static uint32_t observation(const ChassisZone2CanStatus *can,uint32_t now,
+static Zone2PoseRejection observation(const ChassisZone2CanStatus *can,uint32_t now,
     FusionObservation *o,AppHeadingSource *heading)
 {
     AppMapPose map;
     ChassisWheelSpeeds wheels;
     ChassisBodyVelocity body;
     float driver_rpm[4], c, s;
-    uint32_t i, source_ready;
+    uint32_t i;
+    Zone2PoseRejection rejection;
 
-    source_ready=sources(can,&now,&map,heading);
+    rejection=sources(can,&now,&map,heading);
 #if APP_ZONE2_POSE_TRACE_ENABLE
     s_trace_pose.source_ms=map.pose.sample_ms;
 #endif
-    if (!source_ready) return 0U;
+    if (rejection!=ZONE2_POSE_OK) return rejection;
     for (i=0U;i<4U;i++) driver_rpm[i]=0.1f*(float)can->wheel_decirpm[i];
     if (!Chassis_DriverFeedbackToLogical(driver_rpm,can->position_mask,&wheels) ||
-        !Chassis_Forward(&g_chassis_geometry,&wheels,&body)) return 0U;
+        !Chassis_Forward(&g_chassis_geometry,&wheels,&body)) return ZONE2_POSE_WHEEL;
     c=cosf(map.pose.heading_deg*ZONE2_DEG_TO_RAD);
     s=sinf(map.pose.heading_deg*ZONE2_DEG_TO_RAD);
     *o=(FusionObservation){0};
@@ -913,7 +945,7 @@ static uint32_t observation(const ChassisZone2CanStatus *can,uint32_t now,
     s_trace_pose.heading_deg=o->heading_deg;
     s_trace_pose.valid=1U;
 #endif
-    return 1U;
+    return ZONE2_POSE_OK;
 }
 
 static uint32_t measured_quiet(const FusionObservation *pose)
@@ -2117,7 +2149,7 @@ uint32_t AppZone2_CanPermit(uint32_t slot_ms)
 #endif
         ) return 0U;
     ChassisAuto_Zone2Read(&can);
-    return can.session==s_session && sources(&can,&now,&map,&heading);
+    return can.session==s_session && sources(&can,&now,&map,&heading)==ZONE2_POSE_OK;
 }
 
 #if APP_ZONE2_POSE_TRACE_ENABLE
@@ -2134,6 +2166,7 @@ void AppZone2_Step(void)
 #endif
     AppHeadingSource heading;
     Zone2SchedulePhase schedule_phase;
+    Zone2PoseRejection pose_rejection;
     uint32_t now=now_ms(), observed;
 
     BootReady_BeepStep();
@@ -2156,10 +2189,7 @@ void AppZone2_Step(void)
 #endif
     }
     if (g_zone2_phase==ZONE2_FAILED) {
-        if (s_primed && !g_chassis_auto_active) {
-            (void)ChassisAuto_Zone2Disarm();
-            s_primed=0U;
-        }
+        if (!g_chassis_auto_active) stop_failed_navigation();
         return;
     }
 #if APP_ZONE2_MISSION_ENABLE
@@ -2224,7 +2254,8 @@ void AppZone2_Step(void)
         return;
     }
     ChassisAuto_Zone2Read(&can);
-    observed=observation(&can,now,&pose,&heading);
+    pose_rejection=observation(&can,now,&pose,&heading);
+    observed=pose_rejection==ZONE2_POSE_OK;
     if (observed) now=pose.now_ms;
 #if APP_ZONE2_MISSION_ENABLE
 #if !APP_ZONE2_RADAR_NAV_ENABLE
@@ -2234,13 +2265,35 @@ void AppZone2_Step(void)
         return;
     }
 #endif
+    if (g_zone2_phase!=ZONE2_STATION_WAIT)
+#endif
+        schedule_phase=Zone2NavSchedule_Poll(&s_schedule,observed?&pose:0,now);
+#if APP_ZONE2_MISSION_ENABLE
+    else schedule_phase=s_schedule.phase;
+    if ((g_zone2_phase==ZONE2_STATION_WAIT || g_zone2_phase==ZONE2_PREPARE) &&
+        RegionDispatch_SourceDepartureCommitted()) {
+        g_zone2_departure_prepare.leg=s_schedule.leg;
+        g_zone2_departure_prepare.app_phase=g_zone2_phase;
+        g_zone2_departure_prepare.schedule_phase=schedule_phase;
+        g_zone2_departure_prepare.pose_rejection=pose_rejection;
+        g_zone2_departure_prepare.can_guard_ready=g_can_guard_ready;
+        g_zone2_departure_prepare.path_error=s_schedule.error;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+        g_zone2_departure_prepare.last_reply_sequence=s_schedule.reply.path.request_sequence;
+        g_zone2_departure_prepare.last_reply_start=s_schedule.reply.path.start;
+        g_zone2_departure_prepare.last_reply_goal=s_schedule.reply.path.goal;
+        g_zone2_departure_prepare.last_reply_status=s_schedule.reply.path.status;
+        g_zone2_departure_prepare.path_retries=s_schedule.path_retries;
+        g_zone2_departure_prepare.detour_step=s_schedule.detour_step;
+#endif
+        g_zone2_departure_prepare.ms=now;
+    }
     if (g_zone2_phase==ZONE2_STATION_WAIT) {
         if (!current_map()) { fail(ZONE2_FAULT_PATH); return; }
         wait_at_station(&can,&pose,&heading,observed,now);
         return;
     }
 #endif
-    schedule_phase=Zone2NavSchedule_Poll(&s_schedule,observed?&pose:0,now);
     if (schedule_phase==ZONE2_SCHEDULE_FAILED) {
         fail(ZONE2_FAULT_PATH);
         return;

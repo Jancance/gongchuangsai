@@ -23,7 +23,9 @@ enum {
  RM_SOURCE_YAW_PREP_TIMEOUT=15U,
  RM_SOURCE_WHEEL_ACK_TIMEOUT=16U,
  RM_SOURCE_TRAY_PREFETCH_FAILED=17U,
- RM_SOURCE_DEPARTURE_COMMIT_TIMEOUT=18U
+ RM_SOURCE_DEPARTURE_COMMIT_TIMEOUT=18U,
+ RM_SOURCE_DEPARTURE_PREPARE_TIMEOUT=19U,
+ RM_SOURCE_DEPARTURE_BATCH_TIMEOUT=20U
 };
 #endif
 volatile float g_region_prepare_started_remaining_mm;
@@ -352,16 +354,29 @@ static uint32_t RM_SourceDepartureWaiting(void)
   (!rm_departing || !g_region_source_departure_ack_ms) &&
   g_source_cycle_request!=9U && g_low_request!=9U && g_it_request!=9U;
 }
-void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms)
+static uint32_t RM_SourceDepartureTimeout(uint32_t now)
+{
+ if(!g_region_source_departure_nav_begin_ms)
+  return now-g_region_departure_ms>=SOURCE_DEPARTURE_PREPARE_MS?
+   RM_SOURCE_DEPARTURE_PREPARE_TIMEOUT:0U;
+ if(!g_region_source_departure_first_batch_ms)
+  return now-g_region_source_departure_nav_begin_ms>=SOURCE_DEPARTURE_FIRST_BATCH_MS?
+   RM_SOURCE_DEPARTURE_BATCH_TIMEOUT:0U;
+ return (int32_t)(now-g_region_source_departure_batch_due_ms)>=(int32_t)SOURCE_DEPARTURE_WHEEL_ACK_MS?
+  RM_SOURCE_WHEEL_ACK_TIMEOUT:0U;
+}
+
+void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms,uint32_t reply_ms)
 {
  uint32_t now=(uint32_t)xTaskGetTickCount();
  if(!RegionDispatch_SourceDepartureCommitted() || !RM_SourceDepartureWaiting() ||
-    (int32_t)(tx_ms-g_region_departure_ms)<0)return;
+    !g_region_source_departure_first_batch_ms ||
+    (int32_t)(tx_ms-g_region_source_departure_batch_due_ms)<0)return;
  g_region_source_departure_tx_ms=tx_ms;
- g_region_source_departure_ack_ms=now;
- if(now-g_region_departure_ms>=pdMS_TO_TICKS(SOURCE_DEPARTURE_WHEEL_ACK_MS)){
+ if((int32_t)(reply_ms-g_region_source_departure_batch_due_ms)>=(int32_t)SOURCE_DEPARTURE_WHEEL_ACK_MS){
   Low_Fail(RM_SOURCE_WHEEL_ACK_TIMEOUT);return;
  }
+ g_region_source_departure_ack_ms=now;
 
  if(!RM_PrefetchDepartureTray()){Low_Fail(RM_SOURCE_TRAY_PREFETCH_FAILED);return;}
  g_region_source_departure_pwm_ms=(uint32_t)xTaskGetTickCount();
@@ -475,8 +490,9 @@ void RegionDispatch_MapService(uint32_t now)
    Low_Fail(RM_SOURCE_YAW_PREP_TIMEOUT);
   }else if(!rm_departing && tick-low_phase_tick>=pdMS_TO_TICKS(SOURCE_DEPARTURE_COMMIT_MS)){
    Low_Fail(RM_SOURCE_DEPARTURE_COMMIT_TIMEOUT);
-  }else if(rm_departing && tick-g_region_departure_ms>=pdMS_TO_TICKS(SOURCE_DEPARTURE_WHEEL_ACK_MS)){
-   Low_Fail(RM_SOURCE_WHEEL_ACK_TIMEOUT);
+  }else if(rm_departing){
+   uint32_t fault=RM_SourceDepartureTimeout(tick);
+   if(fault)Low_Fail(fault);
   }
  }
 #endif

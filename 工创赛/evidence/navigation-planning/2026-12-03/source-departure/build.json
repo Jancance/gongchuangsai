@@ -1,0 +1,26 @@
+{
+  "base": "a1f5b5c7887fcf9e79d3c9a99732614ed86c5c20",
+  "compiler": "ARM Compiler 5.06 update 7 (build 960)",
+  "builds": {
+    "Vehicle_Integrated": {
+      "errors": 0,
+      "warnings": 0,
+      "axf": "_radar_v11910_integration_20261130/source_departure_20261203/gongxun-f407/Objects/Vehicle_Integrated/Vehicle_Integrated.axf",
+      "sha256": "cd0b536482911b1a1282f7eb68568dfcdfdcbe1f28e0222a1dd5f6c8546c6f30"
+    },
+    "Vehicle_Offline": {
+      "errors": 0,
+      "warnings": 0,
+      "axf": "_radar_v11910_integration_20261130/source_departure_20261203/gongxun-f407/Objects/Vehicle_Offline/Vehicle_Offline.axf",
+      "sha256": "ffc7083e1695c38383e07586a33ffbd5ee1119c121f0accb99c259f795eb2780"
+    }
+  },
+  "source_sha256": {
+    "CHASSIS/USER/app_zone2.c": "1a6d25eba042947d791dfccf6bc95425a284c7b729fefee0f406d32fb7a5583d",
+    "CHASSIS/USER/chassis_auto_test.c": "3db593d86a038566de753e0d2e86516c2df1c63930a911c4f61f9f967f1827fb",
+    "CHASSIS/USER/region_dispatch.h": "85c40fa4cb7146e56c04dd5403881bba8cc7acf725e5b471c03fbc12308e5c78",
+    "CHASSIS/USER/region_dispatch.inc": "1382a81387daff5de633d54c359b0814581a43ae617b6b92964a2e9eec1c153f",
+    "USER/vehicle_parameters.h": "9b2311414e9c097811e6b0f797fd07a080f39c121046b4061cfbcd10fcb65b4d"
+  },
+  "field_tested": false
+}
