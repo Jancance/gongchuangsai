@@ -12,7 +12,7 @@
 #include <string.h>
 /* 状态数值见公开头文件；步数输出完成和等待结束均不是实际到位反馈。 */
 #define COMPETITION_SERVO_INTERVAL_MS 100U
-#define COMPETITION_SCAN_SETTLE_MS 500U
+#define COMPETITION_SCAN_SETTLE_MS 1000U
 /* Covers the client ACK/operation deadlines, including late scan progress. */
 static RadarZone2Config config,pending_config;
 static uint8_t competition,pending_competition,competition_reselected;
