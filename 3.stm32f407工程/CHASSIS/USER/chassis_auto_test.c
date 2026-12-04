@@ -9,6 +9,7 @@
 #include "freertos_hooks.h"
 #include "task.h"
 #include <stddef.h>
+#include <string.h>
 #include "power.h"
 #if APP_ZONE2_NAV_ENABLE
 #include "fusion_motion.h"
@@ -1980,6 +1981,24 @@ uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session)
     taskEXIT_CRITICAL();
     return accepted;
 }
+
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+uint32_t ChassisAuto_StraightRearmCompleted(uint32_t session)
+{
+    PowerCommandStatus power;
+    uint32_t accepted;
+    taskENTER_CRITICAL();
+    Power_ReadCommandStatus(&power);
+    accepted=!power.active && !g_vm_test_request && s_nav.report.run_id &&
+        s_nav.report.session==session && ChassisAuto_RearmCompleted(session);
+    if (accepted) {
+        /* A new VM epoch must obtain fresh wheel feedback and options. */
+        memset(&s_nav,0,sizeof(s_nav));
+    }
+    taskEXIT_CRITICAL();
+    return accepted;
+}
+#endif
 
 static uint32_t Auto_NavSubmit(uint32_t run_id,uint32_t session,uint32_t generation,
     uint32_t batch_ms,uint32_t exact_time,const ChassisMotorCommand commands[4])

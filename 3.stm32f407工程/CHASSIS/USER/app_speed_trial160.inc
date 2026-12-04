@@ -122,6 +122,7 @@ static const float s_trial_default_gains[4][2] = {
 #undef STRAIGHT_GAIN
 static float s_trial_kp, s_trial_kd;
 static uint32_t s_trial_gain_set, s_trial_vofa_result, s_trial_target_valid;
+static uint32_t s_trial_rearmed;
 #endif
 #endif
 static volatile uint32_t s_trial_start_request, s_trial_cancel_request;
@@ -131,8 +132,18 @@ static uint32_t s_trial_hold_log_ms, s_trial_hold_final_logged;
 
 void AppChassis_SpeedTrialKey(void)
 {
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+    taskENTER_CRITICAL();
+    if (s_trial_phase==TRIAL_FINISHED || s_trial_phase==TRIAL_STOPPING) {
+        taskEXIT_CRITICAL();
+        return;
+    }
+#endif
     if (s_trial_start_request) s_trial_cancel_request=1U;
     else s_trial_start_request=1U;
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+    taskEXIT_CRITICAL();
+#endif
 }
 
 #if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
@@ -426,6 +437,25 @@ static void SpeedTrial_Step(void)
     if (!s_trial_start_request) return;
     /* A second PC13 press releases a completed successful hold. */
     if (s_trial_phase==TRIAL_FINISHED) {
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+        if (s_trial_reason==TRIAL_OK) {
+            if (!s_trial_rearmed)
+                s_trial_rearmed=ChassisAuto_StraightRearmCompleted(s_trial_terminal.session);
+            if (s_trial_rearmed && !s_trial_export_ready &&
+                !g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched) {
+                taskENTER_CRITICAL();
+                s_trial_command_count=s_trial_wheel_count=s_trial_heading_count=s_trial_icm_count=0U;
+                s_trial_command_mask=s_trial_command_slot=s_trial_overflow=0U;
+                memset(s_trial_wheel_ms,0,sizeof(s_trial_wheel_ms));
+                s_trial_hwt_sequence=s_trial_icm_sequence=0U;
+                s_trial_index=s_trial_record=s_trial_rearmed=0U;
+                s_trial_cancel_request=s_trial_start_request=0U;
+                s_trial_target_valid=s_trial_vofa_result=0U;
+                s_trial_phase=TRIAL_IDLE;
+                taskEXIT_CRITICAL();
+            }
+        }
+#else
         if (s_trial_reason==TRIAL_OK && g_vm_test_request && !g_chassis_auto_cut_vm) {
             ChassisAuto_Zone2Read(&status);
             if (status.feedback_ready && status.position_mask==0x0FU &&
@@ -439,6 +469,7 @@ static void SpeedTrial_Step(void)
             s_trial_cancel_request=0U;
             (void)ChassisAuto_Zone2Disarm();
         }
+#endif
         return;
     }
     if (s_trial_phase==TRIAL_IDLE) {
@@ -484,8 +515,11 @@ static void SpeedTrial_Step(void)
 #endif
     if (s_trial_phase==TRIAL_STOPPING && !g_chassis_auto_active) {
         if (s_trial_reason==TRIAL_OK && (!status.wheel_quiet || status.cause)) s_trial_reason=TRIAL_CAN;
-        /* Keep VM active after a quiet success until PC13 releases it. */
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+        (void)ChassisAuto_Zone2Disarm();
+#else
         if (s_trial_reason!=TRIAL_OK) (void)ChassisAuto_Zone2Disarm();
+#endif
         taskENTER_CRITICAL();
         s_trial_terminal=status;
         taskEXIT_CRITICAL();
@@ -604,5 +638,11 @@ void AppChassis_SpeedTrialLog(void)
     if (App_DebugSendString(line)==1U && ++cursor==count) {
         section++;
         cursor=0U;
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+        if (section==7U) {
+            section=0U;
+            s_trial_export_ready=0U;
+        }
+#endif
     }
 }
