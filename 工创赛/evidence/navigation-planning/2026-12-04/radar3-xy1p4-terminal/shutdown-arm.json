@@ -1,0 +1,16 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-terminal\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "sha256": "696511b4032a28dda5e745b1aafaada7ecbef929557b7651514a6afe5a9e0a63",
+  "checks": [
+    "stopped fault does not expect CAN or re-enable shared VM",
+    "latched chassis cause and fault state remain",
+    "a leftover wheel VM request cannot turn power back on",
+    "already latched CAN failure is preserved and inhibits watchdog feed",
+    "RTOS fault still inhibits watchdog feed",
+    "active wheel feedback timeout still raises CAN 0x20 and inhibits feed",
+    "active driver protection still raises CAN 0x40 and inhibits feed",
+    "active healthy chassis still has power and normal feed",
+    "missing task heartbeat still disables power and inhibits further feed"
+  ],
+  "hardware_accessed": false
+}

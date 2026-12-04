@@ -1,0 +1,24 @@
+{
+  "checked_source_paths": 816,
+  "changed": {
+    "CHASSIS/SYSTEM/SAFETY/safety.c": {
+      "baseline": "0c975cd98d14233229dc6b74ca6e6eb90f89884cbd363ca85f85e00210af0372",
+      "candidate": "1ac5021023ed0fc34de212a53cd8f00318bf4866c856b6112ab35356eaf40289"
+    },
+    "CHASSIS/USER/app_zone2.c": {
+      "baseline": "15ce2434c7ed9427986596ee62b434f28c2feb6d5fb0b7c8a6b21d32c23b0ef9",
+      "candidate": "620dcd16bfc56fb8efa59a77a49b5c11ae9befd46b482bddd8de4141946c53f0"
+    }
+  },
+  "images": {
+    "Vehicle_Integrated": {
+      "baseline": "3e8f9205df1671b8262c42428c73c5b3819648b4ea68c3885b98406478e7e1d2",
+      "candidate": "696511b4032a28dda5e745b1aafaada7ecbef929557b7651514a6afe5a9e0a63"
+    },
+    "Vehicle_Offline": {
+      "baseline": "b5a0c70c3091cf165cbaa1eff0c23d47986a94a02ac09edfcbe32e987c692275",
+      "candidate": "c8dcbcdf0e3e38cb26fe54a163d5c8becf45b20355399762cfaa2b085effb20e"
+    }
+  },
+  "patch_byte_exact": true
+}

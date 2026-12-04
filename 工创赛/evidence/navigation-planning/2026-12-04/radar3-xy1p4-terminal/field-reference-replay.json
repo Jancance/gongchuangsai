@@ -1,0 +1,28 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-stall\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "path": [
+    14,
+    24,
+    20,
+    10
+  ],
+  "section": 4,
+  "nominal_reference_duration_ms": 1394,
+  "fault_elapsed_ms": 1911,
+  "fault_after_nominal_line_ms": 517,
+  "endpoint_mm_yaw_rad": [
+    376.5,
+    1200.0,
+    -1.5707963705062866
+  ],
+  "measured_yaw_deg": -92.3236083984375,
+  "wheel_flags": [
+    5,
+    5,
+    1,
+    1
+  ],
+  "confirmed_stall_mask": 2,
+  "scope": "Nominal-reference replay with recorded route, configured station and time. Measured pose and commands are not reconstructed.",
+  "hardware_accessed": false
+}

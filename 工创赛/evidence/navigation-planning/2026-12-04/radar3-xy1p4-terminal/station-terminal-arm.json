@@ -1,0 +1,152 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-terminal\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "image_sha256": "696511b4032a28dda5e745b1aafaada7ecbef929557b7651514a6afe5a9e0a63",
+  "passed": [
+    "line: +2.32 degrees with translation above 2 mm/s sends four zero commands",
+    "line: wheel sample equal to zero ACK cannot release yaw",
+    "line: one fresh wheel still moving prevents yaw",
+    "line: fresh zero wheels release pure clockwise yaw",
+    "line: entering the heading window requests zero before XY",
+    "line: residual wheel motion prevents XY",
+    "line: +1 degree and +1.5 deg/s after settled zero permits only bounded XY",
+    "line: a yaw excursion while trimming XY initiates a new zero gate",
+    "line: a stale wheel prevents the second yaw operation",
+    "line: the second valid translation stop again allows pure yaw",
+    "line: initially quiet outside yaw limits still requests deliberate zero",
+    "line: -2.32 degrees after acknowledged zero sends pure counterclockwise yaw",
+    "line: entering the negative heading boundary requests zero before XY",
+    "line: -1 degree and -1.5 deg/s after settled zero permits only bounded XY",
+    "line: error +1.0001 and rate +0.0 outside heading gate hold zero while moving",
+    "line: error -1.0001 and rate +0.0 outside heading gate hold zero while moving",
+    "line: error +0.7 and rate +1.5001 outside heading gate hold zero while moving",
+    "line: error +0.7 and rate -1.5001 outside heading gate hold zero while moving",
+    "line: initial terminal entry requires an acknowledged zero even in the heading window",
+    "line: endpoint at 2.5 mm and 1 degree sends zero before its STOP",
+    "line: acknowledged command at allowed endpoint thresholds requests ordinary STOP",
+    "line: a position-outside endpoint still enters through the zero gate",
+    "line: 2.51 mm residual keeps XY correction active",
+    "turn: +2.32 degrees with translation above 2 mm/s sends four zero commands",
+    "turn: wheel sample equal to zero ACK cannot release yaw",
+    "turn: one fresh wheel still moving prevents yaw",
+    "turn: fresh zero wheels release pure clockwise yaw",
+    "turn: entering the heading window requests zero before XY",
+    "turn: residual wheel motion prevents XY",
+    "turn: +1 degree and +1.5 deg/s after settled zero permits only bounded XY",
+    "turn: a yaw excursion while trimming XY initiates a new zero gate",
+    "turn: a stale wheel prevents the second yaw operation",
+    "turn: the second valid translation stop again allows pure yaw",
+    "turn: initially quiet outside yaw limits still requests deliberate zero",
+    "turn: -2.32 degrees after acknowledged zero sends pure counterclockwise yaw",
+    "turn: entering the negative heading boundary requests zero before XY",
+    "turn: -1 degree and -1.5 deg/s after settled zero permits only bounded XY",
+    "turn: error +1.0001 and rate +0.0 outside heading gate hold zero while moving",
+    "turn: error -1.0001 and rate +0.0 outside heading gate hold zero while moving",
+    "turn: error +0.7 and rate +1.5001 outside heading gate hold zero while moving",
+    "turn: error +0.7 and rate -1.5001 outside heading gate hold zero while moving",
+    "turn: initial terminal entry requires an acknowledged zero even in the heading window",
+    "turn: endpoint at 2.5 mm and 1 degree sends zero before its STOP",
+    "turn: acknowledged command at allowed endpoint thresholds requests ordinary STOP",
+    "turn: a position-outside endpoint still enters through the zero gate",
+    "turn: 2.51 mm residual keeps XY correction active",
+    "section zero above the angular rate gate defers terminal STOP",
+    "HWT angle_stamp equal to initial zero ACK cannot release yaw",
+    "HWT rate_stamp equal to initial zero ACK cannot release yaw",
+    "an uncommitted deliberate zero batch leaves the controller waiting without a new command",
+    "a ready batch with the wrong ACK generation trips the existing backend fault",
+    "first deliberate ACK with one equal-age wheel keeps all axes zero",
+    "the repeated zero keeps the first deliberate ACK anchor",
+    "field HWT angle -92.32 and rate -1.10 at target -90 first send four zero commands",
+    "field HWT at target -90 needs only a counterclockwise correction after fresh zero"
+  ],
+  "checks": 55,
+  "wheel_command_units": "signed integer RPM in order LR, RR, LF, RF",
+  "signed_wheel_commands": {
+    "line_moving": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "line_quiet_clockwise": [
+      5,
+      -5,
+      5,
+      -5
+    ],
+    "line_after_yaw": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "line_xy_positive": [
+      7,
+      8,
+      8,
+      7
+    ],
+    "line_quiet_counterclockwise": [
+      -5,
+      5,
+      -5,
+      5
+    ],
+    "line_xy_negative": [
+      8,
+      7,
+      7,
+      8
+    ],
+    "turn_moving": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "turn_quiet_clockwise": [
+      5,
+      -5,
+      5,
+      -5
+    ],
+    "turn_after_yaw": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "turn_xy_positive": [
+      7,
+      8,
+      8,
+      7
+    ],
+    "turn_quiet_counterclockwise": [
+      -5,
+      5,
+      -5,
+      5
+    ],
+    "turn_xy_negative": [
+      8,
+      7,
+      7,
+      8
+    ],
+    "field_initial": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "field_quiet_counterclockwise": [
+      -5,
+      5,
+      -5,
+      5
+    ]
+  },
+  "moving_wheel_feedback_mm_s": 2.0158552860534504,
+  "scope": "Linked Cortex-M4 Zone 2 navigation with synthetic CAN/odometry/HWT input.",
+  "hardware_accessed": false
+}
