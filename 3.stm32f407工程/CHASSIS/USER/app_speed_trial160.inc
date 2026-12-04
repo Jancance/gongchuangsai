@@ -16,6 +16,33 @@ enum { TRIAL_RUN_ID=1U, TRIAL_PREPARE_MS=5000U, TRIAL_HWT_AGE_MS=100U };
 #if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
 /* 80 ms wheel-speed averages use per-wheel 0/20/40/60 ms offsets. */
 static const uint16_t s_trial_rpm[][4] = {
+#if APP_STRAIGHT_DEBUG_ACTIVE
+/* 2100 mm at 1600 mm/s peak, from precheck_160.m. */
+#if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL
+    {  1,  3,  4,  7}, {  9, 12, 16, 20}, { 25, 30, 36, 42},
+    { 49, 56, 64, 72}, { 81, 90, 99,109}, {119,129,139,149},
+    {159,169,179,189}, {198,208,218,228}, {238,248,258,268},
+    {278,288,297,307}, {316,325,333,341}, {348,355,361,367},
+    {372,376,381,384}, {388,390,393,394}, {396,396,397,397},
+    {397,397,397,397}, {397,397,397,397}, {397,397,397,397},
+    {396,395,393,390}, {386,381,375,368}, {360,351,341,329},
+    {318,305,293,281}, {268,256,243,231}, {219,206,194,181},
+    {169,157,144,132}, {119,107, 95, 82}, { 70, 59, 49, 39},
+    { 31, 23, 17, 12}, {  7,  4,  2,  1}, {  0,  0,  0,  0},
+    {  0,  0,  0,  0},
+#else
+    {  3,  5,  9, 14}, { 19, 26, 34, 43}, { 52, 63, 75, 87},
+    { 99,112,124,136}, {149,161,174,186}, {198,211,223,236},
+    {248,260,273,285}, {298,310,322,334}, {344,354,363,371},
+    {378,383,388,392}, {394,396,397,397}, {397,397,397,397},
+    {397,397,397,397}, {397,397,397,397}, {397,397,397,397},
+    {397,397,397,397}, {396,395,393,390}, {386,381,375,368},
+    {360,351,341,329}, {318,305,293,281}, {268,256,243,231},
+    {219,206,194,181}, {169,157,144,132}, {119,107, 95, 82},
+    { 70, 59, 49, 39}, { 31, 23, 17, 12}, {  7,  4,  2,  1},
+    {  0,  0,  0,  0}, {  0,  0,  0,  0},
+#endif
+#else
 #if (APP_SPEED_TRIAL160_DIRECTION == 2U || APP_SPEED_TRIAL160_DIRECTION == 3U) && VEHICLE_SPEED_TRIAL_LATERAL_PEAK120
     {  1,  1,  2,  3},{  5,  6,  8, 11},{ 13, 16, 19, 22},
     { 25, 29, 33, 37},{ 42, 46, 51, 57},{ 62, 68, 74, 80},
@@ -48,6 +75,7 @@ static const uint16_t s_trial_rpm[][4] = {
     {198,186,174,161}, {149,136,124,112}, { 99, 87, 75, 63},
     { 52, 43, 34, 26}, { 19, 14,  9,  5}, {  3,  1,  0,  0},
     {  0,  0,  0,  0}
+#endif
 #endif
 };
 #endif
@@ -224,9 +252,23 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
     profile=s_trial_index<batch_count && (s_trial_index || status->zero_confirmed);
     if (profile) {
         uint32_t limit=APP_SPEED_TRIAL160_HEADING_MAX_RPM;
+        float correction;
+#if APP_STRAIGHT_DEBUG_ACTIVE
+        static const float gains[4][2] = {
+            {VEHICLE_STRAIGHT_FORWARD_P, VEHICLE_STRAIGHT_FORWARD_D},
+            {VEHICLE_STRAIGHT_REVERSE_P, VEHICLE_STRAIGHT_REVERSE_D},
+            {VEHICLE_STRAIGHT_LEFT_P, VEHICLE_STRAIGHT_LEFT_D},
+            {VEHICLE_STRAIGHT_RIGHT_P, VEHICLE_STRAIGHT_RIGHT_D}
+        };
+        const float kp=gains[APP_SPEED_TRIAL160_DIRECTION][0];
+        const float kd=gains[APP_SPEED_TRIAL160_DIRECTION][1];
+        if (!(kp >= 0.0f && kp <= 10.0f) || !(kd >= 0.0f && kd <= 10.0f)) {
+            SpeedTrial_Stop(TRIAL_PREFLIGHT);
+            return;
+        }
+#else
         float kp=APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
         float kd=APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
-        float correction;
         if (APP_SPEED_TRIAL160_DIRECTION==0U) {
             kp=APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG;
             kd=APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS;
@@ -237,17 +279,18 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
             kp=APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
             kd=APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
         }
+#endif
         if (s_trial_index==0U) s_trial_target_yaw=heading.yaw_deg;
         for (i=0U;i<4U;i++)
             if (s_trial_rpm[s_trial_index][i]<limit) limit=s_trial_rpm[s_trial_index][i];
         correction=kp*HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg)
             -kd*heading.rate_dps;
-#if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_YAW_FEEDFORWARD && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120
+#if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_YAW_FEEDFORWARD && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120 && !APP_STRAIGHT_DEBUG_ACTIVE
         /* Batches 7-11 counter the repeatable left yaw before it builds. */
         if (s_trial_index>=6U && s_trial_index<=10U) {
             correction-=(s_trial_index==6U || s_trial_index==10U) ? 1.5f : 3.0f;
         }
-#elif APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_EARLY_DAMPING && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120
+#elif APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_EARLY_DAMPING && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120 && !APP_STRAIGHT_DEBUG_ACTIVE
         /* Batches 6-13 cover the early rising-speed window, with half weight at each edge. */
         if (s_trial_index>=5U && s_trial_index<=12U) {
             float extra=-0.10f*heading.rate_dps;

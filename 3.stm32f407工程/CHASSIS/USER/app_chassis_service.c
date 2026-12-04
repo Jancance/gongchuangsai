@@ -172,9 +172,19 @@ void AppChassis_CanStep(void)
 #endif
 }
 
+#if APP_STRAIGHT_DEBUG_ACTIVE
+#include "app_speed_trial160.inc"
+#endif
+
 #if APP_ZONE2_NAV_ENABLE
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
+#if APP_STRAIGHT_DEBUG_ACTIVE
+    SpeedTrial_CheckBeforeCan();
+    if (g_can_test_result==1U) ChassisAuto_Zone2CanStep(slot_ms,phase);
+    ChassisAuto_Zone2SafetyReport();
+    SpeedTrial_Step();
+#else
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
     VehicleArm_SourceParallelMonitorService();
 #endif
@@ -202,11 +212,16 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         }
     }
 #endif
+#endif
 }
 #endif
 
 void AppChassis_SafetyCheck(void)
 {
+#if APP_STRAIGHT_DEBUG_ACTIVE
+    if (g_rtos_fault || g_safety_fault || g_can_ctrl_fault_latched)
+        s_trial_cancel_request=1U;
+#else
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
     StartupAxes_Safety(!g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched);
 #endif
@@ -237,5 +252,6 @@ if (APP_UART_LINK_TEST != 0U)
         App_HwtTurnSafety();
 #endif
         }
+#endif
 #endif
 }

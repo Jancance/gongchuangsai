@@ -234,8 +234,8 @@ static void App_TestTaskA(void *argument)
     /* FreeRTOS运行后才开启接收中断 */
     if (APP_IS_DEBUG) USART1_EnableReceive();
     /* 启动时只请求发送一次基础平台就绪信息 */
-    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_EnableReceive();
-#if APP_ZONE2_MISSION_ENABLE
+    if (!APP_STRAIGHT_DEBUG_ACTIVE && (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_EnableReceive();
+#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
     USART6_VisionEnableReceive();
 #endif
     HWT101_EnableReceive();
@@ -271,7 +271,7 @@ static void App_TestTaskA(void *argument)
             Buzzer_StartPulse(s_zone2_radar_test_beep_ms);
         }
 #endif
-#if APP_ZONE2_RADAR_NAV_ENABLE
+#if APP_ZONE2_RADAR_NAV_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
         RadarObserver_Service();
 #endif
         Buzzer_Update();
@@ -283,6 +283,9 @@ static void App_TestTaskA(void *argument)
         App_HeadingLiveStep();
         #endif
         /* 一轮最多处理64字节；只有任务A交接并更新屏幕 */
+#if APP_STRAIGHT_DEBUG_ACTIVE
+        AppChassis_SpeedTrialLog();
+#else
         if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Update();
         if(APP_BASELINE40_ACTIVE || APP_ZONE2_NAV_ENABLE) { /* Dedicated chassis branch; no mission dispatch. */ }
         else if(VEHICLE_INTEGRATED_ENABLE){AppMotion_MissionService();AppMotion_MissionTelemetry();}
@@ -299,6 +302,7 @@ static void App_TestTaskA(void *argument)
         if (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE) App_StartGateUpdate();
 #if APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
         AppSerial_Telemetry();
+#endif
 #endif
         g_test_tick = xTaskGetTickCount();
         /* 查询当前任务的最小剩余栈及堆余量 */
@@ -324,7 +328,7 @@ static void App_TestTaskB(void *argument)
         /* 每500毫秒翻转一次，完整亮灭周期约1秒 */
         LED_Turn();
         /* 查询任务B自己的最小剩余栈 */
-#if APP_ZONE2_MISSION_ENABLE
+#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
         {
             const TickType_t period=pdMS_TO_TICKS(500U);
             const TickType_t begin=xTaskGetTickCount();
@@ -472,7 +476,7 @@ int main(void)
     Buzzer_Init();
     /* 初始化调试串口，本轮仅发送 */
     USART1_Config();
-#if APP_ZONE2_MISSION_ENABLE
+#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
     USART6_VisionConfig();
 #endif
     /* 调度前初始化启动按键 */
@@ -481,7 +485,7 @@ int main(void)
     Key_Init();
     /* 初始化PE2，默认关闭VM允许请求 */
     Power_Init();
-#if !APP_BASELINE40_ACTIVE
+#if !APP_BASELINE40_ACTIVE && !APP_STRAIGHT_DEBUG_ACTIVE
     RadarZoneSwitch_Init();
 #if APP_ZONE2_RADAR_NAV_ENABLE
     (void)RadarServo_Init();
@@ -489,7 +493,7 @@ int main(void)
     if (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE) StartupPose_Init();
 #endif
     Safety_Init();
-    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Init();
+    if (!APP_STRAIGHT_DEBUG_ACTIVE && (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Init();
     HWT101_Init();
     g_watchdog_init_result = Watchdog_Init();
     configASSERT(g_watchdog_init_result == 1U);
