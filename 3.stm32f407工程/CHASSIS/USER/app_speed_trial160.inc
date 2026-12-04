@@ -4,6 +4,7 @@
 #include "heading_controller.h"
 #include "heading_source.h"
 #include "icm45686_raw.h"
+#include "chassis_load_diag.h"
 
 enum {
     TRIAL_IDLE, TRIAL_PRIMING, TRIAL_SETUP, TRIAL_ACTIVE, TRIAL_STOPPING, TRIAL_FINISHED
@@ -136,7 +137,7 @@ typedef struct {
     uint32_t reply_ms;
     uint8_t address, flags;
 } SpeedTrialStatus;
-enum { TRIAL_STATUS_CAPACITY=64U };
+enum { TRIAL_STATUS_CAPACITY=96U };
 static SpeedTrialStatus s_trial_status[TRIAL_STATUS_CAPACITY];
 static uint32_t s_trial_status_count, s_trial_status_next, s_trial_status_seen[4];
 #endif
@@ -573,6 +574,9 @@ void AppChassis_SpeedTrialLog(void)
     static uint32_t section, cursor;
 #if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
     static uint32_t status_cursor, fault_sent;
+#if APP_SPEED_TRIAL160_DIRECTION == 0U
+    static uint32_t load_cursor;
+#endif
 #endif
     char line[192];
     uint32_t count, now;
@@ -632,6 +636,23 @@ void AppChassis_SpeedTrialLog(void)
             if (App_DebugSendString(line)==1U) status_cursor++;
             return;
         }
+#if APP_SPEED_TRIAL160_DIRECTION == 0U
+        {
+            ChassisLoadRecord sample;
+            ChassisLoadStatistics load;
+            while (ChassisLoad_Read(load_cursor,&sample,&load) && load.session==terminal.session) {
+                uint32_t address=sample.address_kind&15U;
+                if ((sample.address_kind>>4)==CHASSIS_LOAD_SAMPLE && address<=2U && sample.result==1U) {
+                    (void)snprintf(line,sizeof(line),"T160_L,%u,%lu,%d,%u,%u,%u\r\n",
+                        (unsigned)address,(unsigned long)sample.tick_ms,(int)sample.actual_decirpm,
+                        (unsigned)sample.phase_ma,(unsigned)sample.bus_mv,(unsigned)((sample.faults>>2)&0x0CU));
+                    if (App_DebugSendString(line)==1U) load_cursor++;
+                    return;
+                }
+                load_cursor++;
+            }
+        }
+#endif
 #endif
         count=4U;
 #if VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
@@ -699,6 +720,9 @@ void AppChassis_SpeedTrialLog(void)
 #if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
         if (section==7U) {
             status_cursor=fault_sent=0U;
+#if APP_SPEED_TRIAL160_DIRECTION == 0U
+            load_cursor=0U;
+#endif
             section=0U;
             s_trial_export_ready=0U;
         }

@@ -180,8 +180,13 @@ void AppChassis_CanStep(void)
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
 #if APP_STRAIGHT_DEBUG_ACTIVE
+    uint32_t sample_left_tail=0U;
+#if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY && APP_SPEED_TRIAL160_DIRECTION == 0U
+    /* The first brake row is index 15; submission advances the index to 16. */
+    sample_left_tail=s_trial_index>=16U;
+#endif
     SpeedTrial_CheckBeforeCan();
-    if (g_can_test_result==1U) ChassisAuto_Zone2CanStep(slot_ms,phase);
+    if (g_can_test_result==1U) ChassisAuto_Zone2CanStep(slot_ms,phase,sample_left_tail);
     ChassisAuto_Zone2SafetyReport();
     SpeedTrial_Step();
 #else
@@ -192,7 +197,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         if (!(phase&1U) && (g_chassis_auto_state==CHASSIS_AUTO_START ||
             g_chassis_auto_state==CHASSIS_AUTO_RUN) && !AppZone2_CanPermit(slot_ms))
             (void)ChassisAuto_RequestStop();
-        ChassisAuto_Zone2CanStep(slot_ms,phase);
+        ChassisAuto_Zone2CanStep(slot_ms,phase,0U);
     }
     ChassisAuto_Zone2SafetyReport();
     AppMotion_StepOdometry();

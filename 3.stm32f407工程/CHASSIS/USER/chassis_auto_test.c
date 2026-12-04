@@ -2116,12 +2116,28 @@ static void Auto_NavRememberWheel(uint32_t i,const CAN1_EmmSystemFeedback *f)
     Auto_OdometrySample(i,1U,f->position_sign,f->position_counts,f->reply_ms);
 }
 
-static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32_t epoch)
+static void Auto_NavRememberStatus(uint32_t i,uint32_t at,uint8_t flags)
+{
+    uint32_t bit=1UL<<i;
+    s_nav.report.status_miss_streak[i]=0U;
+    s_nav.report.status_mask|=bit;
+    s_nav.report.status_ms[i]=at;
+    s_status_valid|=bit;
+    s_status[i]=flags;
+    s_status_tick[i]=at/portTICK_PERIOD_MS;
+    g_can_poll_result[i]=1U; g_can_poll_flags[i]=flags;
+    g_can_poll_tick[i]=s_status_tick[i]; g_can_poll_count[i]++;
+    if (g_chassis_auto_active && (flags&0x0CU)) Auto_CutLocked(2U);
+}
+
+static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32_t epoch,
+    uint32_t sample_left_tail)
 {
     CanRxMsg reply={0};
     CAN1_EmmSystemFeedback feedback={0};
     PowerCommandStatus power;
     uint32_t is_status=phase==7U, result, at=0U, bit;
+    uint32_t probe_left=0U;
     uint32_t i=is_status ? s_nav.status_cursor : s_nav.feedback_cursor;
     if (is_status) result=CAN1_ReadStatusBounded((uint8_t)(i+1U),slot,&reply,&at);
     else result=CAN1_ReadEmmSystemFeedbackBounded((uint8_t)(i+1U),slot,&reply,&feedback);
@@ -2156,15 +2172,8 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
             }
         } else if (is_status) {
             s_nav.status_cursor=(i+1U)%4U;
-            s_nav.report.status_miss_streak[i]=0U;
-            s_nav.report.status_mask|=bit;
-            s_nav.report.status_ms[i]=at;
-            s_status_valid|=bit;
-            s_status[i]=reply.Data[1];
-            s_status_tick[i]=at/portTICK_PERIOD_MS;
-            g_can_poll_result[i]=1U; g_can_poll_flags[i]=reply.Data[1];
-            g_can_poll_tick[i]=s_status_tick[i]; g_can_poll_count[i]++;
-            if (g_chassis_auto_active && (s_status[i]&0x0CU)) Auto_CutLocked(2U);
+            Auto_NavRememberStatus(i,at,reply.Data[1]);
+            probe_left=sample_left_tail && i!=0U && g_chassis_auto_active && !g_chassis_auto_cut_vm;
         } else {
             s_nav.feedback_cursor=(i+1U)%4U;
             s_nav.wheel_renewed_mask|=bit;
@@ -2179,6 +2188,16 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
 #endif
         }
     }
+    taskEXIT_CRITICAL();
+
+    /* Keep round-robin status first and fit the extra read inside the same slot. */
+    if (!probe_left || CAN1_ReadStatusBounded(1U,slot,&reply,&at)!=1U) return;
+    taskENTER_CRITICAL();
+    Power_ReadCommandStatus(&power);
+    if (session==g_chassis_auto_session && epoch==power.enable_count && power.active &&
+        s_vm_requested && g_chassis_auto_active && !g_chassis_auto_cut_vm &&
+        Auto_NavNow()-slot<=CAN1_NAV_COMPLETION_MS)
+        Auto_NavRememberStatus(0U,at,reply.Data[1]);
     taskEXIT_CRITICAL();
 }
 
@@ -2293,7 +2312,7 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
 #endif
 }
 
-void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
+void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase,uint32_t sample_left_tail)
 {
     PowerCommandStatus power;
     uint32_t now_ms,state,session,i,epoch;
@@ -2401,7 +2420,7 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
     }
 #endif
     if (phase&1U) {
-        if (now_ms-slot_ms<=CAN1_NAV_ADMISSION_MS) Auto_NavMonitor(slot_ms,phase,session,epoch);
+        if (now_ms-slot_ms<=CAN1_NAV_ADMISSION_MS) Auto_NavMonitor(slot_ms,phase,session,epoch,sample_left_tail);
     } else if (state==CHASSIS_AUTO_START || state==CHASSIS_AUTO_RUN) {
         Auto_NavSend(slot_ms,phase/2U,s_nav.report.run_id,session,epoch);
     } else if ((state==CHASSIS_AUTO_ENABLE || state==CHASSIS_AUTO_DISABLE) &&

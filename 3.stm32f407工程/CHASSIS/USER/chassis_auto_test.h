@@ -273,7 +273,7 @@ uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session);
 uint32_t ChassisAuto_StraightRearmCompleted(uint32_t session);
 #endif
 void ChassisAuto_Zone2Read(ChassisZone2CanStatus *snapshot);
-void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase);
+void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase,uint32_t sample_left_tail);
 void ChassisAuto_Zone2SafetyReport(void);
 #endif
 #endif

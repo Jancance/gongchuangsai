@@ -1,0 +1,3 @@
+PASS 56 schedule cases; no change to regular reads or command slots.
+Left nominal interval 320 -> 80 ms when the extra read fits.
+Two recorded LR cases: zero ACK +90 ms clear, +410 ms first reported.
