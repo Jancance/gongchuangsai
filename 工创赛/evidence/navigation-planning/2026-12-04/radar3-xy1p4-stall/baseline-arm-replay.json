@@ -1,0 +1,17 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-route\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "image_sha256": "8a9b7ce8b6ee792e646feb47a5278b8b652cfa969cb2654338094ad17073c22c",
+  "checks": 1,
+  "passed": [
+    "baseline first raw 0x05 on wheel 1 trips cause 2"
+  ],
+  "hardware_accessed": false,
+  "scope": "scatter-loaded Keil Integrated AXF, direct routines on Cortex-M4 with synthetic CAN/RTOS/power fixtures",
+  "stubs": [
+    "CAN1_ReadStatusBounded",
+    "Power_ReadCommandStatus",
+    "xTaskGetTickCount",
+    "vPortEnterCritical",
+    "vPortExitCritical"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "image": "gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "sha256": "a6c615cd5cc5f3406c448a71b0a9ba4d1cadc80727f95fc634174ddef2b10f63",
+  "checks": [
+    "stall reference from before the fast handoff waits for legacy confirmation"
+  ],
+  "scope": "Linked Cortex-M4 navigation, feedback calculation, and turn command. CAN and sensor snapshots stubbed.",
+  "hardware_accessed": false
+}
