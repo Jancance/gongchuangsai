@@ -8,7 +8,7 @@
 /* Straight debug: nominal 2100 mm, 1600 mm/s reference peak.
  * Direction: 0 forward, 1 reverse, 2 left, 3 right.
  * Heading P in RPM/deg, D in RPM/(deg/s). */
-#define VEHICLE_STRAIGHT_FORWARD_P 0.500f
+#define VEHICLE_STRAIGHT_FORWARD_P 0.600f
 #define VEHICLE_STRAIGHT_FORWARD_D 0.000f
 #define VEHICLE_STRAIGHT_REVERSE_P 0.500f
 #define VEHICLE_STRAIGHT_REVERSE_D 0.000f
