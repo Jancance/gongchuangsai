@@ -123,6 +123,13 @@ static const float s_trial_default_gains[4][2] = {
 static float s_trial_kp, s_trial_kd;
 static uint32_t s_trial_gain_set, s_trial_vofa_result, s_trial_target_valid;
 static uint32_t s_trial_rearmed;
+typedef struct {
+    uint32_t reply_ms;
+    uint8_t address, flags;
+} SpeedTrialStatus;
+enum { TRIAL_STATUS_CAPACITY=64U };
+static SpeedTrialStatus s_trial_status[TRIAL_STATUS_CAPACITY];
+static uint32_t s_trial_status_count, s_trial_status_next, s_trial_status_seen[4];
 #endif
 #endif
 static volatile uint32_t s_trial_start_request, s_trial_cancel_request;
@@ -448,6 +455,7 @@ static void SpeedTrial_Step(void)
                 s_trial_command_mask=s_trial_command_slot=s_trial_overflow=0U;
                 memset(s_trial_wheel_ms,0,sizeof(s_trial_wheel_ms));
                 s_trial_hwt_sequence=s_trial_icm_sequence=0U;
+                s_trial_status_count=s_trial_status_next=0U;
                 s_trial_index=s_trial_record=s_trial_rearmed=0U;
                 s_trial_cancel_request=s_trial_start_request=0U;
                 s_trial_target_valid=s_trial_vofa_result=0U;
@@ -472,6 +480,24 @@ static void SpeedTrial_Step(void)
 #endif
         return;
     }
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+    {
+        uint32_t i;
+        for (i=0U;i<4U;i++) {
+            uint32_t count=g_can_poll_count[i];
+            if (s_trial_phase!=TRIAL_IDLE && count!=s_trial_status_seen[i]) {
+                SpeedTrialStatus *event=&s_trial_status[s_trial_status_next];
+                event->address=(uint8_t)(i+1U);
+                event->flags=(uint8_t)g_can_poll_flags[i];
+                event->reply_ms=(uint32_t)g_can_poll_tick[i]*portTICK_PERIOD_MS;
+                s_trial_status_next=(s_trial_status_next+1U)%TRIAL_STATUS_CAPACITY;
+                if (s_trial_status_count<TRIAL_STATUS_CAPACITY) s_trial_status_count++;
+                else s_trial_overflow|=16U;
+            }
+            s_trial_status_seen[i]=count;
+        }
+    }
+#endif
     if (s_trial_phase==TRIAL_IDLE) {
         s_trial_tick=now;
         s_trial_phase=TRIAL_PRIMING;
@@ -536,6 +562,9 @@ static void SpeedTrial_Step(void)
 void AppChassis_SpeedTrialLog(void)
 {
     static uint32_t section, cursor;
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+    static uint32_t status_cursor, fault_sent;
+#endif
     char line[192];
     uint32_t count, now;
     ChassisZone2CanStatus hold, terminal;
@@ -575,6 +604,26 @@ void AppChassis_SpeedTrialLog(void)
             (unsigned long)terminal.wheel_quiet,(unsigned long)terminal.stop_ack_ms,
             (unsigned long)terminal.options_result);
     } else if (section==1U) {
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+        if (s_trial_reason!=TRIAL_OK && !fault_sent) {
+            ChassisAutoFaultDiagnostic fault;
+            ChassisAuto_ReadFaultDiagnostic(&fault);
+            (void)snprintf(line,sizeof(line),"T160_F,%lu,%lu,%lu,%lu,%lu,%lu\r\n",
+                (unsigned long)fault.tick_ms,(unsigned long)fault.state,
+                (unsigned long)terminal.cause,(unsigned long)fault.reason,
+                (unsigned long)fault.address,(unsigned long)fault.io_result);
+            if (App_DebugSendString(line)==1U) fault_sent=1U;
+            return;
+        }
+        if (status_cursor<s_trial_status_count) {
+            uint32_t oldest=s_trial_status_next+TRIAL_STATUS_CAPACITY-s_trial_status_count;
+            const SpeedTrialStatus *event=&s_trial_status[(oldest+status_cursor)%TRIAL_STATUS_CAPACITY];
+            (void)snprintf(line,sizeof(line),"T160_S,%u,%lu,%u\r\n",
+                (unsigned)event->address,(unsigned long)event->reply_ms,(unsigned)event->flags);
+            if (App_DebugSendString(line)==1U) status_cursor++;
+            return;
+        }
+#endif
         count=4U;
 #if VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
         (void)snprintf(line,sizeof(line),"T160_OPT,%lu,%lu,0x%04X,%u\r\n",
@@ -640,6 +689,7 @@ void AppChassis_SpeedTrialLog(void)
         cursor=0U;
 #if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
         if (section==7U) {
+            status_cursor=fault_sent=0U;
             section=0U;
             s_trial_export_ready=0U;
         }
