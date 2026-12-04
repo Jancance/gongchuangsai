@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include "app_entry.h"
 #include "heading_controller.h"
 #include "heading_source.h"
@@ -112,6 +113,16 @@ static uint32_t s_trial_phase, s_trial_reason, s_trial_tick, s_trial_record;
 #if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
 static uint32_t s_trial_index;
 static float s_trial_target_yaw;
+#if APP_STRAIGHT_DEBUG_ACTIVE
+#define STRAIGHT_GAIN(name) {VEHICLE_STRAIGHT_##name##_P, VEHICLE_STRAIGHT_##name##_D}
+static const float s_trial_default_gains[4][2] = {
+    STRAIGHT_GAIN(FORWARD), STRAIGHT_GAIN(REVERSE),
+    STRAIGHT_GAIN(LEFT), STRAIGHT_GAIN(RIGHT)
+};
+#undef STRAIGHT_GAIN
+static float s_trial_kp, s_trial_kd;
+static uint32_t s_trial_gain_set, s_trial_vofa_result, s_trial_target_valid;
+#endif
 #endif
 static volatile uint32_t s_trial_start_request, s_trial_cancel_request;
 static volatile uint32_t s_trial_export_ready;
@@ -131,6 +142,87 @@ static uint32_t SpeedTrial_Heading(uint32_t now,AppHeadingSource *heading)
         App_HeadingFrameAge(heading,now,1U)<=TRIAL_HWT_AGE_MS &&
         App_HeadingFrameAge(heading,now,2U)<=TRIAL_HWT_AGE_MS;
 }
+#if APP_STRAIGHT_DEBUG_ACTIVE
+/* Parse a nonnegative decimal with at most three fractional places. */
+static uint32_t SpeedTrial_ParseGain(const char **cursor, float *gain)
+{
+    const char *p=*cursor;
+    uint32_t whole=0U, fraction=0U, scale=1U;
+    if (*p<'0' || *p>'9') return 0U;
+    do {
+        whole=10U*whole+(uint32_t)(*p++-'0');
+        if (whole>10U) return 0U;
+    } while (*p>='0' && *p<='9');
+    if (*p=='.') {
+        p++;
+        if (*p<'0' || *p>'9') return 0U;
+        do {
+            if (scale==1000U) return 0U;
+            fraction=10U*fraction+(uint32_t)(*p++-'0');
+            scale*=10U;
+        } while (*p>='0' && *p<='9');
+    }
+    if (whole==10U && fraction) return 0U;
+    *gain=(float)whole+(float)fraction/(float)scale;
+    *cursor=p;
+    return 1U;
+}
+
+void AppChassis_SpeedTrialVofaByte(uint8_t byte)
+{
+    static char line[32];
+    static uint32_t length, discarded;
+    const char *value=line+3;
+    float kp, kd;
+    uint32_t valid;
+    if (byte!='\r' && byte!='\n') {
+        if (length>=sizeof(line)-1U || byte<32U || byte>126U) discarded=1U;
+        if (!discarded) line[length++]=(char)byte;
+        return;
+    }
+    if (!length && !discarded) return;
+    line[length]='\0';
+    valid=!discarded && strncmp(line,"PD,",3)==0 &&
+        SpeedTrial_ParseGain(&value,&kp) && *value++==',' &&
+        SpeedTrial_ParseGain(&value,&kd) && *value=='\0';
+    length=discarded=0U;
+    taskENTER_CRITICAL();
+    if (!valid) s_trial_vofa_result=3U;
+    else if (s_trial_start_request || g_vm_test_request || g_chassis_auto_active)
+        s_trial_vofa_result=2U;
+    else {
+        s_trial_kp=kp;
+        s_trial_kd=kd;
+        s_trial_gain_set=1U;
+        s_trial_vofa_result=1U;
+    }
+    taskEXIT_CRITICAL();
+}
+
+static uint32_t SpeedTrial_VofaTelemetry(uint32_t now)
+{
+    static uint32_t last;
+    AppHeadingSource heading;
+    char line[128];
+    float target, kp, kd;
+    uint32_t locked, result;
+    int n;
+    if (now-last<40U || !SpeedTrial_Heading(now,&heading)) return 0U;
+    last=now;
+    taskENTER_CRITICAL();
+    locked=s_trial_target_valid;
+    target=locked ? s_trial_target_yaw : heading.yaw_deg;
+    kp=s_trial_gain_set ? s_trial_kp : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][0];
+    kd=s_trial_gain_set ? s_trial_kd : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][1];
+    result=s_trial_vofa_result;
+    taskEXIT_CRITICAL();
+    n=snprintf(line,sizeof(line),"straight:%.3f,%.3f,%.3f,%.3f,%.3f,%u,%u\r\n",
+        (double)target,(double)heading.yaw_deg,
+        (double)HeadingController_ErrorDeg(target,heading.yaw_deg),
+        (double)kp,(double)kd,(unsigned)result,(unsigned)locked);
+    return n>0 && (uint32_t)n<sizeof(line) && App_DebugSendString(line);
+}
+#endif
 #endif
 
 static void SpeedTrial_Stop(uint32_t reason)
@@ -254,14 +346,8 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
         uint32_t limit=APP_SPEED_TRIAL160_HEADING_MAX_RPM;
         float correction;
 #if APP_STRAIGHT_DEBUG_ACTIVE
-        static const float gains[4][2] = {
-            {VEHICLE_STRAIGHT_FORWARD_P, VEHICLE_STRAIGHT_FORWARD_D},
-            {VEHICLE_STRAIGHT_REVERSE_P, VEHICLE_STRAIGHT_REVERSE_D},
-            {VEHICLE_STRAIGHT_LEFT_P, VEHICLE_STRAIGHT_LEFT_D},
-            {VEHICLE_STRAIGHT_RIGHT_P, VEHICLE_STRAIGHT_RIGHT_D}
-        };
-        const float kp=gains[APP_SPEED_TRIAL160_DIRECTION][0];
-        const float kd=gains[APP_SPEED_TRIAL160_DIRECTION][1];
+        const float kp=s_trial_gain_set ? s_trial_kp : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][0];
+        const float kd=s_trial_gain_set ? s_trial_kd : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][1];
         if (!(kp >= 0.0f && kp <= 10.0f) || !(kd >= 0.0f && kd <= 10.0f)) {
             SpeedTrial_Stop(TRIAL_PREFLIGHT);
             return;
@@ -280,7 +366,12 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
             kd=APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
         }
 #endif
-        if (s_trial_index==0U) s_trial_target_yaw=heading.yaw_deg;
+        if (s_trial_index==0U) {
+            s_trial_target_yaw=heading.yaw_deg;
+#if APP_STRAIGHT_DEBUG_ACTIVE
+            s_trial_target_valid=1U;
+#endif
+        }
         for (i=0U;i<4U;i++)
             if (s_trial_rpm[s_trial_index][i]<limit) limit=s_trial_rpm[s_trial_index][i];
         correction=kp*HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg)
@@ -414,12 +505,16 @@ void AppChassis_SpeedTrialLog(void)
     char line[192];
     uint32_t count, now;
     ChassisZone2CanStatus hold, terminal;
+    now=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
+#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+    if (SpeedTrial_VofaTelemetry(now))
+        return;
+#endif
     if (!s_trial_export_ready || section>6U) return;
     __DMB();
     taskENTER_CRITICAL();
     terminal=s_trial_terminal;
     taskEXIT_CRITICAL();
-    now=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
     if (s_trial_reason==TRIAL_OK && g_vm_test_request && !g_chassis_auto_cut_vm &&
         section>0U && now-s_trial_hold_log_ms>=200U) {
         ChassisAuto_Zone2Read(&hold);

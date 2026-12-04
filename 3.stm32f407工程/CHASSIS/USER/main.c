@@ -362,6 +362,8 @@ static void App_UartRxTask(void *argument)
             g_serial_rx_last = data;
 #if APP_UART_LINK_TEST
             App_UartLinkByte(data);
+#elif APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
+            AppChassis_SpeedTrialVofaByte(data);
 #elif APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
             App_SerialMotionByte(data);
 #endif
