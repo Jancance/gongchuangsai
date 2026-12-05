@@ -1,0 +1,25 @@
+{
+  "sha256": "35d43750e126c839e024a947b8fe6cea411092cc44f20bda094f6715d6b67ec0",
+  "checks": [
+    "captured plan has four points and path 3",
+    "captured route restored",
+    "production route prepares",
+    "existing two corner spins and three translations remain",
+    "last span retains measured route geometry",
+    "last span uses reverse tune",
+    "live axis query uses reverse profile at cruise and stop",
+    "first and middle backward lines also use reverse profile",
+    "existing stationary turn cannot select straight compensation",
+    "terminal continues to be a zero-exit line"
+  ],
+  "duration_ms": 1674,
+  "peak_mm_s": 1144.990234375,
+  "brake_s": 0.9724950790405273,
+  "brake_blend_s": 0.4000000059604645,
+  "route_points": [
+    350.0,
+    240.0,
+    376.5,
+    1200.0
+  ]
+}

@@ -1,0 +1,239 @@
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -1367,9 +1367,23 @@
+         float dy=(in.slot_to[0].y-in.slot_from[0].y)/0.08f;
+         float body_forward=dx*cosf(angle)+dy*sinf(angle);
+         float body_lateral=-dx*sinf(angle)+dy*cosf(angle);
++        const int32_t axis=Zone2MotionReference_StraightDirection(&s_trajectory,s_section,
++            next,next+(int32_t)FUSION_MOTION_FEEDBACK_PERIOD_MS+60);
++        const float observed_deg=axis?s_live_map_heading_deg:pose->heading_deg;
+         float kp,kd,correction,error;
+-        if(fabsf(remainderf(target_deg-pose->heading_deg,360.0f))<=10.0f) {
+-            if(fabsf(body_forward)>1.0f && fabsf(body_lateral)>1.0f) {
++        if(axis) {
++            /* Convert the desired map velocity once using the current HWT heading. */
++            in.measured.yaw=observed_deg*ZONE2_DEG_TO_RAD;
++            in.straight_heading_pd=1U;
++        }
++        if(fabsf(remainderf(target_deg-observed_deg,360.0f))<=10.0f) {
++            if(axis==1 || axis==-1) {
++                kp=axis>0?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
++                kd=axis>0?APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
++            } else if(axis) {
++                kp=axis>0?APP_SPEED_TRIAL160_LEFT_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
++                kd=axis>0?APP_SPEED_TRIAL160_LEFT_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
++            } else if(fabsf(body_forward)>1.0f && fabsf(body_lateral)>1.0f) {
+                 float longitudinal_kp=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
+                 float longitudinal_kd=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
+                 float lateral_kp=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
+@@ -1383,7 +1397,7 @@
+                 kd=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
+             }
+             if(HeadingController_HoldStepRoute(&s_zone2_heading_controller,
+-                target_deg,pose->heading_deg,
++                target_deg,observed_deg,
+                 pose->omega_deg_s,pose->now_ms,kp,kd,(float)APP_SPEED_TRIAL160_HEADING_MAX_RPM,
+                 &correction,&error)==1U) {
+                 in.heading_correction_rpm=correction;
+--- a/CHASSIS/USER/fusion_motion.c
++++ b/CHASSIS/USER/fusion_motion.c
+@@ -130,10 +130,16 @@
+             /* Apply a single signed yaw correction within all four wheels' headroom. */
+             for(i=0U;i<CHASSIS_WHEEL_COUNT;i++)rpm.rpm[i]+=turn_scale*turn_rpm.rpm[i];
+         } else if(input->heading_pd_enabled) {
+-            rpm.rpm[CHASSIS_LEFT_REAR]-=input->heading_correction_rpm;
+-            rpm.rpm[CHASSIS_RIGHT_REAR]+=input->heading_correction_rpm;
+-            rpm.rpm[CHASSIS_LEFT_FRONT]-=input->heading_correction_rpm;
+-            rpm.rpm[CHASSIS_RIGHT_FRONT]+=input->heading_correction_rpm;
++            float yaw_trim=input->heading_correction_rpm;
++            if(input->straight_heading_pd) {
++                float limit=g_fusion_motion_limits.wheel_rpm;
++                for(i=0U;i<CHASSIS_WHEEL_COUNT;i++)limit=fminf(limit,fabsf(rpm.rpm[i]));
++                yaw_trim=limit_signed(yaw_trim,limit);
++            }
++            rpm.rpm[CHASSIS_LEFT_REAR]-=yaw_trim;
++            rpm.rpm[CHASSIS_RIGHT_REAR]+=yaw_trim;
++            rpm.rpm[CHASSIS_LEFT_FRONT]-=yaw_trim;
++            rpm.rpm[CHASSIS_RIGHT_FRONT]+=yaw_trim;
+         }
+     }
+     if(!Chassis_EncodeEmm(&rpm,(uint16_t)g_fusion_motion_limits.wheel_rpm,batch.commands)) return 0U;
+--- a/CHASSIS/USER/fusion_motion.h
++++ b/CHASSIS/USER/fusion_motion.h
+@@ -84,6 +84,7 @@
+     uint32_t reference_complete; /* Nominal duration reached at preparation time. */
+     uint32_t capture_complete; /* Nominal duration reached at pose capture time. */
+     uint32_t stationary_turn; /* Suppress all translation during a planned in-place yaw. */
++    uint32_t straight_heading_pd; /* Limit yaw trim to the slowest wheel on tuned straights. */
+ } FusionMotionFeedbackInput;
+ typedef struct {
+     FusionMotionVector correction; /* Candidate, commit only after a timely complete ACK. */
+--- a/CHASSIS/USER/zone2_motion_reference.c
++++ b/CHASSIS/USER/zone2_motion_reference.c
+@@ -41,15 +41,27 @@
+     return add_scaled((FusionPoint){0,0},d,1.0f/p->lengths[edge]);
+ }
+ 
+-static float edge_speed_cap(FusionPoint unit,float hold_deg)
++/* Allow small endpoint offsets while keeping genuine diagonal profiles separate. */
++static int32_t straight_axis(float forward,float lateral)
++{
++    const float minor_ratio=.08748866f; /* tan(5 degrees) */
++    if(forward!=0.0f && fabsf(lateral)<=minor_ratio*fabsf(forward))
++        return forward>0.0f?1:-1;
++    if(lateral!=0.0f && fabsf(forward)<=minor_ratio*fabsf(lateral))
++        return lateral>0.0f?2:-2;
++    return 0;
++}
++
++static float edge_speed_cap(FusionPoint unit,float hold_deg,uint32_t tuned_line)
+ {
+     float angle=hold_deg*DEG_TO_RAD;
+     float forward=fabsf(unit.x_mm*cosf(angle)+unit.y_mm*sinf(angle));
+     float lateral=fabsf(-unit.x_mm*sinf(angle)+unit.y_mm*cosf(angle));
++    const uint32_t lateral_axis=forward<.0001f || (tuned_line && straight_axis(forward,lateral)==2);
+     float cap=1697.0563f;
+     if(forward>1.0e-6f) cap=fminf(cap,VEHICLE_STRAIGHT_LONGITUDINAL_MM_S/forward);
+     if(lateral>1.0e-6f)
+-        cap=fminf(cap,(forward<.0001f?VEHICLE_STRAIGHT_LATERAL_MM_S:1200.0f)/lateral);
++        cap=fminf(cap,(lateral_axis?VEHICLE_STRAIGHT_LATERAL_MM_S:1200.0f)/lateral);
+     return cap;
+ }
+ 
+@@ -246,22 +258,24 @@
+     return (FusionPoint){radius,radius};
+ }
+ 
+-typedef struct { float peak,rise_blend,fall_blend; } StraightProfile;
++typedef struct { float peak,rise_blend,fall_blend; int32_t direction; } StraightProfile;
+ typedef struct { float acceleration,blend; } RampLimits;
+ 
+ static const StraightProfile *straight_profile(FusionPoint unit,float heading)
+ {
+     static const StraightProfile profiles[]={
+-        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.32f},
+-        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.40f},
+-        {VEHICLE_STRAIGHT_LATERAL_MM_S,.48f,.40f},
+-        {VEHICLE_STRAIGHT_LATERAL_MM_S,.40f,.32f}
++        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.32f,1},
++        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.40f,-1},
++        {VEHICLE_STRAIGHT_LATERAL_MM_S,.48f,.40f,2},
++        {VEHICLE_STRAIGHT_LATERAL_MM_S,.40f,.32f,-2}
+     };
+     const float angle=heading*DEG_TO_RAD,c=cosf(angle),s=sinf(angle);
+     const float forward=unit.x_mm*c+unit.y_mm*s;
+     const float lateral=-unit.x_mm*s+unit.y_mm*c;
+-    if(fabsf(lateral)<.0001f)return &profiles[forward<0.0f?1U:0U];
+-    if(fabsf(forward)<.0001f)return &profiles[lateral<0.0f?3U:2U];
++    const int32_t axis=straight_axis(forward,lateral);
++    uint32_t i;
++    for(i=0U;i<sizeof(profiles)/sizeof(profiles[0]);i++)
++        if(profiles[i].direction==axis)return &profiles[i];
+     return 0;
+ }
+ 
+@@ -349,6 +363,7 @@
+     span->data.line.fall_s=fall;
+     span->data.line.rise_blend_s=rising.blend;
+     span->data.line.fall_blend_s=falling.blend;
++    span->data.line.straight_direction=profile?profile->direction:0;
+     return 1U;
+ }
+ 
+@@ -372,8 +387,8 @@
+     float turn=atan2f(a.x_mm*b.y_mm-a.y_mm*b.x_mm,a.x_mm*b.x_mm+a.y_mm*b.y_mm);
+     float trim=fminf(trim_limit,.4f*fminf(before,after));
+     float exit=after-trim-(node+2U<p->input.count?.4f*after:0.0f);
+-    float cap_a=fminf(edge_speed_cap(a,before_heading),p->input.speed_mm_s[node-1U]);
+-    float cap_b=fminf(edge_speed_cap(b,after_heading),p->input.speed_mm_s[node]);
++    float cap_a=fminf(edge_speed_cap(a,before_heading,0U),p->input.speed_mm_s[node-1U]);
++    float cap_b=fminf(edge_speed_cap(b,after_heading,0U),p->input.speed_mm_s[node]);
+     float yaw=wraps_deg(after_heading-before_heading)*DEG_TO_RAD;
+     FusionPoint ext=body_extent(&p->input.config,before_heading);
+     float cap=fminf(cap_a,cap_b);
+@@ -519,9 +534,9 @@
+             FusionPoint a=add_scaled(in->points[i],u,corners[i].trim);
+             FusionPoint b=add_scaled(in->points[i+1U],u,-corners[i+1U].trim);
+             float heading=edge_heading(p,i,hold,goal);
+-            float length=norm(delta(a,b)),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading));
+             const uint32_t qr_edge=qr_node && (i==qr_node || i+1U==qr_node);
+             const StraightProfile *profile=qr_edge?0:straight_profile(u,heading);
++            float length=norm(delta(a,b)),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading,profile!=0));
+             if(!(profile && fit_s_line(length,corners[i].speed,corners[i+1U].speed,cap,profile,&span)) &&
+                !fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
+                !(qr_edge && fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
+@@ -871,25 +886,42 @@
+     return Zone2MotionReference_TurnTargets(r,section,batch_ms,target_rad,0);
+ }
+ 
++static const Zone2MotionSpan *find_span(const Zone2MotionReference *r,uint32_t section,
++    int32_t elapsed_ms,uint32_t *within)
++{
++    const Zone2MotionSection *s=&r->sections[section];
++    uint32_t i,t=elapsed_ms<0?0U:(uint32_t)elapsed_ms;
++    if(t>s->duration_ms)t=s->duration_ms;
++    for(i=0U;i+1U<s->span_count;i++) {
++        const Zone2MotionSpan *span=&r->spans[s->first_span+i];
++        if(t<span->duration_ms)break;
++        t-=span->duration_ms;
++    }
++    *within=t;
++    return &r->spans[s->first_span+i];
++}
++
++int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *r,uint32_t section,
++    int32_t from_ms,int32_t through_ms)
++{
++    const Zone2MotionSpan *span;
++    uint32_t within;
++    if(!r || section>=r->section_count)return 0;
++    span=find_span(r,section,from_ms,&within);
++    return span->kind==SPAN_S_LINE && span==find_span(r,section,through_ms,&within)?
++        span->data.line.straight_direction:0;
++}
++
+ uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *r,uint32_t section,
+     int32_t elapsed_ms,FusionMotionVector *pose)
+ {
+-    const Zone2MotionSection *s;
+     const Zone2MotionSpan *span;
+     FusionPoint point;
+-    uint32_t i,t;
++    uint32_t t;
+     float heading;
+     if(!r || !pose || section>=r->section_count) return 0U;
+-    s=&r->sections[section];
+-    t=elapsed_ms<0?0U:(uint32_t)elapsed_ms;
+-    if(t>s->duration_ms) t=s->duration_ms;
+-    for(i=0U;i+1U<s->span_count;i++) {
+-        span=&r->spans[s->first_span+i];
+-        if(t<span->duration_ms) break;
+-        t-=span->duration_ms;
+-    }
+-    span=&r->spans[s->first_span+i];
+-    heading=s->hold_rad;
++    span=find_span(r,section,elapsed_ms,&t);
++    heading=r->sections[section].hold_rad;
+     point=sample_span(span,(float)t*.001f,&heading);
+     *pose=(FusionMotionVector){point.x_mm,point.y_mm,heading};
+     return 1U;
+--- a/CHASSIS/USER/zone2_motion_reference.h
++++ b/CHASSIS/USER/zone2_motion_reference.h
+@@ -31,6 +31,7 @@
+             float rise_s,fall_s;
+             float heading_rad;
+             float rise_blend_s,fall_blend_s;
++            int32_t straight_direction;
+         } line;
+         struct { FusionPoint center; float start_rad,delta_rad; } turn;
+     } data;
+@@ -70,6 +71,9 @@
+ /* Previous is the current target until a second moving turn begins in this section. */
+ uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
+     uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
++/* Signed body axis of one tuned straight: +1 forward, -1 reverse, +2 left, -2 right. */
++int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *reference,
++    uint32_t section,int32_t from_ms,int32_t through_ms);
+ uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
+     uint32_t section,int32_t elapsed_ms,FusionMotionVector *pose);
+ 
