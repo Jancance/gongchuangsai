@@ -45,8 +45,8 @@ static float edge_speed_cap(FusionPoint unit,float hold_deg)
     float forward=fabsf(unit.x_mm*cosf(angle)+unit.y_mm*sinf(angle));
     float lateral=fabsf(-unit.x_mm*sinf(angle)+unit.y_mm*cosf(angle));
     float cap=1697.0563f;
-    if(forward>1.0e-6f) cap=fminf(cap,1600.0f/forward);
-    if(lateral>1.0e-6f) cap=fminf(cap,1200.0f/lateral);
+    if(forward>1.0e-6f) cap=fminf(cap,VEHICLE_STRAIGHT_LONGITUDINAL_MM_S/forward);
+    if(lateral>1.0e-6f) cap=fminf(cap,VEHICLE_STRAIGHT_LATERAL_MM_S/lateral);
     return cap;
 }
 
@@ -97,7 +97,8 @@ static float corner_duration(const FusionPoint control[6],float hold_deg,
         duration=fmaxf(duration,sqrtf((q*body_a+wheel_rpm_per_mm_s*arm*a)/limits->wheel_a));
         return fmaxf(duration,powf((q*body_j+wheel_rpm_per_mm_s*arm*j)/limits->wheel_j,1.0f/3.0f));
     }
-    duration=fmaxf(long_bound/1600.0f,lateral_bound/1200.0f);
+    duration=fmaxf(long_bound/VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,
+                    lateral_bound/VEHICLE_STRAIGHT_LATERAL_MM_S);
     duration=fmaxf(duration,norm_bound/1697.0563f);
     duration=fmaxf(duration,sqrtf(accel_bound/REF_ACCEL));
     duration=fmaxf(duration,powf(jerk_bound/REF_JERK,1.0f/3.0f));
@@ -243,17 +244,37 @@ static FusionPoint turning_extent(const FusionConfig *c)
     return (FusionPoint){radius,radius};
 }
 
-static float s_ramp_time(float change)
+typedef struct { float peak,rise_blend,fall_blend; } StraightProfile;
+typedef struct { float acceleration,blend; } RampLimits;
+
+static const StraightProfile *straight_profile(FusionPoint unit,float heading)
 {
-    const float limit=REF_ACCEL/REF_JERK;
-    if(change<=REF_ACCEL*limit) return 2.0f*sqrtf(change/REF_JERK);
-    return change/REF_ACCEL+limit;
+    static const StraightProfile profiles[]={
+        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.32f},
+        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.40f},
+        {VEHICLE_STRAIGHT_LATERAL_MM_S,.48f,.40f},
+        {VEHICLE_STRAIGHT_LATERAL_MM_S,.40f,.32f}
+    };
+    const float angle=heading*DEG_TO_RAD,c=cosf(angle),s=sinf(angle);
+    const float forward=unit.x_mm*c+unit.y_mm*s;
+    const float lateral=-unit.x_mm*s+unit.y_mm*c;
+    if(fabsf(lateral)<.0001f)return &profiles[forward<0.0f?1U:0U];
+    if(fabsf(forward)<.0001f)return &profiles[lateral<0.0f?3U:2U];
+    return 0;
 }
 
-static float s_ramp_distance(float entry,float exit,float peak,float *rise,float *fall)
+static float s_ramp_time(float change,RampLimits limits)
 {
-    *rise=s_ramp_time(peak-entry);
-    *fall=s_ramp_time(peak-exit);
+    if(change<=limits.acceleration*limits.blend)
+        return 2.0f*sqrtf(change*limits.blend/limits.acceleration);
+    return change/limits.acceleration+limits.blend;
+}
+
+static float s_ramp_distance(float entry,float exit,float peak,
+    RampLimits rising,RampLimits falling,float *rise,float *fall)
+{
+    *rise=s_ramp_time(peak-entry,rising);
+    *fall=s_ramp_time(peak-exit,falling);
     return .5f*((entry+peak)*(*rise)+(exit+peak)*(*fall));
 }
 
@@ -278,45 +299,55 @@ static uint32_t fit_qr_line(float length,float entry,float exit,Zone2MotionSpan 
     return 1U;
 }
 
-static void fit_long_line(FusionPoint d,float length,float cap,Zone2MotionSpan *span)
+static uint32_t fit_s_line(float length,float entry,float exit,float cap,
+    const StraightProfile *profile,Zone2MotionSpan *span)
 {
-    const float entry=span->data.line.entry,exit=span->data.line.exit;
     const float minimum=fmaxf(entry,exit);
+    RampLimits rising={REF_ACCEL,REF_ACCEL/REF_JERK},falling=rising;
     float lo=minimum,hi=fminf(cap,LONG_LINE_SPEED),peak,rise,fall,dist,seconds;
     uint32_t i,duration_ms;
-    (void)d;
-    if(length<LONG_LINE_MIN_MM ||
-       hi<=minimum || s_ramp_distance(entry,exit,lo,&rise,&fall)>length) return;
+    if(profile) {
+        /* Retain the measured directional ramps for arbitrary cruise distances. */
+        rising=(RampLimits){profile->peak/(profile->rise_blend+.40f),profile->rise_blend};
+        falling=(RampLimits){profile->peak/(profile->fall_blend+.40f),profile->fall_blend};
+    }
+    if(hi<=minimum || s_ramp_distance(entry,exit,lo,rising,falling,&rise,&fall)>length)
+        return 0U;
 
     /* Find the fastest feasible peak and fit its exact millisecond duration. */
-    if(s_ramp_distance(entry,exit,hi,&rise,&fall)<=length) lo=hi;
+    if(s_ramp_distance(entry,exit,hi,rising,falling,&rise,&fall)<=length) lo=hi;
     else for(i=0U;i<24U;i++) {
         peak=.5f*(lo+hi);
-        if(s_ramp_distance(entry,exit,peak,&rise,&fall)<=length) lo=peak;
+        if(s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall)<=length) lo=peak;
         else hi=peak;
     }
-    dist=s_ramp_distance(entry,exit,lo,&rise,&fall);
-    if(lo<=0.0f) return;
+    dist=s_ramp_distance(entry,exit,lo,rising,falling,&rise,&fall);
+    if(lo<=0.0f) return 0U;
     seconds=rise+fall+(length-dist)/lo;
     duration_ms=(uint32_t)ceilf(seconds*1000.0f);
-    if(duration_ms>=span->duration_ms) return;
     seconds=(float)duration_ms*.001f;
     hi=lo;
     lo=minimum;
     for(i=0U;i<24U;i++) {
         peak=.5f*(lo+hi);
-        dist=s_ramp_distance(entry,exit,peak,&rise,&fall);
+        dist=s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall);
         if(dist+peak*(seconds-rise-fall)<length) lo=peak;
         else hi=peak;
     }
     peak=.5f*(lo+hi);
-    dist=s_ramp_distance(entry,exit,peak,&rise,&fall);
-    if(seconds<rise+fall || fabsf(dist+peak*(seconds-rise-fall)-length)>.005f) return;
+    dist=s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall);
+    if(seconds<rise+fall || fabsf(dist+peak*(seconds-rise-fall)-length)>.005f) return 0U;
     span->kind=SPAN_S_LINE;
+    span->ramp_ms=0U;
     span->duration_ms=duration_ms;
+    span->data.line.entry=entry;
+    span->data.line.exit=exit;
     span->data.line.cruise=peak;
     span->data.line.rise_s=rise;
     span->data.line.fall_s=fall;
+    span->data.line.rise_blend_s=rising.blend;
+    span->data.line.fall_blend_s=falling.blend;
+    return 1U;
 }
 
 static void corner_controls(const FusionPlan *p,uint32_t node,float trim,FusionPoint control[6])
@@ -327,6 +358,54 @@ static void corner_controls(const FusionPlan *p,uint32_t node,float trim,FusionP
         control[i]=add_scaled(c,a,-trim*(float)(3U-i)/3.0f);
         control[3U+i]=add_scaled(c,b,trim*(float)(i+1U)/3.0f);
     }
+}
+
+static FusionPoint sample_blend(const FusionPoint control[6],float u)
+{
+    const float v=1.0f-u;
+    const float basis[6]={v*v*v*v*v,5.0f*u*v*v*v*v,10.0f*u*u*v*v*v,
+        10.0f*u*u*u*v*v,5.0f*u*u*u*u*v,u*u*u*u*u};
+    FusionPoint point={0};
+    uint32_t i;
+    for(i=0U;i<6U;i++) point=add_scaled(point,control[i],basis[i]);
+    return point;
+}
+
+static float blend_progress(float u)
+{
+    return u*u*u*(10.0f+u*(6.0f*u-15.0f));
+}
+
+static uint32_t outer_corner(FusionPoint point)
+{
+    const float far_edge=FIELD_SIZE_MM-FIELD_GRID_SIZE_MM;
+    return (point.x_mm<FIELD_GRID_SIZE_MM || point.x_mm>=far_edge) &&
+           (point.y_mm<FIELD_GRID_SIZE_MM || point.y_mm>=far_edge);
+}
+
+static uint32_t clear_corner_poses(const FusionInput *in,const FusionPoint control[6],
+    float heading,float yaw)
+{
+    const uint32_t steps=64U;
+    const float radius=.5f*norm((FusionPoint){in->config.body_length_mm,in->config.body_width_mm});
+    float center_rate=0.0f,tracking;
+    uint32_t i;
+    for(i=1U;i<6U;i++)
+        center_rate=fmaxf(center_rate,5.0f*norm(delta(control[i-1U],control[i])));
+    /* Bound motion between adjacent sample poses, without using a full-turn box. */
+    tracking=TRACK_MM+(center_rate+radius*1.875f*fabsf(yaw))/(2.0f*(float)steps);
+    for(i=0U;i<=steps;i++) {
+        float u=(float)i/(float)steps;
+        FusionPoint point=sample_blend(control,u);
+        FusionPoint extent=body_extent(&in->config,heading+yaw/DEG_TO_RAD*blend_progress(u));
+        if(!clear_hull(in,&point,1U,extent,tracking))return 0U;
+    }
+    return 1U;
+}
+
+uint32_t Zone2MotionReference_FootprintClear(const FusionInput *in,FusionPoint point,float heading)
+{
+    return clear_hull(in,&point,1U,body_extent(&in->config,heading),0.0f);
 }
 
 static uint32_t controls_in_route_cell(const FusionPoint control[6],FusionPoint corner,uint32_t visited)
@@ -343,7 +422,7 @@ static uint32_t controls_in_route_cell(const FusionPoint control[6],FusionPoint 
 }
 
 static void select_corner(const FusionPlan *p,uint32_t node,float before_heading,float after_heading,
-    uint32_t visited,uint32_t turning_envelope,float trim_limit,Corner *out)
+    uint32_t visited,uint32_t turning_envelope,uint32_t outer_turn,float trim_limit,Corner *out)
 {
     FusionPoint a=direction(p,node-1U),b=direction(p,node);
     FusionPoint control[6];
@@ -364,8 +443,12 @@ static void select_corner(const FusionPlan *p,uint32_t node,float before_heading
        trim<8.0f || exit<CORNER_MIN_EXIT_MM || cap<12.0f) return;
     corner_controls(p,node,trim,control);
     if(visited && !controls_in_route_cell(control,p->input.points[node],visited)) return;
-    if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
-    if(!sweep(&p->input,control,6U,ext,TRACK_MM,7U)) return;
+    if(outer_turn && yaw!=0.0f) {
+        if(!clear_corner_poses(&p->input,control,before_heading,yaw)) return;
+    } else {
+        if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
+        if(!sweep(&p->input,control,6U,ext,TRACK_MM,7U)) return;
+    }
     t=corner_duration(control,before_heading,&p->input.config.geometry,yaw,cap);
     join=visited?5.0f*norm(delta(control[0],control[1])):trim;
     projection_min=projection_max=(control[0].x_mm-p->input.points[node].x_mm)*bisector.x_mm+
@@ -442,7 +525,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     Corner corners[FUSION_POINTS]={0};
     Zone2MotionSpan span={0};
     const FusionInput *in;
-    uint32_t i,n,drop,turn_node,turn_node2,first_moving_turn;
+    uint32_t i,n,drop,turn_node,turn_node2,first_moving_turn,outer_turn;
     float start,hold,goal;
     if(!r) return 0U;
     r->section_count=0U;
@@ -460,6 +543,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(turn_node2 && (!visited || turn_node2>=n || turn_node2<=turn_node ||
                       turn_node2==stop_node || qr_node)) return 0U;
     if(qr_node && (qr_node>=n || (turn_node && turn_node>=qr_node)))return 0U;
+    outer_turn=first_moving_turn && outer_corner(in->points[first_moving_turn]) &&
+        (!turn_node2 || outer_corner(in->points[turn_node2]));
     if(qr_node) {
         const FusionPoint before=direction(p,qr_node-1U),after=direction(p,qr_node);
         if(before.x_mm*after.x_mm+before.y_mm*after.y_mm<.9999f)return 0U;
@@ -476,13 +561,15 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         /* Leave at least 100 mm of a 160 mm QR shim for the 400 mm/s ramp. */
         const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f;
         select_corner(p,i,before,after,visited,
-            (turn_node2 || moving_qr) && i>first_moving_turn,trim_limit,&corners[i]);
+            !outer_turn && (turn_node2 || moving_qr) && i>first_moving_turn,
+            outer_turn,trim_limit,&corners[i]);
     }
     if((turn_node && !corners[turn_node].duration_ms) ||
        (turn_node2 && !corners[turn_node2].duration_ms)) return 0U;
     if(qr_node)corners[qr_node].speed=ZONE2_QR_SPEED_MM_S;
     for(;;) {
         memset(r,0,sizeof(*r));
+        r->outer_turn=outer_turn;
         r->hold_rad=hold*DEG_TO_RAD;
         if(!add_turn(p,r,in->points[0],start,wraps_deg(hold-start))) return 0U;
         drop=0U;
@@ -490,12 +577,13 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             FusionPoint u=direction(p,i);
             FusionPoint a=add_scaled(in->points[i],u,corners[i].trim);
             FusionPoint b=add_scaled(in->points[i+1U],u,-corners[i+1U].trim);
-            FusionPoint d=delta(a,b);
             float heading=edge_heading(p,i,hold,goal);
-            float length=norm(d),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading));
-            if(!fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
-               !((i==qr_node || i+1U==qr_node) && qr_node &&
-                 fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
+            float length=norm(delta(a,b)),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading));
+            const uint32_t qr_edge=qr_node && (i==qr_node || i+1U==qr_node);
+            const StraightProfile *profile=qr_edge?0:straight_profile(u,heading);
+            if(!(profile && fit_s_line(length,corners[i].speed,corners[i+1U].speed,cap,profile,&span)) &&
+               !fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
+               !(qr_edge && fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
                 drop=corners[i+1U].duration_ms?i+1U:i;
                 if(turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
                     drop=i;
@@ -505,7 +593,11 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
                 }
                 break;
             }
-            if(span.ramp_ms || span.kind!=SPAN_LINE)fit_long_line(d,length,cap,&span);
+            if(!profile && !qr_edge && length>=LONG_LINE_MIN_MM) {
+                Zone2MotionSpan faster={0};
+                if(fit_s_line(length,corners[i].speed,corners[i+1U].speed,cap,0,&faster) &&
+                   faster.duration_ms<span.duration_ms) span=faster;
+            }
             span.data.line.from=a;
             span.data.line.to=b;
             span.data.line.heading_rad=heading*DEG_TO_RAD;
@@ -564,6 +656,7 @@ static uint32_t clear_turn_tail(const FusionInput *in,const Zone2MotionReference
 {
     const FusionPoint extent=turning_extent(&in->config);
     uint32_t i,after_turn=0U;
+    if(r->outer_turn)return 1U;
     for(i=0U;i<r->span_count;i++) {
         const Zone2MotionSpan *span=&r->spans[i];
         if(span->kind==SPAN_BLEND && span->data.blend.delta_rad!=0.0f) {
@@ -807,31 +900,26 @@ static float ramp_area(float u)
     return u*u*u*(1.0f-.5f*u);
 }
 
-static float s_ramp_area(float time,float duration,float from,float to)
+static float s_ramp_area(float time,float duration,float blend,float from,float to)
 {
     const float t=fminf(fmaxf(time,0.0f),duration);
-    const float b=fminf(REF_ACCEL/REF_JERK,.5f*duration);
+    const float b=fminf(blend,.5f*duration);
     const float x=fmaxf(0.0f,t-b),y=fmaxf(0.0f,t-(duration-b));
-    const float jerk=copysignf(REF_JERK,to-from);
-    return from*t+jerk*(t*t*t-x*x*x-y*y*y)/6.0f;
+    if(b<=0.0f)return from*t;
+    return from*t+(to-from)*(t*t*t-x*x*x-y*y*y)/(6.0f*b*(duration-b));
 }
 
 static FusionPoint sample_span(const Zone2MotionSpan *span,float t,float *heading)
 {
     float end=(float)span->duration_ms*.001f;
-    float u=t/end,v=1.0f-u;
-    uint32_t i;
+    float u=t/end;
     if(span->kind==SPAN_TURN) {
-        *heading=span->data.turn.start_rad+span->data.turn.delta_rad*u*u*u*(10.0f+u*(6.0f*u-15.0f));
+        *heading=span->data.turn.start_rad+span->data.turn.delta_rad*blend_progress(u);
         return span->data.turn.center;
     }
     if(span->kind==SPAN_BLEND) {
-        const float basis[6]={v*v*v*v*v,5.0f*u*v*v*v*v,10.0f*u*u*v*v*v,
-            10.0f*u*u*u*v*v,5.0f*u*u*u*u*v,u*u*u*u*u};
-        FusionPoint point={0};
-        *heading=span->data.blend.start_rad+span->data.blend.delta_rad*u*u*u*(10.0f+u*(6.0f*u-15.0f));
-        for(i=0U;i<6U;i++) point=add_scaled(point,span->data.blend.control[i],basis[i]);
-        return point;
+        *heading=span->data.blend.start_rad+span->data.blend.delta_rad*blend_progress(u);
+        return sample_blend(span->data.blend.control,u);
     }
     *heading=span->data.line.heading_rad;
     if(t<=0.0f) return span->data.line.from;
@@ -851,8 +939,9 @@ static FusionPoint sample_span(const Zone2MotionSpan *span,float t,float *headin
         const float rise=span->data.line.rise_s,fall=span->data.line.fall_s;
         const float cruise_s=end-rise-fall;
         FusionPoint d=delta(span->data.line.from,span->data.line.to);
-        float s=s_ramp_area(t,rise,entry,cruise)+cruise*fminf(cruise_s,fmaxf(0.0f,t-rise))
-            +s_ramp_area(t-rise-cruise_s,fall,cruise,exit);
+        float s=s_ramp_area(t,rise,span->data.line.rise_blend_s,entry,cruise)
+            +cruise*fminf(cruise_s,fmaxf(0.0f,t-rise))
+            +s_ramp_area(t-rise-cruise_s,fall,span->data.line.fall_blend_s,cruise,exit);
         return add_scaled(span->data.line.from,d,s/norm(d));
     }
     {

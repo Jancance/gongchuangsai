@@ -4,8 +4,10 @@
 #define VEHICLE_FIELD_MODE_NO_RADAR 0U
 #define VEHICLE_FIELD_MODE_VM_CALIBRATION 1U
 #define VEHICLE_FIELD_MODE_STRAIGHT_DEBUG 2U
-#define VEHICLE_FIELD_MODE VEHICLE_FIELD_MODE_STRAIGHT_DEBUG
-/* Straight debug: nominal 2100 mm, 1600 mm/s reference peak.
+#define VEHICLE_FIELD_MODE VEHICLE_FIELD_MODE_NO_RADAR
+#define VEHICLE_STRAIGHT_LONGITUDINAL_MM_S 1600.0f
+#define VEHICLE_STRAIGHT_LATERAL_MM_S 1400.0f
+/* Straight debug: nominal 2100 mm, longitudinal/lateral peaks as above.
  * Direction: 0 forward, 1 reverse, 2 left, 3 right.
  * Heading P in RPM/deg, D in RPM/(deg/s). */
 #define VEHICLE_STRAIGHT_FORWARD_P 2.750f

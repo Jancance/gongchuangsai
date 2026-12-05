@@ -28,6 +28,7 @@ typedef struct {
             FusionPoint from,to;
             float entry,cruise,exit;
             float rise_s,fall_s;
+            float rise_blend_s,fall_blend_s;
             float heading_rad;
         } line;
         struct { FusionPoint center; float start_rad,delta_rad; } turn;
@@ -35,7 +36,7 @@ typedef struct {
 } Zone2MotionSpan;
 
 typedef struct {
-    uint32_t section_count,duration_ms,span_count;
+    uint32_t section_count,duration_ms,span_count,outer_turn;
     float hold_rad;
     Zone2MotionSection sections[ZONE2_MOTION_SECTION_COUNT];
     Zone2MotionSpan spans[ZONE2_MOTION_SPAN_COUNT];
@@ -50,6 +51,7 @@ uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2Motio
 /* Use distinct objects. The caller supplies a valid immutable FusionPlan and
  * static reference storage. On failure section_count is zero. The modeled
  * time includes 160 ms at interior translation stops; real stops are separate. */
+uint32_t Zone2MotionReference_FootprintClear(const FusionInput *in,FusionPoint point,float heading);
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
 uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
     Zone2NavRoute *route);

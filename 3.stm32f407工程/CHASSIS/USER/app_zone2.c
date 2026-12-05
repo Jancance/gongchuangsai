@@ -1097,6 +1097,11 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         next=0;
         end=(int32_t)s_trajectory.sections[s_section].duration_ms;
     }
+    if (s_trajectory.outer_turn &&
+        !Zone2MotionReference_FootprintClear(&s_schedule.plan.input,pose->position,s_live_map_heading_deg)) {
+        reference_fault(__LINE__);
+        return;
+    }
     if (!Zone2MotionReference_Sample(&s_trajectory,s_section,sample,&in.reference)) {
         reference_fault(__LINE__);
         return;
@@ -1105,8 +1110,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     in.committed=s_correction;
     turn=Zone2MotionReference_TurnTargets(&s_trajectory,s_section,next,&turn_target,&previous_turn);
     if(turn && turn_target!=previous_turn && !s_second_turn_released) {
-        /* Both moving blends and their tails have full turning clearance.
-         * Carry a small residual into the second target on schedule. */
+        /* Carry a small residual into the second target on schedule. */
         if(!turn_heading_in_band(previous_turn/ZONE2_DEG_TO_RAD,ZONE2_NEXT_TURN_CARRY_DEG)) {
             waiting_first_turn=1U;
             turn_target=previous_turn;
@@ -1186,17 +1190,17 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         float kp,kd,correction,error;
         if(fabsf(remainderf(target_deg-pose->heading_deg,360.0f))<=10.0f) {
             if(fabsf(body_forward)>1.0f && fabsf(body_lateral)>1.0f) {
-                float longitudinal_kp=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
-                float longitudinal_kd=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
-                float lateral_kp=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
-                float lateral_kd=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
+                float longitudinal_kp=(body_forward>=0.0f)?VEHICLE_STRAIGHT_FORWARD_P:VEHICLE_STRAIGHT_REVERSE_P;
+                float longitudinal_kd=(body_forward>=0.0f)?VEHICLE_STRAIGHT_FORWARD_D:VEHICLE_STRAIGHT_REVERSE_D;
+                float lateral_kp=(body_lateral>=0.0f)?VEHICLE_STRAIGHT_LEFT_P:VEHICLE_STRAIGHT_RIGHT_P;
+                float lateral_kd=(body_lateral>=0.0f)?VEHICLE_STRAIGHT_LEFT_D:VEHICLE_STRAIGHT_RIGHT_D;
                 kp=fmaxf(longitudinal_kp,lateral_kp);kd=fmaxf(longitudinal_kd,lateral_kd);
             } else if(fabsf(body_forward)>=fabsf(body_lateral)) {
-                kp=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;
-                kd=(body_forward>=0.0f)?APP_SPEED_TRIAL160_FORWARD_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_HEADING_KD_RPM_PER_DPS;
+                kp=(body_forward>=0.0f)?VEHICLE_STRAIGHT_FORWARD_P:VEHICLE_STRAIGHT_REVERSE_P;
+                kd=(body_forward>=0.0f)?VEHICLE_STRAIGHT_FORWARD_D:VEHICLE_STRAIGHT_REVERSE_D;
             } else {
-                kp=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_RIGHT_HEADING_KP_RPM_PER_DEG;
-                kd=(body_lateral>=0.0f)?APP_SPEED_TRIAL160_LEFT_HEADING_KD_RPM_PER_DPS:APP_SPEED_TRIAL160_RIGHT_HEADING_KD_RPM_PER_DPS;
+                kp=(body_lateral>=0.0f)?VEHICLE_STRAIGHT_LEFT_P:VEHICLE_STRAIGHT_RIGHT_P;
+                kd=(body_lateral>=0.0f)?VEHICLE_STRAIGHT_LEFT_D:VEHICLE_STRAIGHT_RIGHT_D;
             }
             if(HeadingController_HoldStepRoute(&s_zone2_heading_controller,
                 target_deg,pose->heading_deg,
