@@ -387,10 +387,10 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
     AppHeadingSource heading;
     uint32_t i, profile;
     int32_t trim=0;
-#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 0U || \
+    APP_SPEED_TRIAL160_DIRECTION == 3U || \
     (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
-    const int32_t lateral_direction=APP_SPEED_TRIAL160_DIRECTION==3U ? -1 : 1;
-    int32_t forward_rpm=0;
+    int32_t path_rpm=0;
 #endif
     if (!status->ready) return;
     if (s_trial_index==batch_count && status->zero_confirmed) {
@@ -437,14 +437,16 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
             if (s_trial_rpm[s_trial_index][i]<limit) limit=s_trial_rpm[s_trial_index][i];
         heading_error=HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg);
         correction=kp*heading_error-kd*heading.rate_dps;
-#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 0U || \
+    APP_SPEED_TRIAL160_DIRECTION == 3U || \
     (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
-        /* Keep lateral translation aligned to the starting heading. */
+        /* Keep translation aligned to the starting heading. */
         {
             const uint16_t *base=s_trial_rpm[s_trial_index];
             float mean_rpm=0.25f*(float)(base[0]+base[1]+base[2]+base[3]);
-            float forward=-(float)lateral_direction*mean_rpm*sinf(heading_error*0.01745329252f);
-            forward_rpm=(int32_t)(forward+(forward<0.0f ? -0.5f : 0.5f));
+            float offset=mean_rpm*sinf(heading_error*0.01745329252f);
+            if (APP_SPEED_TRIAL160_DIRECTION==2U) offset=-offset;
+            path_rpm=(int32_t)(offset+(offset<0.0f ? -0.5f : 0.5f));
         }
 #endif
 #if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_YAW_FEEDFORWARD && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120 && !APP_STRAIGHT_DEBUG_ACTIVE
@@ -477,26 +479,28 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
         commands[i].direction=(uint8_t)(g_chassis_forward_direction[i]^reverse);
         commands[i].speed_raw=(uint16_t)rpm;
     }
-#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 0U || \
+    APP_SPEED_TRIAL160_DIRECTION == 3U || \
     (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
-    if (forward_rpm) {
-        /* The 1400 mm/s reference peaks at 347 RPM before heading trim. */
-        const int32_t cap=347+(int32_t)APP_SPEED_TRIAL160_HEADING_MAX_RPM;
+    if (path_rpm) {
+        /* For 1400 mm/s lateral motion the reference peaks at 347 RPM. */
+        const int32_t cap=APP_SPEED_TRIAL160_DIRECTION==0U ? (int32_t)APP_SPEED_TRIAL160_MAX_RPM :
+            347+(int32_t)APP_SPEED_TRIAL160_HEADING_MAX_RPM;
         int32_t low=-cap, high=cap;
         for (i=0U;i<4U;i++) {
             int32_t rpm=(int32_t)commands[i].speed_raw;
-            uint32_t opposing=(i==1U || i==2U) ^ (lateral_direction<0);
+            uint32_t opposing=(i==1U || i==2U) ^ (APP_SPEED_TRIAL160_DIRECTION==3U);
             int32_t minimum=opposing ? rpm-cap : -rpm;
             int32_t maximum=opposing ? rpm : cap-rpm;
             if (minimum>low) low=minimum;
             if (maximum<high) high=maximum;
         }
-        if (forward_rpm<low) forward_rpm=low;
-        if (forward_rpm>high) forward_rpm=high;
+        if (path_rpm<low) path_rpm=low;
+        if (path_rpm>high) path_rpm=high;
         for (i=0U;i<4U;i++) {
             int32_t rpm=(int32_t)commands[i].speed_raw;
-            uint32_t opposing=(i==1U || i==2U) ^ (lateral_direction<0);
-            rpm+=opposing ? -forward_rpm : forward_rpm;
+            uint32_t opposing=(i==1U || i==2U) ^ (APP_SPEED_TRIAL160_DIRECTION==3U);
+            rpm+=opposing ? -path_rpm : path_rpm;
             commands[i].speed_raw=(uint16_t)rpm;
         }
     }
