@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include "app_entry.h"
 #include "heading_controller.h"
@@ -21,7 +22,22 @@ static const uint16_t s_trial_rpm[][4] = {
 #if APP_STRAIGHT_DEBUG_ACTIVE
 /* Nominal 2100 mm straight debug references. */
 #if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL
-/* Left straight trial at 1400 mm/s, from straight210-left140/precheck.m. */
+/* Left straight trial at 1400 mm/s with the softer braking reference. */
+    {  1,  2,  3,  4}, {  6,  8, 11, 14}, { 17, 20, 24, 28},
+    { 32, 37, 42, 48}, { 53, 60, 66, 73}, { 80, 87, 95,103},
+    {110,118,126,134}, {142,150,158,166}, {174,182,189,197},
+    {205,213,221,229}, {237,245,252,260}, {267,275,281,288},
+    {294,300,305,310}, {315,319,323,327}, {331,334,337,339},
+    {341,343,344,346}, {346,347,347,347}, {347,347,347,347},
+    {347,347,347,347}, {347,347,347,346}, {345,343,342,339},
+    {336,333,329,325}, {321,316,310,304}, {298,291,284,277},
+    {269,260,252,243}, {234,226,217,208}, {200,191,182,174},
+    {165,156,148,139}, {130,122,113,104}, { 96, 87, 79, 71},
+    { 63, 56, 49, 43}, { 37, 32, 27, 22}, { 18, 14, 11,  8},
+    {  6,  4,  2,  1}, {  0,  0,  0,  0}, {  0,  0,  0,  0},
+    {  0,  0,  0,  0},
+#elif APP_SPEED_TRIAL160_DIRECTION == 3U
+/* Right 1400 mm/s with a soft acceleration ramp and brake tail. */
     {  1,  2,  4,  6}, {  8, 11, 14, 18}, { 22, 27, 32, 37},
     { 43, 49, 56, 63}, { 71, 79, 87, 96}, {104,113,122,130},
     {139,148,156,165}, {174,182,191,200}, {208,217,226,234},
@@ -29,11 +45,11 @@ static const uint16_t s_trial_rpm[][4] = {
     {325,329,333,336}, {339,342,343,345}, {346,347,347,347},
     {347,347,347,347}, {347,347,347,347}, {347,347,347,347},
     {347,347,347,347}, {347,347,347,347}, {347,347,346,345},
-    {343,339,335,330}, {324,318,310,301}, {292,282,271,260},
-    {250,239,228,217}, {206,195,184,174}, {163,152,141,130},
-    {119,109, 98, 87}, { 76, 65, 55, 46}, { 37, 30, 23, 17},
-    { 12,  8,  5,  2}, {  1,  0,  0,  0}, {  0,  0,  0,  0},
-    {  0,  0,  0,  0},
+    {342,338,334,328}, {319,313,305,295}, {283,273,262,252},
+    {241,230,219,209}, {197,187,176,166}, {154,143,133,122},
+    {115,104, 95, 85}, { 81, 72, 63, 56}, { 50, 45, 38, 33},
+    { 27, 22, 18, 14}, { 11,  8,  6,  4}, {  3,  2,  1,  0},
+    {  0,  0,  0,  0}, {  0,  0,  0,  0},
 #else
     {  3,  5,  9, 14}, { 19, 26, 34, 43}, { 52, 63, 75, 87},
     { 99,112,124,136}, {149,161,174,186}, {198,211,223,236},
@@ -41,13 +57,13 @@ static const uint16_t s_trial_rpm[][4] = {
     {378,383,388,392}, {394,396,397,397}, {397,397,397,397},
     {397,397,397,397}, {397,397,397,397},
 #if APP_SPEED_TRIAL160_DIRECTION == 0U
-/* Forward soft braking, from straight210-soft-brake/precheck.m. */
-    {397,397,397,397},
-    {396,396,394,392}, {390,386,382,378}, {372,366,359,352},
-    {344,335,325,315}, {304,293,282,271}, {260,249,238,227},
-    {216,205,194,183}, {172,161,150,139}, {128,117,106, 95},
-    { 84, 74, 64, 55}, { 47, 39, 32, 26}, { 20, 16, 11,  8},
-    {  5,  3,  1,  1}, {  0,  0,  0,  0}, {  0,  0,  0,  0},
+/* Forward 1600 mm/s reference with a softer low-speed brake tail. */
+    {397,397,397,397}, {396,396,394,392}, {390,386,382,378},
+    {370,364,357,350}, {339,330,320,310}, {299,288,277,266},
+    {256,245,234,223}, {212,201,190,179}, {168,157,146,135},
+    {125,114,104, 94}, { 85, 76, 67, 60}, { 53, 47, 39, 34},
+    { 28, 25, 19, 15}, { 12,  9,  7,  5}, {  4,  2,  2,  1},
+    {  1,  0,  0,  0}, {  0,  0,  0,  0}, {  0,  0,  0,  0},
 #elif APP_SPEED_TRIAL160_DIRECTION == 1U
 /* Reverse soft braking, from straight210-reverse-soft-brake/precheck.m. */
     {397,396,395,394}, {392,389,386,383}, {379,375,370,364},
@@ -371,6 +387,11 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
     AppHeadingSource heading;
     uint32_t i, profile;
     int32_t trim=0;
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+    (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
+    const int32_t lateral_direction=APP_SPEED_TRIAL160_DIRECTION==3U ? -1 : 1;
+    int32_t forward_rpm=0;
+#endif
     if (!status->ready) return;
     if (s_trial_index==batch_count && status->zero_confirmed) {
         SpeedTrial_Stop(TRIAL_OK);
@@ -384,7 +405,7 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
     profile=s_trial_index<batch_count && (s_trial_index || status->zero_confirmed);
     if (profile) {
         uint32_t limit=APP_SPEED_TRIAL160_HEADING_MAX_RPM;
-        float correction;
+        float correction, heading_error;
 #if APP_STRAIGHT_DEBUG_ACTIVE
         const float kp=s_trial_gain_set ? s_trial_kp : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][0];
         const float kd=s_trial_gain_set ? s_trial_kd : s_trial_default_gains[APP_SPEED_TRIAL160_DIRECTION][1];
@@ -414,8 +435,18 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
         }
         for (i=0U;i<4U;i++)
             if (s_trial_rpm[s_trial_index][i]<limit) limit=s_trial_rpm[s_trial_index][i];
-        correction=kp*HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg)
-            -kd*heading.rate_dps;
+        heading_error=HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg);
+        correction=kp*heading_error-kd*heading.rate_dps;
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+    (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
+        /* Keep lateral translation aligned to the starting heading. */
+        {
+            const uint16_t *base=s_trial_rpm[s_trial_index];
+            float mean_rpm=0.25f*(float)(base[0]+base[1]+base[2]+base[3]);
+            float forward=-(float)lateral_direction*mean_rpm*sinf(heading_error*0.01745329252f);
+            forward_rpm=(int32_t)(forward+(forward<0.0f ? -0.5f : 0.5f));
+        }
+#endif
 #if APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL && VEHICLE_SPEED_TRIAL160_LEFT_YAW_FEEDFORWARD && !VEHICLE_SPEED_TRIAL_LATERAL_PEAK120 && !APP_STRAIGHT_DEBUG_ACTIVE
         /* Batches 7-11 counter the repeatable left yaw before it builds. */
         if (s_trial_index>=6U && s_trial_index<=10U) {
@@ -446,6 +477,30 @@ static void SpeedTrial_Drive(const ChassisZone2CanStatus *status,uint32_t now)
         commands[i].direction=(uint8_t)(g_chassis_forward_direction[i]^reverse);
         commands[i].speed_raw=(uint16_t)rpm;
     }
+#if APP_STRAIGHT_DEBUG_ACTIVE && (APP_SPEED_TRIAL160_DIRECTION == 3U || \
+    (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL))
+    if (forward_rpm) {
+        /* The 1400 mm/s reference peaks at 347 RPM before heading trim. */
+        const int32_t cap=347+(int32_t)APP_SPEED_TRIAL160_HEADING_MAX_RPM;
+        int32_t low=-cap, high=cap;
+        for (i=0U;i<4U;i++) {
+            int32_t rpm=(int32_t)commands[i].speed_raw;
+            uint32_t opposing=(i==1U || i==2U) ^ (lateral_direction<0);
+            int32_t minimum=opposing ? rpm-cap : -rpm;
+            int32_t maximum=opposing ? rpm : cap-rpm;
+            if (minimum>low) low=minimum;
+            if (maximum<high) high=maximum;
+        }
+        if (forward_rpm<low) forward_rpm=low;
+        if (forward_rpm>high) forward_rpm=high;
+        for (i=0U;i<4U;i++) {
+            int32_t rpm=(int32_t)commands[i].speed_raw;
+            uint32_t opposing=(i==1U || i==2U) ^ (lateral_direction<0);
+            rpm+=opposing ? -forward_rpm : forward_rpm;
+            commands[i].speed_raw=(uint16_t)rpm;
+        }
+    }
+#endif
     if (ChassisAuto_Zone2SubmitAt(TRIAL_RUN_ID,status->session,status->ack_generation+1U,
                                 status->next_batch_ms,commands)) {
         for (i=0U;i<4U;i++) s_trial_pending_commands[i]=commands[i];
@@ -586,7 +641,7 @@ void AppChassis_SpeedTrialLog(void)
     static uint32_t section, cursor;
 #if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
     static uint32_t status_cursor, fault_sent;
-#if APP_SPEED_TRIAL160_DIRECTION == 0U
+#if APP_SPEED_TRIAL160_DIRECTION == 0U || (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL)
     static uint32_t load_cursor;
 #endif
 #endif
@@ -648,7 +703,7 @@ void AppChassis_SpeedTrialLog(void)
             if (App_DebugSendString(line)==1U) status_cursor++;
             return;
         }
-#if APP_SPEED_TRIAL160_DIRECTION == 0U
+#if APP_SPEED_TRIAL160_DIRECTION == 0U || (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL)
         {
             ChassisLoadRecord sample;
             ChassisLoadStatistics load;
@@ -732,7 +787,7 @@ void AppChassis_SpeedTrialLog(void)
 #if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
         if (section==7U) {
             status_cursor=fault_sent=0U;
-#if APP_SPEED_TRIAL160_DIRECTION == 0U
+#if APP_SPEED_TRIAL160_DIRECTION == 0U || (APP_SPEED_TRIAL160_DIRECTION == 2U && VEHICLE_SPEED_TRIAL160_LEFT_SOFT_ACCEL)
             load_cursor=0U;
 #endif
             section=0U;
