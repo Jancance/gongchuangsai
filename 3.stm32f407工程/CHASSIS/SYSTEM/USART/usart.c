@@ -5,7 +5,13 @@
 #include "queue.h"
 
 /* 当前只允许任务A提交请求，中断负责逐字节发送 */
-static uint8_t g_tx_buffer[APP_SERIAL_MOTION_CONTROL ? 768U : 64U];
+#if APP_SERIAL_MOTION_CONTROL
+static uint8_t g_tx_buffer[768U];
+#elif APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+static uint8_t g_tx_buffer[160U];
+#else
+static uint8_t g_tx_buffer[64U];
+#endif
 static volatile uint16_t g_tx_length = 0U;
 static volatile uint16_t g_tx_position = 0U;
 /* 接收中断写入，任务A读取 */

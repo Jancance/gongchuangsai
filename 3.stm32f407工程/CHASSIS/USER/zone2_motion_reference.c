@@ -14,6 +14,7 @@
 #define TRACK_MM 2.0f
 #define EDGE_TRACK_MM 1.0f
 #define EDGE_LENGTH_MM 5.0f
+#define QR_CORNER_TRIM_LIMIT_MM 60.0f
 #define CORNER_MIN_EXIT_MM (12.0f*(REF_BATCH_S+36.0f*REF_BATCH_S/2.0f)+TRACK_MM)
 
 typedef struct { float trim,speed; uint32_t duration_ms; } Corner;
@@ -438,16 +439,19 @@ static void select_corner(const FusionPlan *p,uint32_t node,float before_heading
     float cap=fminf(cap_a,cap_b);
     FusionPoint bisector=add_scaled(a,b,1.0f);
     float join,t,projection,projection_min,projection_max;
-    uint32_t ticks,i;
+    uint32_t ticks,i,attempt;
     if(fabsf(turn)<1.0e-6f*DEG_TO_RAD || fabsf(turn)>150.0f*DEG_TO_RAD ||
        trim<8.0f || exit<CORNER_MIN_EXIT_MM || cap<12.0f) return;
-    corner_controls(p,node,trim,control);
-    if(visited && !controls_in_route_cell(control,p->input.points[node],visited)) return;
-    if(outer_turn && yaw!=0.0f) {
-        if(!clear_corner_poses(&p->input,control,before_heading,yaw)) return;
-    } else {
-        if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
-        if(!sweep(&p->input,control,6U,ext,TRACK_MM,7U)) return;
+    if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
+    for(attempt=0U;;attempt++) {
+        corner_controls(p,node,trim,control);
+        if((!visited || controls_in_route_cell(control,p->input.points[node],visited)) &&
+           (outer_turn && yaw!=0.0f?clear_corner_poses(&p->input,control,before_heading,yaw):
+            sweep(&p->input,control,6U,ext,TRACK_MM,7U))) break;
+        /* An off-center radar waypoint may leave room for a smaller fixed-heading blend. */
+        if(attempt || !visited || yaw!=0.0f || trim_limit==QR_CORNER_TRIM_LIMIT_MM ||
+           trim<16.0f) return;
+        trim*=.5f;
     }
     t=corner_duration(control,before_heading,&p->input.config.geometry,yaw,cap);
     join=visited?5.0f*norm(delta(control[0],control[1])):trim;
@@ -559,7 +563,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         float after=edge_heading(p,i,hold,goal);
         const uint32_t moving_qr=turn_node && qr_node;
         /* Leave at least 100 mm of a 160 mm QR shim for the 400 mm/s ramp. */
-        const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f;
+        const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?
+            QR_CORNER_TRIM_LIMIT_MM:160.0f;
         select_corner(p,i,before,after,visited,
             !outer_turn && (turn_node2 || moving_qr) && i>first_moving_turn,
             outer_turn,trim_limit,&corners[i]);

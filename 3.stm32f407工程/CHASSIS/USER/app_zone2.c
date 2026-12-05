@@ -4,6 +4,7 @@
 #include "app_zone2.h"
 #include "app_can_diagnostics.h"
 #include "app_odometry.h"
+#include "app_serial_internal.h"
 #include "boot_ready_link.h"
 #include "buzzer.h"
 #include "can.h"
@@ -200,7 +201,12 @@ void BootReady_BeepStep(void)
         g_boot_app_init_done=0U;s_boot_beeped=0U;
         s_boot_last_sequence=0U;s_boot_rx_length=0U;
     }
+#if APP_ZONE2_CHASSIS_ONLY
+    g_boot_app_init_done=(selected==1U || selected==2U) && g_safety_ready &&
+        g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;
+#else
     BootReady_LinkPoll((uint32_t)xTaskGetTickCount());
+#endif
     if(g_boot_app_init_done && !s_boot_beeped){Buzzer_Start(1U);s_boot_beeped=1U;}
 }
 volatile Zone2Phase g_zone2_phase;
@@ -484,6 +490,62 @@ static uint32_t now_ms(void)
 {
     return (uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
 }
+
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+void AppZone2_StatusTelemetry(void)
+{
+    static uint32_t last_ms;
+    const uint32_t now=now_ms();
+    uint32_t phase,schedule,zone,leg,section=0U,fault,path,line,can_state,can_cause;
+    uint32_t sequence,start,goal,status,pose_valid=0U,sample_ms=0U;
+    int32_t x=0,y=0,yaw=0;
+    char frame[160];
+    int length;
+    if(now-last_ms<100U)return;
+    last_ms=now;
+
+    /* Task A reads a short snapshot. Formatting and TX run outside the critical section. */
+    taskENTER_CRITICAL();
+    phase=g_zone2_phase;
+    schedule=s_schedule.phase;
+    zone=s_zone_locked?s_zone_locked:s_schedule.start_id;
+    leg=s_schedule.leg;
+#if APP_ZONE2_NAV_MOTION_ENABLE
+    section=s_section;
+#endif
+    fault=g_zone2_fault;
+    path=fault?g_zone2_path_error:s_schedule.error;
+    line=g_zone2_reference_fault_line;
+    can_state=g_chassis_auto_state;
+    can_cause=g_chassis_auto_cause;
+    sequence=s_schedule.reply.path.request_sequence;
+    start=s_schedule.reply.path.start;
+    goal=s_schedule.reply.path.goal;
+    status=s_schedule.reply.path.status;
+#if APP_ZONE2_POSE_TRACE_ENABLE
+    if(g_zone2_pose_trace.count) {
+        const Zone2PoseTraceRecord record=g_zone2_pose_trace.records[g_zone2_pose_trace.count-1U];
+        sample_ms=record.source_ms;
+        if((record.meta&ZONE2_TRACE_VALID) && now_ms()-sample_ms<=ZONE2_POSE_MS) {
+            pose_valid=1U;
+            x=record.x_decimm;
+            y=record.y_decimm;
+            yaw=record.yaw_centideg;
+        }
+    }
+#endif
+    taskEXIT_CRITICAL();
+
+    length=snprintf(frame,sizeof(frame),
+        "Z2,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%ld,%ld,%ld\r\n",
+        (unsigned long)now,(unsigned long)zone,(unsigned long)phase,(unsigned long)schedule,
+        (unsigned long)leg,(unsigned long)section,(unsigned long)fault,(unsigned long)path,
+        (unsigned long)line,(unsigned long)can_state,(unsigned long)can_cause,
+        (unsigned long)sequence,(unsigned long)start,(unsigned long)goal,(unsigned long)status,
+        (unsigned long)pose_valid,(unsigned long)sample_ms,(long)x,(long)y,(long)yaw);
+    if(length>0 && (uint32_t)length<sizeof(frame))(void)App_DebugSendString(frame);
+}
+#endif
 
 static uint32_t newer(uint32_t stamp,uint32_t anchor)
 {
@@ -786,7 +848,7 @@ static uint32_t healthy(uint32_t caller)
  raw[0]=g_safety_fault;raw[1]=g_rtos_fault;raw[2]=g_can_ctrl_fault_latched;
  raw[3]=g_can_test_result;raw[4]=g_chassis_auto_cut_vm;
 #if APP_ZONE2_MISSION_ENABLE
- parallel=RegionDispatch_HealthSnapshot(region);
+ if(!APP_ZONE2_CHASSIS_ONLY)parallel=RegionDispatch_HealthSnapshot(region);
 #endif
  for(i=0U;i<5U;i++)if(i==3U?raw[i]>1U:raw[i]!=0U)mask|=1UL<<i;
  if(parallel)mask|=32U;
@@ -810,7 +872,7 @@ static void stop_failed_navigation(void)
 #if APP_ZONE2_MISSION_ENABLE
     /* Keep real wheel polling while the arm still owns the common VM.
      * Active navigation must use the existing STOP path. */
-    if (!g_chassis_auto_active && g_startup_axes_vm_request &&
+    if (!APP_ZONE2_CHASSIS_ONLY && !g_chassis_auto_active && g_startup_axes_vm_request &&
         (g_chassis_auto_state==CHASSIS_AUTO_IDLE || g_chassis_auto_state==CHASSIS_AUTO_DONE) &&
         !g_chassis_auto_cut_vm && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched)
         return;
@@ -838,7 +900,7 @@ static void fail_at(Zone2Fault reason,uint32_t reference_line)
         g_source_body_step_request=0U;
         g_source_align_chain_active=0U;
     }
-    (void)RegionDispatch_StopActive();
+    if(!APP_ZONE2_CHASSIS_ONLY)(void)RegionDispatch_StopActive();
 #if APP_ZONE2_RADAR_NAV_ENABLE
     s_qr_window_known=s_qr_window_open=0U;
     s_qr_pending_code[0]=0;
@@ -1253,8 +1315,12 @@ static void finish_navigation(void)
 #if APP_ZONE2_MISSION_ENABLE
     g_zone2_mission_trace.return_ms=now_ms();
     taskENTER_CRITICAL();
-    s_mission.page1_pending=1U;
-    g_zone2_phase=ZONE2_MISSION_DONE;
+    if(APP_ZONE2_CHASSIS_ONLY) {
+        g_zone2_phase=ZONE2_DONE;
+    } else {
+        s_mission.page1_pending=1U;
+        g_zone2_phase=ZONE2_MISSION_DONE;
+    }
     taskEXIT_CRITICAL();
 #else
     g_zone2_phase=ZONE2_DONE;
@@ -2081,12 +2147,12 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
         return;
     }
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
-    if(s_schedule.leg==arriving_leg) {
+    if(!APP_ZONE2_CHASSIS_ONLY && s_schedule.leg==arriving_leg) {
         accept_return_qr_code(now);
         release_to_prepare(can);
         return;
     }
-    if(arriving_leg<=1U && s_schedule.leg==2U) {
+    if(!APP_ZONE2_CHASSIS_ONLY && arriving_leg<=1U && s_schedule.leg==2U) {
         taskENTER_CRITICAL();
         s_qr_window_known=s_qr_window_open=0U;
         s_qr_pending_code[0]=0;
@@ -2107,6 +2173,10 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     g_zone2_stop_pose_ms=pose->sample_ms;
 #if APP_ZONE2_MISSION_ENABLE
     g_zone2_mission_trace.navigation[s_schedule.leg-1U].end_ms=now;
+#if APP_ZONE2_CHASSIS_ONLY
+    if (s_schedule.phase==ZONE2_SCHEDULE_DONE) finish_navigation();
+    else release_to_prepare(can);
+#else
     if (s_schedule.leg==1U) {
 #if APP_ZONE2_RADAR_NAV_ENABLE
         release_to_prepare(can);
@@ -2129,6 +2199,7 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     } else if (!offer_station(now,pose,s_schedule.leg-1U,0U)) {
         fail(ZONE2_FAULT_STATION);
     }
+#endif
 #else
     if (s_schedule.phase==ZONE2_SCHEDULE_DONE) {
         finish_navigation();
@@ -2169,7 +2240,8 @@ uint32_t AppZone2_CanPermit(uint32_t slot_ms)
     if (g_zone2_phase!=ZONE2_ZERO && g_zone2_phase!=ZONE2_TRACK &&
         g_zone2_phase!=ZONE2_SECTION_ZERO
 #if APP_ZONE2_MISSION_ENABLE
-        && !(g_zone2_phase==ZONE2_STATION_WAIT && SourceBodyStep_WheelWindow())
+        && !(!APP_ZONE2_CHASSIS_ONLY && g_zone2_phase==ZONE2_STATION_WAIT &&
+             SourceBodyStep_WheelWindow())
 #endif
         ) return 0U;
     ChassisAuto_Zone2Read(&can);
@@ -2231,12 +2303,12 @@ void AppZone2_Step(void)
             s_radar_configured=RadarObserver_ConfigureCompetition((uint8_t)s_zone_locked);
         radar_ready=s_radar_configured && RadarObserver_IsReadyForZone(s_zone_locked);
 #endif
-        if (s_startup_axes_started && g_startup_axes_state>=5U) {
+        if (!APP_ZONE2_CHASSIS_ONLY && s_startup_axes_started && g_startup_axes_state>=5U) {
             fail(ZONE2_FAULT_HEALTH); return;
         }
         if (g_can_test_result==1U && g_safety_ready && s_zone_locked &&
             !g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched) {
-            /* Prime opens real wheel feedback while inactive; motion begins only after homing. */
+            /* Prime opens real wheel feedback while the chassis is inactive. */
             if (!s_primed) {
                 if (!ChassisAuto_Zone2Prime(ZONE2_RUN_ID)) {
                     fail(ZONE2_FAULT_BACKEND);
@@ -2244,24 +2316,26 @@ void AppZone2_Step(void)
                 }
                 s_primed=1U;
             }
-            if (!s_startup_axes_started) {
-                if (!StartupAxes_Begin()) { fail(ZONE2_FAULT_HEALTH); return; }
-                s_startup_axes_started=1U;
-            }
-            if (!StartupAxes_Holding()) return;
+            if (!APP_ZONE2_CHASSIS_ONLY) {
+                if (!s_startup_axes_started) {
+                    if (!StartupAxes_Begin()) { fail(ZONE2_FAULT_HEALTH); return; }
+                    s_startup_axes_started=1U;
+                }
+                if (!StartupAxes_Holding()) return;
 #if APP_ZONE2_MISSION_ENABLE
-            {
-                uint32_t ready=RegionDispatch_StartupReferencesReady();
-                if(ready==2U){fail(ZONE2_FAULT_HEALTH);return;}
-                if(ready!=1U)return;
-            }
+                {
+                    uint32_t ready=RegionDispatch_StartupReferencesReady();
+                    if(ready==2U){fail(ZONE2_FAULT_HEALTH);return;}
+                    if(ready!=1U)return;
+                }
 #endif
+            }
 #if APP_ZONE2_RADAR_NAV_ENABLE
             if(!radar_ready)return;
 #endif
             if (!Zone2NavSchedule_Start(&s_schedule,ZONE2_RUN_ID,(uint8_t)s_zone_locked,
                 VEHICLE_MAP_VERSION,true,&s_config,2000.0f)) {
-                StartupAxes_Cancel();
+                if(!APP_ZONE2_CHASSIS_ONLY)StartupAxes_Cancel();
                 fail(ZONE2_FAULT_PATH);
                 return;
             }
@@ -2289,12 +2363,13 @@ void AppZone2_Step(void)
         return;
     }
 #endif
-    if (g_zone2_phase!=ZONE2_STATION_WAIT)
+    if (APP_ZONE2_CHASSIS_ONLY || g_zone2_phase!=ZONE2_STATION_WAIT)
 #endif
         schedule_phase=Zone2NavSchedule_Poll(&s_schedule,observed?&pose:0,now);
 #if APP_ZONE2_MISSION_ENABLE
     else schedule_phase=s_schedule.phase;
-    if ((g_zone2_phase==ZONE2_STATION_WAIT || g_zone2_phase==ZONE2_PREPARE) &&
+    if (!APP_ZONE2_CHASSIS_ONLY &&
+        (g_zone2_phase==ZONE2_STATION_WAIT || g_zone2_phase==ZONE2_PREPARE) &&
         RegionDispatch_SourceDepartureCommitted()) {
         g_zone2_departure_prepare.leg=s_schedule.leg;
         g_zone2_departure_prepare.app_phase=g_zone2_phase;
@@ -2311,7 +2386,7 @@ void AppZone2_Step(void)
 #endif
         g_zone2_departure_prepare.ms=now;
     }
-    if (g_zone2_phase==ZONE2_STATION_WAIT) {
+    if (!APP_ZONE2_CHASSIS_ONLY && g_zone2_phase==ZONE2_STATION_WAIT) {
         if (!current_map()) { fail(ZONE2_FAULT_PATH); return; }
         wait_at_station(&can,&pose,&heading,observed,now);
         return;
@@ -2403,7 +2478,8 @@ void AppZone2_Step(void)
         if(!g_zone2_mission_trace.navigation[s_schedule.leg].start_ms)
 #endif
             g_zone2_mission_trace.navigation[s_schedule.leg].start_ms=now;
-        if(s_schedule.leg==2U || s_schedule.leg==5U)g_region_source_departure_nav_begin_ms=now_ms();
+        if(!APP_ZONE2_CHASSIS_ONLY && (s_schedule.leg==2U || s_schedule.leg==5U))
+            g_region_source_departure_nav_begin_ms=now_ms();
 #endif
         g_zone2_phase=ZONE2_ZERO;
         return;
@@ -2438,9 +2514,9 @@ void AppZone2_Step(void)
         }
 #if APP_ZONE2_MISSION_ENABLE
 #if APP_ZONE2_RADAR_NAV_ENABLE
-        observe_qr_edge(&pose);
+        if(!APP_ZONE2_CHASSIS_ONLY)observe_qr_edge(&pose);
 #endif
-        if(g_zone2_phase!=ZONE2_ZERO && approach_service(&pose,now)) {
+        if(!APP_ZONE2_CHASSIS_ONLY && g_zone2_phase!=ZONE2_ZERO && approach_service(&pose,now)) {
             if(g_zone2_phase==ZONE2_STATION_WAIT)station_body_service(&can,&pose,&heading,observed,now);
             return;
         }
