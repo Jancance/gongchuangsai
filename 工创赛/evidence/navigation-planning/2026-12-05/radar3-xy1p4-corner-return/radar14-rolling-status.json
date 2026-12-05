@@ -1,0 +1,18 @@
+{
+  "frames": [
+    "Z2,100,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",
+    "Z2,300,1,22,6,3,2,0,7,0,3,0,20,2,14,0,0,139,0,0,0",
+    "Z2,400,1,99,6,3,2,11,12,1802,5,9,20,2,14,0,1,240,21600,11904,-9000",
+    "Z2,500,1,10,7,8,2,0,0,0,5,9,20,2,14,0,0,240,0,0,0"
+  ],
+  "tx_enable_requests": 6,
+  "checks": [
+    "100ms cadence",
+    "busy drops pending slot without modifying TX",
+    "freshness boundary and invalid stale trace",
+    "full route and fault diagnostics",
+    "DONE retains its starting zone",
+    "tick rollover",
+    "Offline target excludes telemetry"
+  ]
+}

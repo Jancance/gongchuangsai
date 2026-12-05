@@ -1,0 +1,13 @@
+route header (827470426, 2, 0, 0, 139071, 69610, 1, 131200, 1, 1, 2, 1, 13, 8, 2, 1, 2, 10)
+pose header (827601498, 698, 2, 0, 0)
+leg 1 route [0, 2] seq 10 start 3090 arrival 15930 duration 12.84 stop_ms 154912 pose (15901, 154892, 21198, 12013, 8995, 5, 16)
+leg 2 route [2, 4, 14] seq 11 start 0 arrival 0 duration None stop_ms 0 pose None
+leg 3 route [14, 10] seq 43 start 15970 arrival 25450 duration 9.48 stop_ms 164432 pose (25401, 164372, 3762, 12014, -9003, 5, 18)
+leg 4 route [10, 20, 22] seq 68 start 25490 arrival 34490 duration 9.0 stop_ms 173472 pose (34501, 173492, 11916, 20620, -17990, 3, 20)
+leg 5 route [22, 24, 14] seq 93 start 34530 arrival 42590 duration 8.06 stop_ms 181572 pose (42601, 181572, 21198, 11983, 9007, 3, 21)
+leg 6 route [14, 10] seq 114 start 42630 arrival 51530 duration 8.9 stop_ms 190512 pose (51501, 190492, 3756, 12015, -8998, 5, 21)
+leg 7 route [10, 20, 22] seq 137 start 51570 arrival 60090 duration 8.52 stop_ms 199072 pose (60101, 199092, 11916, 20621, -17996, 3, 23)
+leg 8 route [22, 20, 0] seq 160 start 60130 arrival 69610 duration 9.48 stop_ms 208592 pose (69610, 208592, 1507, 1493, 9001, 10, 56)
+last [(69501, 208492, 1507, 1493, 9001, 5, 23), (69601, 208592, 1507, 1493, 9001, 5, 23), (69610, 208592, 1507, 1493, 9001, 10, 56)]
+QR (148612, 0) (299.70458984375, 0.0) (400.17901611328125, 0.0)
+stop (208592,)
