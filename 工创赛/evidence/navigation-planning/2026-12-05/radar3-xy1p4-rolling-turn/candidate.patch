@@ -1,0 +1,180 @@
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -1176,7 +1176,7 @@
+     int32_t sample=(int32_t)(pose->sample_ms-s_section_ms);
+     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
+     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
+-    float turn_target,previous_turn;
++    float turn_target,previous_turn,rolling_heading,rolling_rate;
+     uint32_t i,turn,return_capture,roll,xy_only,waiting_first_turn=0U;
+     uint32_t stationary=stationary_radar_turn(s_section);
+     const uint32_t fresh_turn=newer(s_live_heading_angle_ms,s_section_ms) &&
+@@ -1280,6 +1280,13 @@
+         if(stationary || turn==1U || turn_tail_pending(turn_target/ZONE2_DEG_TO_RAD)) {
+             in.direct_yaw_enabled=1U;
+             in.direct_yaw_rad_s=FusionMotion_TurnYawRate(turn_target,s_live_map_heading_deg);
++            if(turn==1U && !waiting_first_turn && !s_schedule.route.qr_edge &&
++               Zone2MotionReference_RollingYaw(&s_trajectory,s_section,sample,next,
++                   &rolling_heading,&rolling_rate)) {
++                const float trim=FusionMotion_TurnYawRate(rolling_heading,s_live_map_heading_deg);
++                const float trim_limit=2.430f*8.0f*ZONE2_DEG_TO_RAD;
++                in.direct_yaw_rad_s=rolling_rate+fmaxf(-trim_limit,fminf(trim_limit,trim));
++            }
+             in.direct_measured_yaw_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
+             s_zone2_heading_controller=(HeadingHoldController){0};
+         }
+--- a/CHASSIS/USER/zone2_motion_reference.c
++++ b/CHASSIS/USER/zone2_motion_reference.c
+@@ -377,8 +377,52 @@
+     }
+ }
+ 
++static float blend_progress(float u)
++{
++    return u*u*u*(10.0f+u*(6.0f*u-15.0f));
++}
++
++static FusionPoint sample_blend(const FusionPoint control[6],float u)
++{
++    const float v=1.0f-u;
++    const float basis[6]={v*v*v*v*v,5.0f*u*v*v*v*v,10.0f*u*u*v*v*v,
++        10.0f*u*u*u*v*v,5.0f*u*u*u*u*v,u*u*u*u*u};
++    FusionPoint p={0};
++    uint32_t i;
++    for(i=0U;i<6U;i++)p=add_scaled(p,control[i],basis[i]);
++    return p;
++}
++
++static uint32_t outer_corner(FusionPoint p)
++{
++    const float far=FIELD_SIZE_MM-FIELD_GRID_SIZE_MM;
++    return (p.x_mm<FIELD_GRID_SIZE_MM || p.x_mm>=far) &&
++           (p.y_mm<FIELD_GRID_SIZE_MM || p.y_mm>=far);
++}
++
++static uint32_t rolling_corner_clear(const FusionInput *in,const FusionPoint control[6],
++    float heading,float yaw_rad)
++{
++    FusionConfig config=in->config;
++    const float radius=.5f*norm((FusionPoint){config.body_length_mm,config.body_width_mm});
++    float max_delta=0.0f,pad;
++    uint32_t i;
++
++    /* Include heading tracking and cover the pose interval between samples. */
++    config.heading_budget_deg+=8.0f;
++    for(i=1U;i<6U;i++)max_delta=fmaxf(max_delta,norm(delta(control[i-1U],control[i])));
++    pad=TRACK_MM+(5.0f*max_delta+1.875f*radius*fabsf(yaw_rad))/64.0f;
++    for(i=0U;i<=32U;i++) {
++        const float u=(float)i/32.0f;
++        const FusionPoint p=sample_blend(control,u);
++        const FusionPoint extent=body_extent(&config,heading+(yaw_rad/DEG_TO_RAD)*blend_progress(u));
++        if(!clear_hull(in,&p,1U,extent,pad))return 0U;
++    }
++    return 1U;
++}
++
+ static void select_corner(const FusionPlan *p,uint32_t node,float before_heading,float after_heading,
+-    uint32_t trusted_radar,uint32_t turning_envelope,float trim_limit,Corner *out)
++    uint32_t trusted_radar,uint32_t turning_envelope,uint32_t rolling_turn,float trim_limit,Corner *out)
+ {
+     FusionPoint a=direction(p,node-1U),b=direction(p,node);
+     FusionPoint control[6];
+@@ -398,6 +442,7 @@
+     if(fabsf(turn)<1.0e-6f*DEG_TO_RAD || fabsf(turn)>150.0f*DEG_TO_RAD ||
+        trim<8.0f || exit<CORNER_MIN_EXIT_MM || cap<12.0f) return;
+     corner_controls(p,node,trim,control);
++    if(rolling_turn && !rolling_corner_clear(&p->input,control,before_heading,yaw))return;
+     if(!trusted_radar) {
+         if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
+         if(!sweep(&p->input,control,6U,ext,TRACK_MM,7U)) return;
+@@ -511,15 +556,16 @@
+         if(!(p->lengths[i]>=.01f && p->lengths[i]<=4000.0f) ||
+            (mode==CHECKED_ROUTE && !clear_line(p,i,body_extent(&in->config,heading)))) return 0U;
+     }
+-    for(i=1U;i<n;i++) if(i!=stop_node && i!=qr_node &&
+-                         (!stationary || (i!=turn_node && i!=turn_node2))) {
++    for(i=1U;i<n;i++) if(i!=stop_node && i!=qr_node) {
++        const uint32_t rolling=stationary && (i==turn_node || i==turn_node2);
+         float before=edge_heading(p,i-1U,hold,goal);
+         float after=edge_heading(p,i,hold,goal);
+         const uint32_t moving_qr=turn_node && qr_node;
+         /* Leave at least 100 mm of a 160 mm QR shim for the 400 mm/s ramp. */
+         const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f;
++        if(rolling && !outer_corner(in->points[i]))continue;
+         select_corner(p,i,before,after,mode!=CHECKED_ROUTE,
+-            (turn_node2 || moving_qr) && i>first_moving_turn,trim_limit,&corners[i]);
++            (turn_node2 || moving_qr) && i>first_moving_turn,rolling,trim_limit,&corners[i]);
+     }
+     if(!stationary && ((turn_node && !corners[turn_node].duration_ms) ||
+        (turn_node2 && !corners[turn_node2].duration_ms))) return 0U;
+@@ -541,9 +587,9 @@
+                !fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
+                !(qr_edge && fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
+                 drop=corners[i+1U].duration_ms?i+1U:i;
+-                if(turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
++                if(!stationary && turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
+                     drop=i;
+-                if(!corners[drop].duration_ms || drop==turn_node || drop==turn_node2) {
++                if(!corners[drop].duration_ms || (!stationary && (drop==turn_node || drop==turn_node2))) {
+                     r->section_count=0U;
+                     return 0U;
+                 }
+@@ -805,19 +851,14 @@
+ static FusionPoint sample_span(const Zone2MotionSpan *span,float t,float *heading)
+ {
+     float end=(float)span->duration_ms*.001f;
+-    float u=t/end,v=1.0f-u;
+-    uint32_t i;
++    float u=t/end;
+     if(span->kind==SPAN_TURN) {
+-        *heading=span->data.turn.start_rad+span->data.turn.delta_rad*u*u*u*(10.0f+u*(6.0f*u-15.0f));
++        *heading=span->data.turn.start_rad+span->data.turn.delta_rad*blend_progress(u);
+         return span->data.turn.center;
+     }
+     if(span->kind==SPAN_BLEND) {
+-        const float basis[6]={v*v*v*v*v,5.0f*u*v*v*v*v,10.0f*u*u*v*v*v,
+-            10.0f*u*u*u*v*v,5.0f*u*u*u*u*v,u*u*u*u*u};
+-        FusionPoint point={0};
+-        *heading=span->data.blend.start_rad+span->data.blend.delta_rad*u*u*u*(10.0f+u*(6.0f*u-15.0f));
+-        for(i=0U;i<6U;i++) point=add_scaled(point,span->data.blend.control[i],basis[i]);
+-        return point;
++        *heading=span->data.blend.start_rad+span->data.blend.delta_rad*blend_progress(u);
++        return sample_blend(span->data.blend.control,u);
+     }
+     *heading=span->data.line.heading_rad;
+     if(t<=0.0f) return span->data.line.from;
+@@ -901,6 +942,23 @@
+     return &r->spans[s->first_span+i];
+ }
+ 
++uint32_t Zone2MotionReference_RollingYaw(const Zone2MotionReference *r,
++    uint32_t section,int32_t observed_ms,int32_t batch_ms,float *heading_rad,float *rate_rad_s)
++{
++    uint32_t within;
++    const Zone2MotionSpan *span;
++    FusionMotionVector from,to,observed;
++    if(!r || section>=r->section_count || !heading_rad || !rate_rad_s)return 0U;
++    span=find_span(r,section,batch_ms,&within);
++    if(span->kind!=SPAN_BLEND || span->data.blend.delta_rad==0.0f)return 0U;
++    if(!Zone2MotionReference_Sample(r,section,observed_ms,&observed) ||
++       !Zone2MotionReference_Sample(r,section,batch_ms,&from) ||
++       !Zone2MotionReference_Sample(r,section,batch_ms+(int32_t)REF_BATCH_MS,&to))return 0U;
++    *heading_rad=observed.yaw;
++    *rate_rad_s=remainderf(to.yaw-from.yaw,360.0f*DEG_TO_RAD)/REF_BATCH_S;
++    return 1U;
++}
++
+ int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *r,uint32_t section,
+     int32_t from_ms,int32_t through_ms)
+ {
+--- a/CHASSIS/USER/zone2_motion_reference.h
++++ b/CHASSIS/USER/zone2_motion_reference.h
+@@ -72,6 +72,8 @@
+ uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
+     uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
+ /* Signed body axis of one tuned straight: +1 forward, -1 reverse, +2 left, -2 right. */
++uint32_t Zone2MotionReference_RollingYaw(const Zone2MotionReference *reference,
++    uint32_t section,int32_t observed_ms,int32_t batch_ms,float *heading_rad,float *rate_rad_s);
+ int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *reference,
+     uint32_t section,int32_t from_ms,int32_t through_ms);
+ uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
