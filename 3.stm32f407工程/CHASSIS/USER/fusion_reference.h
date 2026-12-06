@@ -73,6 +73,9 @@ typedef struct {
 uint32_t FusionReference_Prepare(FusionPlan *plan,const FusionInput *input,FusionCheck *check);
 /* Validate held-heading edges on each side of a proposed interior turn.
  * A joint trajectory and changing-heading clearance must be checked separately. */
+/* Validate a radar-owned path without rechecking its field or obstacle clearance. */
+uint32_t FusionReference_PrepareRadar(FusionPlan *p,const FusionInput *in,
+    uint32_t first,uint32_t second);
 uint32_t FusionReference_PrepareHeadingAtNode(FusionPlan *plan,const FusionInput *input,
     uint32_t node,FusionCheck *check);
 /* Check a net 180-degree plan with two same-direction quarter turns. The first

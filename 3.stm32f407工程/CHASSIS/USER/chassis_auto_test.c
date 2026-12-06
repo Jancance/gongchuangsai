@@ -9,7 +9,6 @@
 #include "freertos_hooks.h"
 #include "task.h"
 #include <stddef.h>
-#include <string.h>
 #include "power.h"
 #if APP_ZONE2_NAV_ENABLE
 #include "fusion_motion.h"
@@ -797,6 +796,9 @@ static void Auto_CheckWheelSpeedLocked(uint32_t i,TickType_t now)
 #define ZONE2_STATUS_ONE_MISS_MS 650U
 #define ZONE2_SLOT_MS 10U
 #define ZONE2_FULL_MASK 15U
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+#define ZONE2_CONFIRM_STALL 1U
+#endif
 #if APP_ZONE2_NAV_MOTION_ENABLE
 #define ZONE2_STOP_QUIET_MS 300U
 #define ZONE2_WHEEL_QUIET_COUNTS 64U
@@ -812,8 +814,35 @@ typedef struct {
     uint32_t wheel_renewed_mask, wheel_retry;
     uint32_t quiet_count[4], quiet_sign[4];
     uint32_t committed_zero, batch_start_ms, batch_due_ms, next_phase, can_normal;
+#if defined(ZONE2_CONFIRM_STALL)
+    uint32_t stall_confirmed;
+#endif
 } AutoZone2;
 static AutoZone2 s_nav;
+
+#if defined(ZONE2_CONFIRM_STALL)
+static uint32_t Auto_NavConfirmStall(void)
+{
+    const uint32_t state=g_chassis_auto_state;
+    return s_nav.report.run_id && s_nav.report.session==g_chassis_auto_session &&
+        ((state>=CHASSIS_AUTO_START && state<=CHASSIS_AUTO_DONE)
+#if APP_TEST_MODE == 3U
+         || (state==CHASSIS_AUTO_IDLE && s_sequence_continue)
+#endif
+        );
+}
+#endif
+
+static uint32_t Auto_NavProtection(uint32_t wheel)
+{
+    const uint32_t flags=s_status[wheel];
+#if defined(ZONE2_CONFIRM_STALL)
+    if(Auto_NavConfirmStall())
+        return !(flags&0x01U) || (flags&0x08U) ||
+            ((flags&0x04U) && (s_nav.stall_confirmed&(1UL<<wheel)));
+#endif
+    return flags&0x0CU;
+}
 #endif
 
 static void Auto_CheckLocked(TickType_t now)
@@ -847,6 +876,11 @@ static void Auto_CheckLocked(TickType_t now)
             ((TickType_t)(now - s_status_tick[i]) > pdMS_TO_TICKS(CHASSIS_AUTO_FRESH_MS)) ||
             ((TickType_t)(now - s_speed_tick[i]) > pdMS_TO_TICKS(CHASSIS_AUTO_FRESH_MS)))
         { Auto_CutDetailLocked(3U,2U,0U,i+1U); return; }
+#if defined(ZONE2_CONFIRM_STALL)
+        if (Auto_NavConfirmStall()) {
+            if (Auto_NavProtection(i)) { Auto_CutDetailLocked(2U,0U,0U,i+1U); return; }
+        } else
+#endif
         if ((s_status[i] & 0x0DU) != 1U) { Auto_CutLocked(2U); return; }
     }
     /* v1.12.3: settlement has no total wait deadline. */
@@ -1820,7 +1854,7 @@ static uint32_t Auto_NavFeedbackReady(uint32_t now)
         uint32_t status_limit=missed==1U ? ZONE2_STATUS_ONE_MISS_MS : ZONE2_STATUS_AGE_MS;
         if (now-s_nav.report.wheel_ms[i]>wheel_age ||
             missed>1U || now-s_nav.report.status_ms[i]>status_limit ||
-            (s_status[i]&0x0CU)) return 0U;
+            Auto_NavProtection(i)) return 0U;
     }
     return 1U;
 }
@@ -1956,6 +1990,9 @@ uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
         Auto_NavFeedbackReady(Auto_NavNow()) && CAN1_EmmSettingsConfirmed() &&
         Auto_BeginPreparedBasicLocked(0U,NULL)) {
         s_nav.report.session=g_chassis_auto_session;
+#if defined(ZONE2_CONFIRM_STALL)
+        s_nav.stall_confirmed=0U;
+#endif
         g_chassis_auto_segment=2U;
         s_nav.report.ack_generation=s_nav.report.attempt_generation=0U;
         s_nav.report.possible_mask=s_nav.report.ack_mask=s_nav.report.tx_complete_mask=0U;
@@ -1981,24 +2018,6 @@ uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session)
     taskEXIT_CRITICAL();
     return accepted;
 }
-
-#if APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
-uint32_t ChassisAuto_StraightRearmCompleted(uint32_t session)
-{
-    PowerCommandStatus power;
-    uint32_t accepted;
-    taskENTER_CRITICAL();
-    Power_ReadCommandStatus(&power);
-    accepted=!power.active && !g_vm_test_request && s_nav.report.run_id &&
-        s_nav.report.session==session && ChassisAuto_RearmCompleted(session);
-    if (accepted) {
-        /* A new VM epoch must obtain fresh wheel feedback and options. */
-        memset(&s_nav,0,sizeof(s_nav));
-    }
-    taskEXIT_CRITICAL();
-    return accepted;
-}
-#endif
 
 static uint32_t Auto_NavSubmit(uint32_t run_id,uint32_t session,uint32_t generation,
     uint32_t batch_ms,uint32_t exact_time,const ChassisMotorCommand commands[4])
@@ -2116,28 +2135,12 @@ static void Auto_NavRememberWheel(uint32_t i,const CAN1_EmmSystemFeedback *f)
     Auto_OdometrySample(i,1U,f->position_sign,f->position_counts,f->reply_ms);
 }
 
-static void Auto_NavRememberStatus(uint32_t i,uint32_t at,uint8_t flags)
-{
-    uint32_t bit=1UL<<i;
-    s_nav.report.status_miss_streak[i]=0U;
-    s_nav.report.status_mask|=bit;
-    s_nav.report.status_ms[i]=at;
-    s_status_valid|=bit;
-    s_status[i]=flags;
-    s_status_tick[i]=at/portTICK_PERIOD_MS;
-    g_can_poll_result[i]=1U; g_can_poll_flags[i]=flags;
-    g_can_poll_tick[i]=s_status_tick[i]; g_can_poll_count[i]++;
-    if (g_chassis_auto_active && (flags&0x0CU)) Auto_CutLocked(2U);
-}
-
-static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32_t epoch,
-    uint32_t sample_left_tail)
+static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32_t epoch)
 {
     CanRxMsg reply={0};
     CAN1_EmmSystemFeedback feedback={0};
     PowerCommandStatus power;
     uint32_t is_status=phase==7U, result, at=0U, bit;
-    uint32_t probe_left=0U;
     uint32_t i=is_status ? s_nav.status_cursor : s_nav.feedback_cursor;
     if (is_status) result=CAN1_ReadStatusBounded((uint8_t)(i+1U),slot,&reply,&at);
     else result=CAN1_ReadEmmSystemFeedbackBounded((uint8_t)(i+1U),slot,&reply,&feedback);
@@ -2150,6 +2153,11 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
             (is_status ? at : feedback.reply_ms)-slot>CAN1_NAV_COMPLETION_MS))
             result=CAN1_TIMING_WINDOW;
         if (result!=1U ||
+#if defined(ZONE2_CONFIRM_STALL)
+            (is_status && Auto_NavConfirmStall() && (s_status_valid&bit) &&
+                (s_nav.report.status_mask&bit) &&
+                !Auto_NavNewer(at,s_nav.report.status_ms[i])) ||
+#endif
             (!is_status && (!feedback.valid || feedback.address!=i+1U ||
                 feedback.request_ms-slot>CAN1_NAV_ADMISSION_MS ||
                 (int32_t)(feedback.reply_ms-feedback.request_ms)<0 ||
@@ -2171,9 +2179,31 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
                 if (!s_nav.wheel_retry) s_nav.feedback_cursor=(i+1U)%4U;
             }
         } else if (is_status) {
+#if defined(ZONE2_CONFIRM_STALL)
+            /* Only consecutive, fresh status replies from this wheel confirm a stall. */
+            s_nav.stall_confirmed&=~bit;
+            if (Auto_NavConfirmStall() && (s_status_valid&bit) &&
+                (s_nav.report.status_mask&bit) &&
+                (reply.Data[1]&s_status[i]&0x04U) &&
+                at-s_nav.report.status_ms[i]<=ZONE2_STATUS_ONE_MISS_MS)
+                s_nav.stall_confirmed|=bit;
+#endif
             s_nav.status_cursor=(i+1U)%4U;
-            Auto_NavRememberStatus(i,at,reply.Data[1]);
-            probe_left=sample_left_tail && i!=0U && g_chassis_auto_active && !g_chassis_auto_cut_vm;
+            s_nav.report.status_miss_streak[i]=0U;
+            s_nav.report.status_mask|=bit;
+            s_nav.report.status_ms[i]=at;
+            s_status_valid|=bit;
+            s_status[i]=reply.Data[1];
+            s_status_tick[i]=at/portTICK_PERIOD_MS;
+            g_can_poll_result[i]=1U; g_can_poll_flags[i]=reply.Data[1];
+            g_can_poll_tick[i]=s_status_tick[i]; g_can_poll_count[i]++;
+            if (g_chassis_auto_active && Auto_NavProtection(i)) {
+#if defined(ZONE2_CONFIRM_STALL)
+                if (Auto_NavConfirmStall()) Auto_CutDetailLocked(2U,0U,result,i+1U);
+                else
+#endif
+                Auto_CutLocked(2U);
+            }
         } else {
             s_nav.feedback_cursor=(i+1U)%4U;
             s_nav.wheel_renewed_mask|=bit;
@@ -2188,16 +2218,6 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
 #endif
         }
     }
-    taskEXIT_CRITICAL();
-
-    /* Keep round-robin status first and fit the extra read inside the same slot. */
-    if (!probe_left || CAN1_ReadStatusBounded(1U,slot,&reply,&at)!=1U) return;
-    taskENTER_CRITICAL();
-    Power_ReadCommandStatus(&power);
-    if (session==g_chassis_auto_session && epoch==power.enable_count && power.active &&
-        s_vm_requested && g_chassis_auto_active && !g_chassis_auto_cut_vm &&
-        Auto_NavNow()-slot<=CAN1_NAV_COMPLETION_MS)
-        Auto_NavRememberStatus(0U,at,reply.Data[1]);
     taskEXIT_CRITICAL();
 }
 
@@ -2312,7 +2332,7 @@ static void Auto_NavSend(uint32_t slot,uint32_t index,uint32_t run,uint32_t sess
 #endif
 }
 
-void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase,uint32_t sample_left_tail)
+void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
     PowerCommandStatus power;
     uint32_t now_ms,state,session,i,epoch;
@@ -2420,7 +2440,7 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase,uint32_t sample_le
     }
 #endif
     if (phase&1U) {
-        if (now_ms-slot_ms<=CAN1_NAV_ADMISSION_MS) Auto_NavMonitor(slot_ms,phase,session,epoch,sample_left_tail);
+        if (now_ms-slot_ms<=CAN1_NAV_ADMISSION_MS) Auto_NavMonitor(slot_ms,phase,session,epoch);
     } else if (state==CHASSIS_AUTO_START || state==CHASSIS_AUTO_RUN) {
         Auto_NavSend(slot_ms,phase/2U,s_nav.report.run_id,session,epoch);
     } else if ((state==CHASSIS_AUTO_ENABLE || state==CHASSIS_AUTO_DISABLE) &&
@@ -2437,7 +2457,12 @@ void ChassisAuto_Zone2SafetyReport(void)
     for (i=0U;i<4U;i++) {
         status_tick[i]=s_nav.report.status_ms[i]/portTICK_PERIOD_MS;
         speed_tick[i]=s_nav.report.wheel_ms[i]/portTICK_PERIOD_MS;
-        if (s_status[i]&0x0CU) protect|=1UL<<i;
+#if defined(ZONE2_CONFIRM_STALL)
+        /* The arming check owns fresh replies after Begin reset s_status_valid. */
+        if ((g_chassis_auto_state!=CHASSIS_AUTO_VERIFY_OFF &&
+             g_chassis_auto_state!=CHASSIS_AUTO_VERIFY_ON) || (s_status_valid&(1UL<<i)))
+#endif
+        if (Auto_NavProtection(i)) protect|=1UL<<i;
         if (now-s_nav.report.status_ms[i]>CHASSIS_AUTO_FRESH_MS) status&=~(1UL<<i);
         if (now-s_nav.report.wheel_ms[i]>CHASSIS_AUTO_FRESH_MS) position&=~(1UL<<i);
     }

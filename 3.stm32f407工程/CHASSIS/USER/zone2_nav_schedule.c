@@ -122,7 +122,13 @@ static Zone2SchedulePhase fail(Zone2NavSchedule *s,Zone2NavPathResult error)
 
 bool Zone2NavSchedule_MapCurrent(const Zone2NavSchedule *s)
 {
-#if APP_ZONE2_RADAR_NAV_ENABLE
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_LOCAL_ASTAR
+    /* Local A* owns the validated opening map for this run. */
+    return s && s->map.valid==1U && s->map.context.run_id==s->run_id &&
+        s->map.context.layout_id==s->layout_id && s->map.context.start_id==s->start_id &&
+        s->map.context.zone==s->start_id && s->map.context.map_generation &&
+        s->map.context.link_generation && s->map.context.node_id==RADAR_COMPETITION_NODE_ID;
+#elif APP_ZONE2_RADAR_NAV_ENABLE
     RadarObserverMap observed;
     return s && s->map.valid==1U && RadarObserver_GetMap(s->run_id,&observed) &&
         observed.valid==1U && observed.occupied_mask==s->map.occupied_mask &&
@@ -230,6 +236,11 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #if APP_ZONE2_RADAR_NAV_ENABLE
     path_id=select_radar_leg(s,&leg);
     if(!path_id) return fail(s,ZONE2_NAV_INPUT);
+#if APP_ZONE2_LOCAL_ASTAR
+    if(s->phase==ZONE2_SCHEDULE_REQUEST) {
+        result=Zone2NavPath_Search(s->map.occupied_mask,leg.start,leg.goal,&s->path);
+        if(result!=ZONE2_NAV_OK)return fail(s,result);
+#else
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
         RadarObserverStatus status;
         RadarObserver_GetStatus(&status);
@@ -239,11 +250,12 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
         return s->phase;
     }
     if(s->phase==ZONE2_SCHEDULE_REPLY) {
+        RadarObserverPathReply reply;
         uint8_t path_status;
-        if(!RadarObserver_GetPathReply(&s->map.context,leg.start,leg.goal,&s->reply))
+        if(!RadarObserver_GetPathReply(&s->map.context,leg.start,leg.goal,&reply))
             return radar_failed(s)?fail(s,ZONE2_NAV_STATUS):s->phase;
-        path_status=s->reply.path.status;
-        if(s->reply.status.stage<5U || s->reply.status.stage>8U || s->reply.status.error)
+        path_status=reply.path.status;
+        if(reply.status.stage<5U || reply.status.stage>8U || reply.status.error)
             return fail(s,ZONE2_NAV_STATUS);
         if(path_status) {
             const bool retryable=(path_status>=RADAR_PATH_START_OCCUPIED &&
@@ -254,9 +266,12 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
             }
             return fail(s,ZONE2_NAV_STATUS);
         }
-        if(!s->reply.status.path_valid)return fail(s,ZONE2_NAV_STATUS);
+        if(!reply.status.path_valid)return fail(s,ZONE2_NAV_STATUS);
+        if(!Zone2NavPath_ContextMatches(&s->map.context,&reply.identity))return fail(s,ZONE2_NAV_IDENTITY);
+        s->path=reply.path;
+#endif
 #if APP_ZONE2_POSE_TRACE_ENABLE
-        trace_reply(s->leg==0U && s->qr_prefetch?1U:s->leg,&s->reply.path,
+        trace_reply(s->leg==0U && s->qr_prefetch?1U:s->leg,&s->path,
             (uint8_t)(s->leg==0U && s->qr_prefetch?2U:s->leg+1U),now_ms);
 #endif
         s->phase=ZONE2_SCHEDULE_POSE;
@@ -275,7 +290,7 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     s->geometry.actual=pose->position;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     if(s->leg==0U && !s->qr_prefetch) {
-        s->qr_approach=s->reply;
+        s->qr_approach=s->path;
         s->qr_prefetch=1U;
         s->path_retries=0U;
         s->phase=ZONE2_SCHEDULE_REQUEST;
@@ -292,9 +307,9 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     s->geometry.config.goal_heading_deg=leg.goal_heading_deg;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     if(s->leg<=1U && !s->qr_returning)
-        result=Zone2NavPath_PrepareQr(&s->map,s->leg==0U,&s->qr_approach,&s->reply,
+        result=Zone2NavPath_PrepareQr(&s->map,s->leg==0U,&s->qr_approach,&s->path,
             &s->geometry,&s->route,&s->plan);
-    else result=Zone2NavPath_PrepareRadarLeg(&s->map,&leg,path_id,&s->reply,&s->geometry,&s->route,&s->plan);
+    else result=Zone2NavPath_PrepareGridLeg(&s->map,&leg,path_id,&s->path,&s->geometry,&s->route,&s->plan);
 #else
     result=Zone2NavPath_PrepareLocal(&s->map,s->leg,&s->geometry,&s->route,&s->plan);
 #endif

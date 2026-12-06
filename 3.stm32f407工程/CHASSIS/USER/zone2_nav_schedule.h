@@ -23,7 +23,7 @@ typedef struct {
     uint32_t radar_status_sequence;
     uint8_t qr_retried,qr_prefetch,qr_returning;
     uint8_t path_retries;
-    RadarObserverPathReply reply,qr_approach;
+    radar_client_path_result_t path,qr_approach;
 #endif
     Zone2NavGeometry geometry;
     Zone2NavRoute route;

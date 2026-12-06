@@ -248,7 +248,9 @@ bool RadarClient_IsReady(void);
 /* 有普通事务正在等待ACK或最终事件时返回true。 */
 bool RadarClient_IsBusy(void);
 /* For an acknowledged grid scan with no valid progress, measure from the ACK. */
-bool RadarClient_GridScanNoProgressFor(uint32_t timeout_ms);
+bool RadarClient_ScanNoProgressFor(uint32_t timeout_ms);
+/* Clear the preserved first complete-scan failure at the start of a run. */
+void RadarClient_ClearScanOnceFailure(void);
 /* Restart the protocol handshake with the current node and desired zone. */
 void RadarClient_Reconnect(void);
 

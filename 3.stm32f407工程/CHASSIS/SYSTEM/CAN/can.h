@@ -44,11 +44,6 @@ uint32_t CAN1_ReadEmmSystemFeedback(uint8_t address, CanRxMsg *reply,
  * 协议无请求序号，同轮同功能的迟到旧帧无法按内容区分，运行中不得重试歧义事务。 */
 uint32_t CAN1_ReadEmmSystemFeedbackBounded(uint8_t address, uint32_t slot_ms,
                                           CanRxMsg *reply, CAN1_EmmSystemFeedback *feedback);
-#if APP_SPEED_TRIAL160
-uint32_t CAN1_ReadWheelOptionsBounded(uint8_t address, uint32_t slot_ms,
-                                      uint16_t *flags, uint32_t *reply_ms);
-#endif
-
 uint32_t CAN1_ReadStatusBounded(uint8_t address, uint32_t slot_ms,
                                 CanRxMsg *reply, uint32_t *reply_ms);
 /* 返回物理RPM的float；Emm反馈为整数RPM，不除10。 */

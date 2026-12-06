@@ -1,5 +1,4 @@
 #include "app_input_runtime.h"
-#include "app_chassis_service.h"
 #include "vehicle_tuning.h"
 #include "task.h"
 #include "freertos_hooks.h"
@@ -312,12 +311,7 @@ static void zone1_lift_test_key(void)
 
 void AppInput_KeyStep(void)
 {
-#if APP_STRAIGHT_DEBUG_ACTIVE
-    if (Key_GetEvent()!=0U) {
-        g_start_key_count++;
-        AppChassis_SpeedTrialKey();
-    }
-#elif APP_ZONE1_RADAR_LIFT_TEST
+#if APP_ZONE1_RADAR_LIFT_TEST
     zone1_lift_test_key();
 #elif APP_ZONE1_RADAR_SERVO_TEST
     if (Key_GetEvent()!=0U) {

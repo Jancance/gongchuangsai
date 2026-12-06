@@ -172,24 +172,9 @@ void AppChassis_CanStep(void)
 #endif
 }
 
-#if APP_STRAIGHT_DEBUG_ACTIVE
-#include "app_speed_trial160.inc"
-#endif
-
 #if APP_ZONE2_NAV_ENABLE
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
-#if APP_STRAIGHT_DEBUG_ACTIVE
-    uint32_t sample_left_tail=0U;
-#if !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY && APP_SPEED_TRIAL160_DIRECTION == 0U
-    /* The first brake row is index 15; submission advances the index to 16. */
-    sample_left_tail=s_trial_index>=16U;
-#endif
-    SpeedTrial_CheckBeforeCan();
-    if (g_can_test_result==1U) ChassisAuto_Zone2CanStep(slot_ms,phase,sample_left_tail);
-    ChassisAuto_Zone2SafetyReport();
-    SpeedTrial_Step();
-#else
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
     VehicleArm_SourceParallelMonitorService();
 #endif
@@ -197,7 +182,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         if (!(phase&1U) && (g_chassis_auto_state==CHASSIS_AUTO_START ||
             g_chassis_auto_state==CHASSIS_AUTO_RUN) && !AppZone2_CanPermit(slot_ms))
             (void)ChassisAuto_RequestStop();
-        ChassisAuto_Zone2CanStep(slot_ms,phase,0U);
+        ChassisAuto_Zone2CanStep(slot_ms,phase);
     }
     ChassisAuto_Zone2SafetyReport();
     AppMotion_StepOdometry();
@@ -217,17 +202,12 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         }
     }
 #endif
-#endif
 }
 #endif
 
 void AppChassis_SafetyCheck(void)
 {
-#if APP_STRAIGHT_DEBUG_ACTIVE
-    if (g_rtos_fault || g_safety_fault || g_can_ctrl_fault_latched)
-        s_trial_cancel_request=1U;
-#elif !APP_ZONE2_CHASSIS_ONLY
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
     StartupAxes_Safety(!g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched);
 #endif
 #if APP_VM_ONLY_ENABLE
@@ -257,6 +237,5 @@ if (APP_UART_LINK_TEST != 0U)
         App_HwtTurnSafety();
 #endif
         }
-#endif
 #endif
 }

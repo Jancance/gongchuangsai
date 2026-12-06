@@ -7,6 +7,13 @@
 #include "power.h"
 #include "watchdog.h"
 #include "freertos_hooks.h"
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+#include "app_zone2.h"
+#include "region_dispatch.h"
+#include "vehicle_arm.h"
+
+extern volatile uint32_t g_source_cycle_state,g_source_cycle_prep,g_source_cycle_item,g_low_phase;
+#endif
 
 /* 仅用于当前静态平台，后续运动控制需另行冻结更快的限值 */
 #define SAFETY_STARTUP_MS 1000U
@@ -742,6 +749,16 @@ static uint32_t Safety_ChassisFeedbackVm(uint32_t vm_request)
 
 }
 
+static uint32_t Safety_ChassisFaultVmOff(void)
+{
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+    return g_chassis_auto_state==CHASSIS_AUTO_FAULT && !g_chassis_auto_active &&
+        g_chassis_auto_result==2U && g_chassis_auto_cause!=0U;
+#else
+    return 0U;
+#endif
+}
+
 void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
 {
     TickType_t now;
@@ -749,11 +766,13 @@ void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
     uint32_t seen;
     uint32_t bad = 0U;
     uint32_t i;
+    uint32_t chassis_fault_vm_off;
 
     g_safety_count++;
     taskENTER_CRITICAL();
     now = xTaskGetTickCount();
     seen = s_seen_mask;
+    chassis_fault_vm_off = Safety_ChassisFaultVmOff();
     for (i = 0U; i < 3U; i++)
     {
         last[i] = s_last_tick[i];
@@ -802,7 +821,12 @@ void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
     }
     /* 在最后决定VM允许之前，先纳入CAN故障判断 */
     /* 短时测试主动关电后不把随后的掉线记成原CAN故障 */
-    Safety_CanGuardUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? (StartupAxes_NormalStopHold()?g_startup_axes_vm_request:0U) : (vm_request || g_startup_axes_vm_request));
+    /* The latched backend fault makes loss of powered wheel replies expected. */
+    if (chassis_fault_vm_off) vm_request = 0U;
+    Safety_CanGuardUpdate(chassis_fault_vm_off ? 0U :
+        (((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ?
+        (StartupAxes_NormalStopHold()?g_startup_axes_vm_request:0U) :
+        (vm_request || g_startup_axes_vm_request)));
     g_safety_ready = 0U;
     if ((g_safety_fault == 0U) && (bad == 0U) &&
         (can_test_result == 1U))
@@ -813,11 +837,12 @@ void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
 
     /* 更新诊断并发布停止请求，失败或超时追加关VM条件 */
     Safety_WheelTestUpdate(vm_request);
-    ChassisAuto_SafetyUpdate(Safety_ChassisFeedbackVm(vm_request));
+    ChassisAuto_SafetyUpdate(chassis_fault_vm_off ? 0U : Safety_ChassisFeedbackVm(vm_request));
     Safety_MotionPermissionUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? 0U : vm_request);
     Safety_MotionStopUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? 0U : vm_request);
 
-    if ((g_safety_ready == 1U) && (vm_request == 1U || g_startup_axes_vm_request==1U) &&
+    if (!Safety_ChassisFaultVmOff() && (g_safety_ready == 1U) &&
+        (vm_request == 1U || g_startup_axes_vm_request==1U) &&
         (g_motion_auto_stop_cut_vm == 0U) &&
         (g_wheel_test_cut_vm == 0U) &&
         ((g_chassis_auto_cut_vm == 0U) || StartupAxes_NormalStopHold()))
@@ -829,6 +854,29 @@ void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
         Power_Disable();
     }
     /* 本轮任务/CAN检查与输出决策完成，只有健康才继续喂狗 */
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+    {
+        WatchdogStationSample sample={0};
+        PowerCommandStatus power;
+        sample.tick=now;sample.feed_count=g_watchdog_feed_count;
+        sample.seen_mask=seen;sample.bad_heartbeat=bad;
+        for(i=0U;i<3U;i++)sample.heartbeat_tick[i]=last[i];
+        taskENTER_CRITICAL();
+        Power_ReadCommandStatus(&power);
+        sample.safety_fault=g_safety_fault;sample.safety_ready=g_safety_ready;
+        sample.rtos_fault=g_rtos_fault;sample.can_fault=g_can_ctrl_fault_latched;
+        sample.can_test=can_test_result;sample.vm=power.active;
+        sample.chassis_state=g_chassis_auto_state;sample.chassis_cause=g_chassis_auto_cause;
+        sample.stop_mask=g_chassis_auto_stop_mask[2];
+        sample.source_state=g_source_cycle_state;sample.source_prep=g_source_cycle_prep;
+        sample.source_item=g_source_cycle_item;sample.arm_state=g_it_state;
+        sample.arm_request=g_it_request;sample.low_phase=g_low_phase;
+        AppZone2_WatchdogSample(&sample);
+        (void)RegionDispatch_HealthSnapshot(sample.region);
+        taskEXIT_CRITICAL();
+        Watchdog_RecordStation(&sample);
+    }
+#endif
     if ((g_safety_ready == 1U) && (g_rtos_fault == 0U))
     {
         Watchdog_Feed();

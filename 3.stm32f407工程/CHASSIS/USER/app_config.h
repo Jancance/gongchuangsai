@@ -1,7 +1,6 @@
 #ifndef APP_CONFIG_H
 #define APP_CONFIG_H
 #include "../../USER/vehicle_parameters.h"
-#define APP_STRAIGHT_DEBUG_ACTIVE (VEHICLE_FIELD_MODE == VEHICLE_FIELD_MODE_STRAIGHT_DEBUG && !APP_MOTOR_OFFLINE_ONLY)
 #ifndef APP_ZONE2_NAV_ENABLE
 #define APP_ZONE2_NAV_ENABLE 0U
 #endif
@@ -45,23 +44,18 @@
 #if APP_ZONE2_RADAR_CALIBRATION_TEST > 1U || (APP_ZONE2_RADAR_CALIBRATION_TEST && !APP_ZONE2_NAV_ENABLE)
 #error Zone2_radar_calibration_test_requires_navigation
 #endif
+#ifndef APP_ZONE2_CHASSIS_ONLY
+#define APP_ZONE2_CHASSIS_ONLY 0
+#endif
+#ifndef APP_ZONE2_LOCAL_ASTAR
+#define APP_ZONE2_LOCAL_ASTAR APP_ZONE2_CHASSIS_ONLY
+#endif
+
 #ifndef APP_ZONE2_MISSION_ENABLE
 #define APP_ZONE2_MISSION_ENABLE 0U
 #endif
 #if APP_ZONE2_MISSION_ENABLE > 1U || (APP_ZONE2_MISSION_ENABLE && (!APP_ZONE2_NAV_MOTION_ENABLE || APP_ZONE2_RADAR_CALIBRATION_TEST))
 #error Zone2_mission_requires_active_navigation
-#endif
-/* Vehicle_Integrated defaults to the chassis-only radar route for field testing. */
-#ifndef APP_ZONE2_CHASSIS_ONLY
-#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
-#define APP_ZONE2_CHASSIS_ONLY 1U
-#else
-#define APP_ZONE2_CHASSIS_ONLY 0U
-#endif
-#endif
-#if APP_ZONE2_CHASSIS_ONLY > 1U || \
-    (APP_ZONE2_CHASSIS_ONLY && (!APP_ZONE2_RADAR_NAV_ENABLE || !APP_ZONE2_MISSION_ENABLE))
-#error Zone2_chassis_only_requires_radar_mission_navigation
 #endif
 #ifndef APP_ZONE2_UNVERIFIED_TRIAL_ENABLE
 #define APP_ZONE2_UNVERIFIED_TRIAL_ENABLE 0U

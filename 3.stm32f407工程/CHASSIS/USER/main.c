@@ -199,7 +199,7 @@ static void App_CanTask(void *argument)
 static void App_UartLinkTestTask(void *argument)
 {
     (void)argument;
-    if (APP_IS_DEBUG) USART1_EnableReceive();
+    if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
     HWT101_EnableReceive();
 #if !APP_ZONE2_NAV_ENABLE
     Buzzer_Start(APP_INIT_BEEP_COUNT);
@@ -234,9 +234,9 @@ static void App_TestTaskA(void *argument)
     /* FreeRTOS运行后才开启接收中断 */
     if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
     /* 启动时只请求发送一次基础平台就绪信息 */
-    if (!APP_ZONE2_CHASSIS_ONLY && !APP_STRAIGHT_DEBUG_ACTIVE &&
+    if (!APP_ZONE2_CHASSIS_ONLY &&
         (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_EnableReceive();
-#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE && !APP_ZONE2_CHASSIS_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
     USART6_VisionEnableReceive();
 #endif
     HWT101_EnableReceive();
@@ -272,7 +272,7 @@ static void App_TestTaskA(void *argument)
             Buzzer_StartPulse(s_zone2_radar_test_beep_ms);
         }
 #endif
-#if APP_ZONE2_RADAR_NAV_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE
+#if APP_ZONE2_RADAR_NAV_ENABLE
         RadarObserver_Service();
 #if APP_ZONE2_MISSION_ENABLE
         AppZone2_StatusTelemetry();
@@ -287,9 +287,6 @@ static void App_TestTaskA(void *argument)
         App_HeadingLiveStep();
         #endif
         /* 一轮最多处理64字节；只有任务A交接并更新屏幕 */
-#if APP_STRAIGHT_DEBUG_ACTIVE
-        AppChassis_SpeedTrialLog();
-#else
         if (!APP_ZONE2_CHASSIS_ONLY &&
             (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Update();
         if(APP_BASELINE40_ACTIVE || APP_ZONE2_NAV_ENABLE) { /* Dedicated chassis branch; no mission dispatch. */ }
@@ -307,7 +304,6 @@ static void App_TestTaskA(void *argument)
         if (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE) App_StartGateUpdate();
 #if APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
         AppSerial_Telemetry();
-#endif
 #endif
         g_test_tick = xTaskGetTickCount();
         /* 查询当前任务的最小剩余栈及堆余量 */
@@ -333,7 +329,7 @@ static void App_TestTaskB(void *argument)
         /* 每500毫秒翻转一次，完整亮灭周期约1秒 */
         LED_Turn();
         /* 查询任务B自己的最小剩余栈 */
-#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE && !APP_ZONE2_CHASSIS_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
         {
             const TickType_t period=pdMS_TO_TICKS(500U);
             const TickType_t begin=xTaskGetTickCount();
@@ -367,8 +363,6 @@ static void App_UartRxTask(void *argument)
             g_serial_rx_last = data;
 #if APP_UART_LINK_TEST
             App_UartLinkByte(data);
-#elif APP_STRAIGHT_DEBUG_ACTIVE && !VEHICLE_SPEED_TRIAL160_VM_SETUP_ONLY
-            AppChassis_SpeedTrialVofaByte(data);
 #elif APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
             App_SerialMotionByte(data);
 #endif
@@ -483,7 +477,7 @@ int main(void)
     Buzzer_Init();
     /* 初始化调试串口，本轮仅发送 */
     USART1_Config();
-#if APP_ZONE2_MISSION_ENABLE && !APP_STRAIGHT_DEBUG_ACTIVE && !APP_ZONE2_CHASSIS_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
     USART6_VisionConfig();
 #endif
     /* 调度前初始化启动按键 */
@@ -492,7 +486,7 @@ int main(void)
     Key_Init();
     /* 初始化PE2，默认关闭VM允许请求 */
     Power_Init();
-#if !APP_BASELINE40_ACTIVE && !APP_STRAIGHT_DEBUG_ACTIVE
+#if !APP_BASELINE40_ACTIVE
     RadarZoneSwitch_Init();
 #if APP_ZONE2_RADAR_NAV_ENABLE
     (void)RadarServo_Init();
@@ -500,7 +494,7 @@ int main(void)
     if (!APP_ZONE2_CHASSIS_ONLY && (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE)) StartupPose_Init();
 #endif
     Safety_Init();
-    if (!APP_ZONE2_CHASSIS_ONLY && !APP_STRAIGHT_DEBUG_ACTIVE &&
+    if (!APP_ZONE2_CHASSIS_ONLY &&
         (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Init();
     HWT101_Init();
     g_watchdog_init_result = Watchdog_Init();
@@ -517,7 +511,7 @@ int main(void)
     configASSERT(g_test_create_a == pdPASS);
     g_test_create_b = xTaskCreate(App_TestTaskB, "TestB",
                                  256U, NULL, 1U,
-#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+#if APP_ZONE2_MISSION_ENABLE
                                  &g_zone2_display_task);
 #else
                                  NULL);
