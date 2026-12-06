@@ -763,7 +763,8 @@ uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  AppOdometry_ReadMap(&map);
  taskENTER_CRITICAL();
  if(g_zone2_phase==ZONE2_STATION_WAIT && ticket && ticket==s_mission.station.ticket &&
-    s_mission.station.kind!=APP_ZONE2_SOURCE && !s_mission.station_result &&
+    !s_mission.station_result &&
+    (s_mission.station.kind!=APP_ZONE2_SOURCE || s_station_body.source_heading_ready) &&
     !s_station_incoming && vision_run && vision_pose && vision_sequence &&
     (int32_t)(now-observation_ms)>=0 && (int32_t)(observation_ms-s_station_body.ready_ms)>0 &&
     !SourceBodyStep_Busy() && !g_source_body_step_request &&
@@ -2029,7 +2030,7 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
             return;
         }
     }
-    if(s_mission.station.kind!=APP_ZONE2_SOURCE && !s_station_fixed.anchor_sequence) {
+    if(!s_station_fixed.anchor_sequence) {
         uint32_t sequence;
         if(s_station_fixed.ticket!=s_mission.station.ticket || !s_station_fixed.vision_run ||
            !s_station_fixed.vision_pose || !s_station_fixed.vision_sequence ||
