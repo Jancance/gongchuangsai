@@ -1212,7 +1212,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     }
     xy_only=sample>=end && (int32_t)(pose->now_ms-s_section_ms)>=end &&
         line_before_stationary_radar_turn();
-    if(xy_only && source_to_coarse_fast_turn()) {
+    if(xy_only && s_trajectory.sections[s_section+1U].terminal && source_to_coarse_fast_turn()) {
         if(hypotf(pose->vx_mm_s,pose->vy_mm_s)<=30.0f &&
            fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) {
             s_section++;
@@ -1384,6 +1384,19 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             /* Convert the desired map velocity once using the current HWT heading. */
             in.measured.yaw=observed_deg*ZONE2_DEG_TO_RAD;
             in.straight_heading_pd=1U;
+        }
+        if(s_schedule.route.visited_mask && (axis==1 || axis==2)) {
+            const float c=cosf(angle),s=sinf(angle);
+            /* Half of the first vehicle trial's residual feedforward. */
+            for(i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
+                const float x=in.slot_to[i].x-in.slot_from[i].x;
+                const float y=in.slot_to[i].y-in.slot_from[i].y;
+                const float forward=x*c+y*s;
+                const float lateral=-x*s+y*c;
+                const float correction=.00125f*fabsf(axis==1?forward:lateral);
+                in.slot_to[i].x+=correction*(axis==1?-s:c);
+                in.slot_to[i].y+=correction*(axis==1?c:s);
+            }
         }
         if(fabsf(remainderf(target_deg-observed_deg,360.0f))<=10.0f) {
             if(axis==1 || axis==-1) {
