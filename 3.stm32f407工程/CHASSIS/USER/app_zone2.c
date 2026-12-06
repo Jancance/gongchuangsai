@@ -1213,28 +1213,20 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     xy_only=sample>=end && (int32_t)(pose->now_ms-s_section_ms)>=end &&
         line_before_stationary_radar_turn();
     if(xy_only && source_to_coarse_fast_turn()) {
-        if(!Zone2MotionReference_Sample(&s_trajectory,s_section,end,&in.reference)) {
-            reference_fault(__LINE__);
+        if(hypotf(pose->vx_mm_s,pose->vy_mm_s)<=30.0f &&
+           fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) {
+            s_section++;
+            start_section(can->next_batch_ms);
+            stationary=1U;
+            sample=(int32_t)(pose->sample_ms-s_section_ms);
+            next=0;
+            end=(int32_t)s_trajectory.sections[s_section].duration_ms;
+            xy_only=0U;
+        } else {
+            if(!submit_zero(can)) { fail(ZONE2_FAULT_BACKEND);return; }
+            s_generation=can->ack_generation+1U;
+            s_proposed=(FusionMotionVector){0};
             return;
-        }
-        if(hypotf(in.reference.x-pose->position.x_mm,in.reference.y-pose->position.y_mm)<=
-           s_config.position_budget_mm) {
-            /* At 30 mm/s the residual moves at most 2.4 mm in one 80 ms batch. */
-            if(hypotf(pose->vx_mm_s,pose->vy_mm_s)<=30.0f &&
-               fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) {
-                s_section++;
-                start_section(can->next_batch_ms);
-                stationary=1U;
-                sample=(int32_t)(pose->sample_ms-s_section_ms);
-                next=0;
-                end=(int32_t)s_trajectory.sections[s_section].duration_ms;
-                xy_only=0U;
-            } else {
-                if(!submit_zero(can)) { fail(ZONE2_FAULT_BACKEND);return; }
-                s_generation=can->ack_generation+1U;
-                s_proposed=(FusionMotionVector){0};
-                return;
-            }
         }
     }
     if (!Zone2MotionReference_Sample(&s_trajectory,s_section,sample,&in.reference)) {

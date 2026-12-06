@@ -586,6 +586,13 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             (turn_node2 || moving_qr) && i>first_moving_turn,rolling,trim_limit,&corners[i]);
         if(rolling && !corners[i].duration_ms)
             select_corner(p,i,before,after,1U,0U,rolling,.5f*trim_limit,&corners[i]);
+        if(qr_node && i+1U==qr_node && corners[i].duration_ms) {
+            FusionPoint control[6];
+            const FusionPoint extent=before==after?body_extent(&in->config,before):
+                turning_extent(&in->config);
+            corner_controls(p,i,corners[i].trim,control);
+            if(!sweep(in,control,6U,extent,TRACK_MM,7U))corners[i]=(Corner){0};
+        }
     }
     if(!stationary && ((turn_node && !corners[turn_node].duration_ms) ||
        (turn_node2 && !corners[turn_node2].duration_ms))) return 0U;
@@ -610,8 +617,15 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             const float entry=corners[i].speed,exit=corners[i+1U].speed;
             if(!(profile && fit_s_line(length,entry,exit,cap,profile,&span)) &&
                !fit_line(length,entry,exit,cap,&span) &&
-               !(qr_edge && fmaxf(entry,exit)==ZONE2_QR_SPEED_MM_S &&
+               !(qr_edge && fmaxf(entry,exit)<=cap &&
                  fit_single_ramp_line(length,entry,exit,&span))) {
+                /* A short scanner approach can use a slower continuous crossing. */
+                if(qr_node && i+1U==qr_node && corners[i].duration_ms &&
+                   exit==ZONE2_QR_SPEED_MM_S && entry<exit) {
+                    corners[qr_node].speed=fminf(2.0f*entry,.5f*(entry+exit));
+                    drop=qr_node;
+                    break;
+                }
                 drop=corners[i+1U].duration_ms?i+1U:i;
                 if(!stationary && turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
                     drop=i;
@@ -649,7 +663,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             }
         }
         if(!drop) break;
-        corners[drop]=(Corner){0};
+        if(drop!=qr_node)corners[drop]=(Corner){0};
     }
     if(!first_moving_turn && !add_turn(p,r,in->points[n],hold,wraps_deg(goal-hold),mode)) {
         r->section_count=0U;
