@@ -8,6 +8,32 @@ extern volatile uint32_t g_watchdog_feed_count;
 extern volatile uint32_t g_reset_iwdg;
 extern volatile uint32_t g_reset_flags;
 
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+typedef struct {
+    uint32_t tick,feed_count,seen_mask,heartbeat_tick[3],bad_heartbeat;
+    uint32_t safety_fault,safety_ready,rtos_fault,can_fault,can_test,vm;
+    uint32_t chassis_state,chassis_cause,stop_mask;
+    uint32_t zone_phase,completed_legs,section,trim_phase,station_body;
+    uint32_t first_nav_fault,first_nav_tick,first_path_error,station_ticket,station_kind;
+    uint32_t source_state,source_prep,source_item,arm_state,arm_request,low_phase;
+    uint32_t region[18];
+} WatchdogStationSample;
+
+typedef struct {
+    uint32_t magic,sequence;
+    WatchdogStationSample sample;
+    uint32_t checksum;
+} WatchdogStationRecord;
+
+typedef struct {
+    uint32_t reset_flags;
+    WatchdogStationRecord before_reset,first_fault;
+} WatchdogStationResetEvidence;
+
+extern volatile WatchdogStationResetEvidence g_watchdog_station_reset;
+void Watchdog_RecordStation(const WatchdogStationSample *sample);
+#endif
+
 uint32_t Watchdog_Init(void);
 void Watchdog_Feed(void);
 

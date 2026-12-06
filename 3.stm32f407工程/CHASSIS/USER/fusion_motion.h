@@ -2,6 +2,7 @@
 #define FUSION_MOTION_H
 #include "chassis_kinematics.h"
 
+#define FUSION_MOTION_TURN_KP 2.430f
 #define FUSION_MOTION_HEADING_TOLERANCE_DEG 2.0f
 /* Allow single-precision error when converting headings to radians. */
 #define FUSION_MOTION_HEADING_ROUNDOFF_DEG 0.00005f
@@ -83,6 +84,9 @@ typedef struct {
     uint32_t direct_yaw_enabled;
     uint32_t reference_complete; /* Nominal duration reached at preparation time. */
     uint32_t capture_complete; /* Nominal duration reached at pose capture time. */
+    uint32_t stationary_turn; /* Suppress all translation during a planned in-place yaw. */
+    uint32_t straight_heading_pd; /* Limit yaw trim to the slowest wheel on tuned straights. */
+    uint32_t station_xy_trim; /* Ordinary station endpoint feedback before formal STOP. */
 } FusionMotionFeedbackInput;
 typedef struct {
     FusionMotionVector correction; /* Candidate, commit only after a timely complete ACK. */

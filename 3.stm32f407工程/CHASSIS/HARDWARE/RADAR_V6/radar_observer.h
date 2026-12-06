@@ -31,7 +31,7 @@ typedef struct {
     uint32_t sequence,stage,error;
     uint8_t map_valid,path_valid,calibration_complete;
     uint8_t recovered; /* 故障后完成回升和收拢的开环输出。 */
-    uint8_t obstacle_count; /* 与本次GRID序号配对的RESULT障碍数。 */
+    uint8_t obstacle_count; /* 比赛方格数，调试扫描为同序号 RESULT 障碍数。 */
 } RadarObserverStatus;
 typedef struct {
     uint32_t run_id,map_generation,layout_id,link_generation,scan_sequence;

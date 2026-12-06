@@ -37,6 +37,13 @@ typedef struct {
 /* Scanner and screen tasks communicate with the CAN-owned navigation state. */
 void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms);
 void AppZone2_DisplayTaskCode(void);
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+#include "watchdog.h"
+void AppZone2_WatchdogSample(WatchdogStationSample *sample);
+#endif
+#if APP_ZONE2_RADAR_NAV_ENABLE
+void AppZone2_StatusTelemetry(void);
+#endif
 uint32_t AppZone2_CopyTaskCode(char code[16]);
 uint32_t AppZone2_StationRead(AppZone2Station *station);
 uint32_t AppZone2_SourceHeadingReady(void);

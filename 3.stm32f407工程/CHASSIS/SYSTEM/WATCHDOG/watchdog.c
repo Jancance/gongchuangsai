@@ -1,4 +1,6 @@
+#include "app_config.h"
 #include "watchdog.h"
+#include <stddef.h>
 #include "stm32f4xx.h"
 #include "stm32f4xx_iwdg.h"
 #include "stm32f4xx_dbgmcu.h"
@@ -14,6 +16,87 @@ volatile uint32_t g_watchdog_feed_count = 0U;
 volatile uint32_t g_reset_iwdg = 0U;
 volatile uint32_t g_reset_flags = 0U;
 
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+/* Distinct format from the earlier chassis watchdog experiment. */
+#define WATCHDOG_STATION_MAGIC 0x53545732U
+typedef struct {
+    WatchdogStationRecord rolling[2];
+    WatchdogStationRecord first_fault;
+} WatchdogStationStorage;
+
+static volatile WatchdogStationStorage *const s_station_log =
+    (volatile WatchdogStationStorage *)BKPSRAM_BASE;
+static uint32_t s_station_sequence;
+volatile WatchdogStationResetEvidence g_watchdog_station_reset;
+
+static uint32_t station_checksum(const volatile WatchdogStationRecord *record)
+{
+    const volatile uint8_t *bytes=(const volatile uint8_t *)record;
+    uint32_t hash=2166136261U;
+    size_t i;
+    for(i=offsetof(WatchdogStationRecord,sequence);
+        i<offsetof(WatchdogStationRecord,checksum);i++)
+        hash=(hash^bytes[i])*16777619U;
+    return hash;
+}
+
+static uint32_t station_valid(const volatile WatchdogStationRecord *record)
+{
+    return record->magic==WATCHDOG_STATION_MAGIC && record->checksum==station_checksum(record);
+}
+
+static void station_store(volatile WatchdogStationRecord *dest,const WatchdogStationRecord *src)
+{
+    dest->magic=0U;
+    __DMB();
+    dest->sequence=src->sequence;
+    dest->sample=src->sample;
+    dest->checksum=src->checksum;
+    __DMB();
+    dest->magic=WATCHDOG_STATION_MAGIC;
+    __DSB();
+}
+
+static void station_log_init(void)
+{
+    RCC->APB1ENR|=RCC_APB1ENR_PWREN;
+    (void)RCC->APB1ENR;
+    PWR->CR|=PWR_CR_DBP;
+    (void)PWR->CR;
+    RCC->AHB1ENR|=RCC_AHB1ENR_BKPSRAMEN;
+    (void)RCC->AHB1ENR;
+    __DSB();
+    g_watchdog_station_reset.reset_flags=g_reset_flags;
+    if(g_reset_iwdg && !(g_reset_flags&(RCC_CSR_PORRSTF|RCC_CSR_BORRSTF))) {
+        const volatile WatchdogStationRecord *a=&s_station_log->rolling[0];
+        const volatile WatchdogStationRecord *b=&s_station_log->rolling[1];
+        if(!station_valid(a) ||
+           (station_valid(b) && (int32_t)(b->sequence-a->sequence)>0))a=b;
+        if(station_valid(a))g_watchdog_station_reset.before_reset=*a;
+        if(station_valid(&s_station_log->first_fault))
+            g_watchdog_station_reset.first_fault=s_station_log->first_fault;
+    }
+    s_station_log->rolling[0].magic=0U;
+    s_station_log->rolling[1].magic=0U;
+    s_station_log->first_fault.magic=0U;
+    s_station_sequence=0U;
+}
+
+void Watchdog_RecordStation(const WatchdogStationSample *sample)
+{
+    WatchdogStationRecord record;
+    if(g_watchdog_started!=1U)return;
+    record.sequence=++s_station_sequence;
+    record.sample=*sample;
+    record.checksum=station_checksum(&record);
+    if((sample->safety_fault || sample->rtos_fault || sample->first_nav_fault ||
+        sample->region[3] || sample->region[5] || sample->region[6]) &&
+       s_station_log->first_fault.magic!=WATCHDOG_STATION_MAGIC)
+        station_store(&s_station_log->first_fault,&record);
+    station_store(&s_station_log->rolling[record.sequence&1U],&record);
+}
+#endif
+
 /* 调度前调用：1成功，2低速时钟未就绪，3寄存器更新超时 */
 uint32_t Watchdog_Init(void)
 {
@@ -26,6 +109,9 @@ uint32_t Watchdog_Init(void)
     g_reset_iwdg =
         (RCC_GetFlagStatus(RCC_FLAG_IWDGRST) != RESET) ? 1U : 0U;
     RCC_ClearFlag();
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+    station_log_init();
+#endif
 
     if (WATCHDOG_DEBUG_FREEZE == 1U)
     {

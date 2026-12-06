@@ -27,6 +27,7 @@
 #define CLIENT_LINK_TIMEOUT_MS 5000U
 #define CLIENT_UART_RETRY_MS 100U
 #define CLIENT_ZONE_RETRY_MS 500U
+#define CLIENT_READ_RETRY_MS 500U
 #define CLIENT_POINT_BITMAP_SIZE ((RADAR_CLIENT_MAX_DISPLAY_POINTS + 7U) / 8U)
 
 typedef struct {
@@ -89,7 +90,7 @@ static uint32_t last_probe_ms;
 static uint32_t last_valid_message_ms;
 static uint32_t next_uart_retry_ms;
 static uint32_t next_zone_retry_ms;
-static bool startup_read_pending;
+static uint32_t next_read_retry_ms;
 static client_transaction_t transaction;
 static radar_client_callbacks_t callbacks;
 static radar_client_state_t state;
@@ -101,6 +102,15 @@ typedef struct {
 } RadarGridScanTimeout;
 volatile RadarGridScanTimeout g_radar_grid_timeout;
 
+enum { SCAN_ONCE_TIMEOUT=1U, SCAN_ONCE_NO_PROGRESS, SCAN_ONCE_DEVICE_ERROR };
+typedef struct {
+    uint16_t sequence,detail;
+    uint8_t reason,device_error,tx_started,ack_ok,grid_seen,result_seen,locked_seen;
+    uint8_t status_seen,max_frames,status,mode,running,frame_count,overflow;
+} RadarScanOnceFailure;
+volatile RadarScanOnceFailure g_radar_scan_once_failure;
+static uint8_t scan_once_status_seen,scan_once_max_frames;
+
 /* GRID和RESULT是两条独立事件，按scan_sequence配对后才发布障碍结果。 */
 static radar_client_grid_result_t pending_grid;
 static bool pending_grid_valid;
@@ -111,6 +121,29 @@ static uint32_t last_grid_sequence;
 static bool last_grid_seen;
 static radar_client_obstacle_result_t pending_result;
 static bool pending_result_valid;
+
+void RadarClient_ClearScanOnceFailure(void)
+{
+    g_radar_scan_once_failure=(RadarScanOnceFailure){0};
+}
+
+static void remember_scan_once_failure(uint8_t reason,uint8_t device_error,uint16_t detail)
+{
+    if(transaction.operation!=RADAR_CLIENT_OPERATION_SCAN_ONCE ||
+       g_radar_scan_once_failure.reason)return;
+
+    g_radar_scan_once_failure=(RadarScanOnceFailure){
+        .sequence=transaction.request_sequence,.detail=detail,.reason=reason,
+        .device_error=device_error,.tx_started=transaction.tx_started,.ack_ok=transaction.ack_ok,
+        .grid_seen=transaction.grid_seen || pending_grid_valid,
+        .result_seen=transaction.result_seen || pending_result_valid,
+        .locked_seen=transaction.locked_seen,.status_seen=scan_once_status_seen,
+        .max_frames=scan_once_max_frames,
+        .status=scan_once_status_seen?state.status:0U,.mode=scan_once_status_seen?state.mode:0U,
+        .running=scan_once_status_seen?state.running:0U,
+        .frame_count=scan_once_status_seen?state.frame_count:0U,
+        .overflow=scan_once_status_seen?state.overflow:0U};
+}
 
 /* 显示点云由BEGIN/多个POINTS/END重组，位图用于识别缺块和重复块。 */
 static radar_client_point_cloud_t point_cloud;
@@ -240,8 +273,8 @@ static void drop_link(radar_client_error_kind_t reason, uint16_t detail)
     state.link_state = RADAR_CLIENT_LINK_WAIT_HELLO;
     state.operation = RADAR_CLIENT_OPERATION_NONE;
     state.frame_count = 0U;
-    startup_read_pending = false;
     next_hello_ms = RadarUartPort_GetTick();
+    next_read_retry_ms = next_hello_ms;
     last_valid_message_ms = RadarUartPort_GetTick();
     link_decoder_reset_partial(&decoder);
     if (reason != 0) report_error(reason, operation, 0U, detail);
@@ -372,6 +405,7 @@ static void finish_transaction(bool success)
          pending_calibration.pose.heading_q6 != calibration_saved_pose.heading_q6)) return;
     if (success) {
         if (operation == RADAR_CLIENT_OPERATION_GRID_SCAN && callbacks.grid != NULL) callbacks.grid(&pending_grid);
+        if (operation == RADAR_CLIENT_OPERATION_SCAN_ONCE && callbacks.obstacles != NULL) callbacks.obstacles(&pending_result);
         if (operation == RADAR_CLIENT_OPERATION_PLAN_PATH && callbacks.path != NULL) callbacks.path(&pending_path);
         if (operation == RADAR_CLIENT_OPERATION_CALIBRATE && callbacks.calibration != NULL) callbacks.calibration(&pending_calibration);
     }
@@ -387,15 +421,6 @@ static void finish_transaction(bool success)
         }
     }
     notify_state();
-}
-
-static void start_read_persisted(bool internal)
-{
-    if (start_transaction(LINK_CMD_GET_PERSISTED_STATE, NULL, 0U,
-                          RADAR_CLIENT_OPERATION_READ_STATE, internal)) {
-        state.link_state = RADAR_CLIENT_LINK_READING_STATE;
-        startup_read_pending = false;
-    }
 }
 
 static void begin_zone_selection(uint8_t zone, bool internal)
@@ -424,6 +449,8 @@ static bool all_points_received(uint16_t count)
 static void maybe_publish_obstacles(void)
 {
     uint8_t index;
+    const bool scan_once=transaction.active && transaction.operation==RADAR_CLIENT_OPERATION_SCAN_ONCE;
+    if(scan_once && (!transaction_receiving() || transaction.result_seen))return;
 
     /* 固件分别发送方格和坐标；只有序号和数量都一致才对外发布。 */
     if (!pending_grid_valid || !pending_result_valid ||
@@ -437,17 +464,22 @@ static void maybe_publish_obstacles(void)
         return;
     }
 
+    if(scan_once && (!pending_result.locked || pending_result.frame_count!=14U ||
+       (last_grid_seen && (int32_t)(pending_result.scan_sequence-last_grid_sequence)<=0))) {
+        pending_grid_valid=false;
+        pending_result_valid=false;
+        return;
+    }
     for (index = 0U; index < pending_result.obstacle_count; ++index)
         pending_result.obstacles[index].grid_id = pending_grid.grid_ids[index];
-    if (callbacks.obstacles != NULL) callbacks.obstacles(&pending_result);
-    if (transaction_receiving() &&
-        transaction.operation == RADAR_CLIENT_OPERATION_SCAN_ONCE) {
-        transaction.result_seen = true;
-
-        transaction.grid_seen = true;
+    if (scan_once) {
+        last_grid_seen=true;
+        last_grid_sequence=pending_result.scan_sequence;
+        transaction.result_seen=true;
+        transaction.grid_seen=true;
         if (transaction.ack_ok && transaction.locked_seen)
             finish_transaction(true);
-    }
+    } else if (callbacks.obstacles != NULL) callbacks.obstacles(&pending_result);
     pending_grid_valid = false;
     pending_result_valid = false;
 }
@@ -513,7 +545,6 @@ static void handle_hello(const link_message_t *message)
                 transaction.hello_seen = true;
                 if (transaction.ack_ok) {
                     clear_transaction();
-                    startup_read_pending = true;
                     state.link_state = RADAR_CLIENT_LINK_READING_STATE;
                     notify_state();
                 }
@@ -521,13 +552,11 @@ static void handle_hello(const link_message_t *message)
                        hello.pose.zone != desired_zone &&
                        !transaction.active) {
                 /* 调用方已明确要求另一区域，握手后再执行真正的切换。 */
-                startup_read_pending = false;
                 state.link_state = RADAR_CLIENT_LINK_NEED_ZONE;
                 next_zone_retry_ms = RadarUartPort_GetTick();
             } else if (!was_connected ||
                        state.link_state == RADAR_CLIENT_LINK_WAIT_HELLO ||
                        state.link_state == RADAR_CLIENT_LINK_NEED_ZONE) {
-                startup_read_pending = true;
                 state.link_state = RADAR_CLIENT_LINK_READING_STATE;
             }
         } else {
@@ -574,7 +603,8 @@ static void handle_ack(const link_message_t *message)
      * ACK仅表示命令被接受。扫描、校准、路径、选区和Flash类操作必须继续
      * 等待各自的最终事件；下面的switch集中定义每类事务的完成条件。
      */
-    if (!transaction.ack_ok || transaction.operation != RADAR_CLIENT_OPERATION_GRID_SCAN) {
+    if (!transaction.ack_ok || (transaction.operation != RADAR_CLIENT_OPERATION_GRID_SCAN &&
+        transaction.operation != RADAR_CLIENT_OPERATION_SCAN_ONCE)) {
         uint32_t now_ms = RadarUartPort_GetTick();
         transaction.deadline_ms = now_ms + CLIENT_OPERATION_TIMEOUT_MS;
     }
@@ -584,7 +614,6 @@ static void handle_ack(const link_message_t *message)
     case RADAR_CLIENT_OPERATION_SELECT_ZONE:
         if (transaction.hello_seen) {
             clear_transaction();
-            startup_read_pending = true;
             state.link_state = RADAR_CLIENT_LINK_READING_STATE;
             notify_state();
         }
@@ -635,18 +664,25 @@ static void handle_status(const link_message_t *message)
     }
     if (transaction_receiving() && (transaction.operation == RADAR_CLIENT_OPERATION_GRID_SCAN ||
         transaction.operation == RADAR_CLIENT_OPERATION_SCAN_ONCE)) {
-        transaction.locked_seen = p[0]==4U && p[2]==0U && p[3]==14U && p[4]==0U;
-        if (transaction.operation == RADAR_CLIENT_OPERATION_GRID_SCAN) {
-            g_radar_grid_timeout.status_seen = 1U;
-            if (transaction.ack_ok && p[4] == 0U && p[3] <= 14U &&
-                p[3] > transaction.grid_progress_frames && (p[2] || transaction.locked_seen)) {
-                uint32_t now_ms = RadarUartPort_GetTick();
-                uint32_t next_deadline = now_ms + CLIENT_GRID_PROGRESS_GRACE_MS;
-                transaction.grid_progress_frames = p[3];
-                if (!time_reached(now_ms, transaction.deadline_ms) &&
-                    time_reached(next_deadline, transaction.deadline_ms))
-                    transaction.deadline_ms = next_deadline;
-            }
+        if (transaction.operation == RADAR_CLIENT_OPERATION_SCAN_ONCE) {
+            scan_once_status_seen=1U;
+            if(p[3]>scan_once_max_frames)scan_once_max_frames=p[3];
+            /* The paired locked RESULT certifies the 14 circles. STATUS
+             * certifies the lock; its stream-running flag is independent. */
+            if(p[4])transaction.locked_seen=false;
+            else if(p[0]==4U)transaction.locked_seen=true;
+        } else {
+            transaction.locked_seen=p[0]==4U && p[2]==0U && p[3]==14U && p[4]==0U;
+            g_radar_grid_timeout.status_seen=1U;
+        }
+        if (transaction.ack_ok && p[4] == 0U && p[3] <= 14U &&
+            p[3] > transaction.grid_progress_frames && (p[2] || transaction.locked_seen)) {
+            uint32_t now_ms = RadarUartPort_GetTick();
+            uint32_t next_deadline = now_ms + CLIENT_GRID_PROGRESS_GRACE_MS;
+            transaction.grid_progress_frames = p[3];
+            if (!time_reached(now_ms, transaction.deadline_ms) &&
+                time_reached(next_deadline, transaction.deadline_ms))
+                transaction.deadline_ms = next_deadline;
         }
     }
     state.status = p[0];
@@ -655,14 +691,11 @@ static void handle_status(const link_message_t *message)
     state.frame_count = p[3];
     state.overflow = p[4] != 0U;
 
-    if (transaction_receiving() && p[0] == 4U && p[2] == 0U && p[3] == 14U && p[4] == 0U) {
-        transaction.locked_seen = true;
+    if (transaction_receiving() && transaction.ack_ok && transaction.locked_seen) {
         if (transaction.operation == RADAR_CLIENT_OPERATION_SCAN_ONCE &&
-            transaction.ack_ok && transaction.grid_seen &&
-            transaction.result_seen)
+            transaction.grid_seen && transaction.result_seen)
             finish_transaction(true);
-        else if (transaction.operation == RADAR_CLIENT_OPERATION_GRID_SCAN &&
-                 transaction.ack_ok && transaction.grid_seen)
+        else if (transaction.operation == RADAR_CLIENT_OPERATION_GRID_SCAN && transaction.grid_seen)
             finish_transaction(true);
     }
     notify_state();
@@ -720,6 +753,9 @@ static void handle_result(const link_message_t *message)
     uint8_t index;
     const uint8_t *p = message->payload;
 
+    /* A paired locked result must survive unchanged until both ACK and STATUS arrive. */
+    if (transaction.active && transaction.operation == RADAR_CLIENT_OPERATION_SCAN_ONCE &&
+        (!transaction_receiving() || transaction.result_seen))return;
     if (message->payload_length < 8U) goto bad;
     count = p[7];
     if (count > RADAR_CLIENT_MAX_OBSTACLES ||
@@ -995,6 +1031,7 @@ static void handle_error_event(const link_message_t *message)
     }
     code = message->payload[0];
     detail = read_u16(&message->payload[1]);
+    if(transaction_receiving())remember_scan_once_failure(SCAN_ONCE_DEVICE_ERROR,code,detail);
     report_error(RADAR_CLIENT_ERROR_DEVICE, operation, code, detail);
     if (code == 10U) {
         clear_transaction();
@@ -1098,10 +1135,13 @@ static void service_connection(uint32_t now_ms)
         return;
     }
 
-    /* 选区完成后自动读取Flash；若调用方预先选区，则握手后自动执行。 */
-    if (startup_read_pending && !transaction.active)
-        start_read_persisted(true);
-    else if (state.link_state == RADAR_CLIENT_LINK_NEED_ZONE &&
+    /* 尚未完成保存状态读取时，旧事务超时或被停止也会以新序号重读。 */
+    if (state.link_state == RADAR_CLIENT_LINK_READING_STATE &&
+        !transaction.active && time_reached(now_ms, next_read_retry_ms)) {
+        next_read_retry_ms = now_ms + CLIENT_READ_RETRY_MS;
+        (void)start_transaction(LINK_CMD_GET_PERSISTED_STATE, NULL, 0U,
+                                RADAR_CLIENT_OPERATION_READ_STATE, true);
+    } else if (state.link_state == RADAR_CLIENT_LINK_NEED_ZONE &&
              zone_valid(desired_zone) && !transaction.active &&
              time_reached(now_ms, next_zone_retry_ms))
         begin_zone_selection(desired_zone, true);
@@ -1115,6 +1155,7 @@ static void service_transaction_timeout(uint32_t now_ms)
         return;
     operation = transaction.operation;
     command = transaction.command;
+    remember_scan_once_failure(SCAN_ONCE_TIMEOUT,0U,command);
     if (operation == RADAR_CLIENT_OPERATION_GRID_SCAN) {
         g_radar_grid_timeout.sequence = transaction.request_sequence;
         g_radar_grid_timeout.tx_started = transaction.tx_started;
@@ -1176,7 +1217,7 @@ void RadarClient_Init(const radar_client_callbacks_t *new_callbacks,
     last_valid_message_ms = now_ms;
     next_uart_retry_ms = now_ms;
     next_zone_retry_ms = now_ms;
-    startup_read_pending = false;
+    next_read_retry_ms = now_ms;
     point_cloud_enabled = false;
 
     if (!RadarUartPort_StartReceive(rx_dma, sizeof(rx_dma))) {
@@ -1216,6 +1257,27 @@ bool RadarClient_IsReady(void)
 bool RadarClient_IsBusy(void)
 {
     return transaction.active;
+}
+
+bool RadarClient_ScanNoProgressFor(uint32_t timeout_ms)
+{
+    if (!transaction_receiving() ||
+        (transaction.operation != RADAR_CLIENT_OPERATION_GRID_SCAN &&
+         transaction.operation != RADAR_CLIENT_OPERATION_SCAN_ONCE) ||
+        !transaction.ack_ok || transaction.grid_progress_frames ||
+        transaction.grid_seen || transaction.locked_seen)
+        return false;
+    /* With no progress, deadline_ms is still the first ACK time plus the normal timeout. */
+    if (!time_reached(RadarUartPort_GetTick(),
+        transaction.deadline_ms - CLIENT_OPERATION_TIMEOUT_MS + timeout_ms))
+        return false;
+    remember_scan_once_failure(SCAN_ONCE_NO_PROGRESS,0U,transaction.command);
+    return true;
+}
+
+void RadarClient_Reconnect(void)
+{
+    drop_link((radar_client_error_kind_t)0, 0U);
 }
 
 radar_client_request_result_t RadarClient_RequestHello(void)
@@ -1268,8 +1330,10 @@ radar_client_request_result_t RadarClient_RequestStartContinuous(void)
 radar_client_request_result_t RadarClient_RequestScanOnce(void)
 {
     clear_results();
-    return request_ready_command(LINK_CMD_SCAN_LOCKED, NULL, 0U,
-                                 RADAR_CLIENT_OPERATION_SCAN_ONCE);
+    radar_client_request_result_t result=request_ready_command(LINK_CMD_SCAN_LOCKED,NULL,0U,
+        RADAR_CLIENT_OPERATION_SCAN_ONCE);
+    if(result==RADAR_CLIENT_REQUEST_ACCEPTED)scan_once_status_seen=scan_once_max_frames=0U;
+    return result;
 }
 
 radar_client_request_result_t RadarClient_RequestGridScan(void)

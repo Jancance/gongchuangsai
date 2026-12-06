@@ -42,7 +42,7 @@ uint32_t RegionDispatch_StopServiceNeeded(void);
 extern volatile uint32_t g_region_source_departure_prepare_ms,g_region_source_departure_nav_begin_ms;
 extern volatile uint32_t g_region_source_departure_first_batch_ms,g_region_source_departure_batch_due_ms;
 uint32_t RegionDispatch_SourceDepartureCommitted(void);
-void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms);
+void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms,uint32_t reply_ms);
 void RegionDispatch_StationStopped(uint32_t ticket);
 #endif
 #endif

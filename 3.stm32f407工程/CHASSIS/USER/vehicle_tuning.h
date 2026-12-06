@@ -28,7 +28,7 @@
 #define FIELD_SCAN_Y_MM (FIELD_START1_Y_MM+VEHICLE_STAGE1_FORWARD_CM*10.0f)
 /* ������λĬ��ȡ�����ģ������ֳ��ڴ˶����޸�ͣ�����ꡣ */
 #define FIELD_RAW_X_MM 2120.0f
-#define FIELD_RAW_Y_MM 1260.0f
+#define FIELD_RAW_Y_MM 1200.0f
 #define FIELD_COARSE_X_MM 376.5f
 #define FIELD_COARSE_Y_MM 1200.0f
 #define FIELD_COARSE_ANCHOR_X_MM 356.5f

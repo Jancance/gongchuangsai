@@ -295,7 +295,10 @@ static const float vehicle_station_extension_mm[8][3]={
 #define SOURCE_EXTENSION_STALL_CONFIRM_MS 3000U /* User:2026-11-15; existing stall window. */
 /* Separate budgets for third-piece yaw preparation and navigation ACK. */
 #define SOURCE_DEPARTURE_YAW_PREP_MS 800U
-#define SOURCE_DEPARTURE_WHEEL_ACK_MS 800U
+#define SOURCE_DEPARTURE_PREPARE_MS 10000U
+#define SOURCE_DEPARTURE_FIRST_BATCH_MS 2000U
+/* Last wheel slot is batch due + 60 ms; CAN enforces each receipt deadline. */
+#define SOURCE_DEPARTURE_WHEEL_ACK_MS 80U
 #define SOURCE_DEPARTURE_COMMIT_MS 1600U /* Total phase 8 budget before station commit. */
 #define SOURCE_FIRST_PICK_STABLE_MS 500U /* First source target only; Pi must match this value. */
 #define SOURCE_RELEASE_DWELL_MS 200U /* 松爪脉冲生效后计时，用户指定 */

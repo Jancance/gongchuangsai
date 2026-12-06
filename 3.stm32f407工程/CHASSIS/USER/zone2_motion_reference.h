@@ -9,6 +9,7 @@ enum { SPAN_LINE, SPAN_BLEND, SPAN_TURN, SPAN_S_LINE };
 
 #define ZONE2_ROLLING_EXIT_ERROR_DEG 3.0f
 #define ZONE2_ROLLING_EXIT_RATE_DPS 8.0f
+#define ZONE2_RADAR_STATIONARY_TURN 3U
 
 #define ZONE2_MOTION_SPAN_COUNT (2U*FUSION_POINTS-1U)
 #define ZONE2_MOTION_SECTION_COUNT (FUSION_POINTS+1U)
@@ -17,7 +18,7 @@ typedef struct {
     uint32_t duration_ms;
     uint32_t first_span,span_count,terminal;
     float hold_rad; /* Per-section heading, including checked coarse exit prefix. */
-    uint32_t rolling_turn_exit; /* Next section is certified to start during the turn tail. */
+    uint32_t rolling_turn_exit; /* Rolling certificate or radar stationary turn marker. */
 } Zone2MotionSection;
 
 typedef struct {
@@ -29,6 +30,8 @@ typedef struct {
             float entry,cruise,exit;
             float rise_s,fall_s;
             float heading_rad;
+            float rise_blend_s,fall_blend_s;
+            int32_t straight_direction;
         } line;
         struct { FusionPoint center; float start_rad,delta_rad; } turn;
     } data;
@@ -68,6 +71,9 @@ uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
 /* Previous is the current target until a second moving turn begins in this section. */
 uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
     uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
+/* Signed body axis of one tuned straight: +1 forward, -1 reverse, +2 left, -2 right. */
+int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *reference,
+    uint32_t section,int32_t from_ms,int32_t through_ms);
 uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
     uint32_t section,int32_t elapsed_ms,FusionMotionVector *pose);
 

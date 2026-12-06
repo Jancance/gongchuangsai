@@ -175,7 +175,7 @@ void AppChassis_CanStep(void)
 #if APP_ZONE2_NAV_ENABLE
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
     VehicleArm_SourceParallelMonitorService();
 #endif
     if (g_can_test_result==1U) {
@@ -187,7 +187,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
     ChassisAuto_Zone2SafetyReport();
     AppMotion_StepOdometry();
     AppZone2_Step();
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
     RegionDispatch_MapService(slot_ms);
     if ((!g_chassis_auto_active && RegionDispatch_WantsService()) ||
         RegionDispatch_MotionAllowed() || RegionDispatch_StopServiceNeeded()) {
@@ -207,7 +207,7 @@ void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 
 void AppChassis_SafetyCheck(void)
 {
-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
     StartupAxes_Safety(!g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched);
 #endif
 #if APP_VM_ONLY_ENABLE

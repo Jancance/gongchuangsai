@@ -69,13 +69,14 @@ uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
 #if APP_ZONE2_RADAR_NAV_ENABLE
 uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);
 uint32_t Zone2NavPath_ContextMatches(const Zone2NavContext *a,const Zone2NavContext *b);
+/* A* over the field cells. The output uses the existing compact waypoint format. */
+Zone2NavPathResult Zone2NavPath_Search(uint32_t occupied,uint8_t start,uint8_t goal,
+    radar_client_path_result_t *path);
 Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startup,
-    const RadarObserverPathReply *approach,const RadarObserverPathReply *departure,
+    const radar_client_path_result_t *approach,const radar_client_path_result_t *departure,
     const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
-Zone2NavPathResult Zone2NavPath_PrepareRadar(const Zone2NavMap *map,uint32_t leg_index,
-    const RadarObserverPathReply *reply,const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan);
-Zone2NavPathResult Zone2NavPath_PrepareRadarLeg(const Zone2NavMap *map,const Zone2NavLeg *leg,
-    uint32_t path_id,const RadarObserverPathReply *reply,const Zone2NavGeometry *geometry,
+Zone2NavPathResult Zone2NavPath_PrepareGridLeg(const Zone2NavMap *map,const Zone2NavLeg *leg,
+    uint32_t path_id,const radar_client_path_result_t *path,const Zone2NavGeometry *geometry,
     Zone2NavRoute *route,FusionPlan *plan);
 #endif
 /* Build the fixed field route directly from the current measured position.
