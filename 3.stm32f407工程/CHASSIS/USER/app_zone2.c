@@ -1385,6 +1385,19 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             in.measured.yaw=observed_deg*ZONE2_DEG_TO_RAD;
             in.straight_heading_pd=1U;
         }
+        if(s_schedule.route.visited_mask && (axis==1 || axis==2)) {
+            const float c=cosf(angle),s=sinf(angle);
+            /* Add the measured residual bias to the existing straight reference. */
+            for(i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
+                const float x=in.slot_to[i].x-in.slot_from[i].x;
+                const float y=in.slot_to[i].y-in.slot_from[i].y;
+                const float forward=x*c+y*s;
+                const float lateral=-x*s+y*c;
+                const float correction=.0025f*fabsf(axis==1?forward:lateral);
+                in.slot_to[i].x+=correction*(axis==1?-s:c);
+                in.slot_to[i].y+=correction*(axis==1?c:s);
+            }
+        }
         if(fabsf(remainderf(target_deg-observed_deg,360.0f))<=10.0f) {
             if(axis==1 || axis==-1) {
                 kp=axis>0?APP_SPEED_TRIAL160_FORWARD_HEADING_KP_RPM_PER_DEG:APP_SPEED_TRIAL160_HEADING_KP_RPM_PER_DEG;

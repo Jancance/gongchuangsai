@@ -538,6 +538,39 @@ static float edge_heading(const FusionPlan *p,uint32_t edge,float hold,float goa
     return hold;
 }
 
+static void limit_corner_speed(Corner *corner,float adjacent,float length)
+{
+    float lo=adjacent,hi=corner->speed;
+    uint32_t i;
+    if(!corner->duration_ms || hi<=lo || length<=0.0f)return;
+    for(i=0U;i<16U;i++) {
+        const float speed=i?.5f*(lo+hi):hi;
+        const float change=speed-adjacent;
+        const float time=fmaxf(1.5f*change/REF_ACCEL,sqrtf(6.0f*change/REF_JERK));
+        if(.5f*(adjacent+speed)*time<=length) {
+            if(!i)return;
+            lo=speed;
+        } else hi=speed;
+    }
+    if(lo>0.0f) {
+        const float distance=corner->speed*(float)corner->duration_ms;
+        corner->duration_ms=(uint32_t)ceilf(distance/(lo*REF_BATCH_MS))*REF_BATCH_MS;
+        corner->speed=distance/(float)corner->duration_ms;
+    }
+}
+
+/* Zero-speed nodes bound each pass. The QR node has a fixed crossing speed. */
+static void plan_corner_speeds(const FusionPlan *p,Corner *corners,uint32_t end)
+{
+    uint32_t i;
+    for(i=end;i>0U;i--)
+        limit_corner_speed(&corners[i-1U],corners[i].speed,
+            p->lengths[i-1U]-corners[i-1U].trim-corners[i].trim);
+    for(i=1U;i<=end;i++)
+        limit_corner_speed(&corners[i],corners[i-1U].speed,
+            p->lengths[i-1U]-corners[i-1U].trim-corners[i].trim);
+}
+
 static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     uint32_t stop_node,uint32_t mode,uint32_t qr_node)
 {
@@ -549,6 +582,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     const uint32_t stationary=mode==RADAR_STATIONARY_ROUTE;
     const uint32_t station_end_turns=mode==RADAR_STATION_END_TURNS_ROUTE;
     const uint32_t checked=mode==CHECKED_ROUTE || station_end_turns;
+    uint32_t early_scan_turn=0U,lateral_scan=0U;
     if(!r) return 0U;
     r->section_count=0U;
     if(!p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
@@ -567,26 +601,32 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(qr_node && (qr_node>=n || (turn_node && turn_node>=qr_node)))return 0U;
     if(qr_node) {
         const FusionPoint before=direction(p,qr_node-1U),after=direction(p,qr_node);
+        early_scan_turn=qr_node>=2U && in->points[qr_node-1U].y_mm==ZONE2_QR_APPROACH_Y_MM;
+        lateral_scan=fabsf(in->points[qr_node-1U].x_mm-in->points[qr_node].x_mm)==220.0f;
         if(before.x_mm*after.x_mm+before.y_mm*after.y_mm<.9999f)return 0U;
     }
     for(i=0U;i<n;i++) {
         float heading=edge_heading(p,i,hold,goal);
         if(!(p->lengths[i]>=.01f && p->lengths[i]<=4000.0f) ||
-           (checked && !clear_line(p,i,body_extent(&in->config,heading)))) return 0U;
+           ((checked || (early_scan_turn && (i+1U==qr_node || i+2U==qr_node)) ||
+             (lateral_scan && (i+1U>=qr_node-1U && i<=qr_node+1U))) &&
+            !clear_line(p,i,body_extent(&in->config,heading)))) return 0U;
     }
     for(i=1U;i<n;i++) if(i!=stop_node && i!=qr_node) {
         const uint32_t rolling=stationary && (i==turn_node || i==turn_node2);
         float before=edge_heading(p,i-1U,hold,goal);
         float after=edge_heading(p,i,hold,goal);
         const uint32_t moving_qr=turn_node && qr_node;
-        /* Leave at least 100 mm of a 160 mm QR shim for the 400 mm/s ramp. */
-        const float trim_limit=moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f;
+        const float trim_limit=((early_scan_turn || lateral_scan) && i+1U==qr_node) ||
+            (lateral_scan && i==qr_node+1U)?12.0f:
+            (moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f);
         if(rolling && !outer_corner(in->points[i]))continue;
         select_corner(p,i,before,after,!checked,
             (turn_node2 || moving_qr) && i>first_moving_turn,rolling,trim_limit,&corners[i]);
         if(rolling && !corners[i].duration_ms)
             select_corner(p,i,before,after,1U,0U,rolling,.5f*trim_limit,&corners[i]);
-        if(qr_node && i+1U==qr_node && corners[i].duration_ms) {
+        if(qr_node && (i+1U==qr_node || (lateral_scan && i==qr_node+1U)) &&
+           corners[i].duration_ms) {
             FusionPoint control[6];
             const FusionPoint extent=before==after?body_extent(&in->config,before):
                 turning_extent(&in->config);
@@ -598,6 +638,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
        (turn_node2 && !corners[turn_node2].duration_ms))) return 0U;
     if(qr_node)corners[qr_node].speed=ZONE2_QR_SPEED_MM_S;
     for(;;) {
+        plan_corner_speeds(p,corners,n);
         memset(r,0,sizeof(*r));
         r->hold_rad=hold*DEG_TO_RAD;
         if(!add_turn(p,r,in->points[0],start,wraps_deg(hold-start),mode)) return 0U;
@@ -613,19 +654,12 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             const uint32_t qr_slow=qr_edge && in->speed_mm_s[i]<=ZONE2_QR_SPEED_MM_S;
             const StraightProfile *profile=qr_slow?0:straight_profile(u,heading);
             float length=norm(delta(a,b)),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading,profile!=0));
-            if(qr_stop_edge)cap=fminf(cap,ZONE2_QR_SPEED_MM_S);
+            if(qr_stop_edge)cap=fminf(cap,ZONE2_QR_FOLD_SPEED_MM_S);
             const float entry=corners[i].speed,exit=corners[i+1U].speed;
             if(!(profile && fit_s_line(length,entry,exit,cap,profile,&span)) &&
                !fit_line(length,entry,exit,cap,&span) &&
-               !(qr_edge && fmaxf(entry,exit)<=cap &&
+               !((qr_edge || (entry>0.0f && exit>0.0f)) && fmaxf(entry,exit)<=cap &&
                  fit_single_ramp_line(length,entry,exit,&span))) {
-                /* A short scanner approach can use a slower continuous crossing. */
-                if(qr_node && i+1U==qr_node && corners[i].duration_ms &&
-                   exit==ZONE2_QR_SPEED_MM_S && entry<exit) {
-                    corners[qr_node].speed=fminf(2.0f*entry,.5f*(entry+exit));
-                    drop=qr_node;
-                    break;
-                }
                 drop=corners[i+1U].duration_ms?i+1U:i;
                 if(!stationary && turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
                     drop=i;
@@ -663,7 +697,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             }
         }
         if(!drop) break;
-        if(drop!=qr_node)corners[drop]=(Corner){0};
+        corners[drop]=(Corner){0};
     }
     if(!first_moving_turn && !add_turn(p,r,in->points[n],hold,wraps_deg(goal-hold),mode)) {
         r->section_count=0U;
@@ -806,11 +840,7 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
        (p->input.identity.path_id==3U || p->input.identity.path_id==6U))
         mode=RADAR_STATION_END_TURNS_ROUTE;
     if(route->qr_edge && prepare_qr_departure_turn(p,r,route,stop_node,qr_node)) return 1U;
-    if(!prepare_with_stop(p,r,stop_node,mode,qr_node)) {
-        if(!qr_node || qr_node+1U>=p->input.count ||
-           !prepare_with_stop(p,r,qr_node,mode,0U)) return 0U;
-        route->qr_stop=1U;
-    }
+    if(!prepare_with_stop(p,r,stop_node,mode,qr_node)) return 0U;
     if(mode!=RADAR_STATIONARY_ROUTE && mode!=RADAR_STATION_END_TURNS_ROUTE) certify_turn_exits(&p->input,r,mode==RADAR_QR_ROUTE);
     if(!route->entry_needed)return 1U;
     parking_entry_input=p->input;parking_entry_input.count=2U;
