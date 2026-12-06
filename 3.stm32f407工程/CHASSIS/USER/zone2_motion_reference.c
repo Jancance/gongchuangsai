@@ -507,7 +507,7 @@ static void finish_section(Zone2MotionReference *r)
         r->sections[r->section_count].first_span=r->span_count;
 }
 
-enum { CHECKED_ROUTE, RADAR_STATIONARY_ROUTE, RADAR_QR_ROUTE, RADAR_COARSE_STOP_TURN_ROUTE };
+enum { CHECKED_ROUTE, RADAR_STATIONARY_ROUTE, RADAR_QR_ROUTE, RADAR_STATION_END_TURNS_ROUTE };
 
 static uint32_t add_turn(const FusionPlan *p,Zone2MotionReference *r,FusionPoint point,
     float heading,float turn,uint32_t mode)
@@ -515,14 +515,14 @@ static uint32_t add_turn(const FusionPlan *p,Zone2MotionReference *r,FusionPoint
     Zone2MotionSpan span={0};
     if(fabsf(turn)<.001f) return 1U;
     if(fabsf(fabsf(turn)-90.0f)>=.001f ||
-       ((mode==CHECKED_ROUTE || mode==RADAR_COARSE_STOP_TURN_ROUTE) &&
+       ((mode==CHECKED_ROUTE || mode==RADAR_STATION_END_TURNS_ROUTE) &&
         !clear_hull(&p->input,&point,1U,turning_extent(&p->input.config),TRACK_MM+.5f))) return 0U;
     span.kind=SPAN_TURN;
     span.duration_ms=2080U;
     span.data.turn.center=point;
     span.data.turn.start_rad=heading*DEG_TO_RAD;
     span.data.turn.delta_rad=turn*DEG_TO_RAD;
-    if(mode==RADAR_STATIONARY_ROUTE || mode==RADAR_COARSE_STOP_TURN_ROUTE)
+    if(mode==RADAR_STATIONARY_ROUTE || mode==RADAR_STATION_END_TURNS_ROUTE)
         r->sections[r->section_count].rolling_turn_exit=ZONE2_RADAR_STATIONARY_TURN;
     push_span(r,&span);
     finish_section(r);
@@ -547,8 +547,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     uint32_t i,n,drop,turn_node,turn_node2,first_moving_turn;
     float start,hold,goal;
     const uint32_t stationary=mode==RADAR_STATIONARY_ROUTE;
-    const uint32_t coarse_stop_turn=mode==RADAR_COARSE_STOP_TURN_ROUTE;
-    const uint32_t checked=mode==CHECKED_ROUTE || coarse_stop_turn;
+    const uint32_t station_end_turns=mode==RADAR_STATION_END_TURNS_ROUTE;
+    const uint32_t checked=mode==CHECKED_ROUTE || station_end_turns;
     if(!r) return 0U;
     r->section_count=0U;
     if(!p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
@@ -556,21 +556,15 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     in=&p->input;
     n=in->count-1U;
     start=wraps_deg(in->config.start_heading_deg);
-    hold=coarse_stop_turn?start:wraps_deg(p->hold_heading_deg);
+    hold=wraps_deg(station_end_turns?start-90.0f:p->hold_heading_deg);
     goal=wraps_deg(in->config.goal_heading_deg);
-    turn_node=coarse_stop_turn?0U:p->heading_node;
-    turn_node2=coarse_stop_turn?0U:p->heading_node2;
+    turn_node=station_end_turns?0U:p->heading_node;
+    turn_node2=station_end_turns?0U:p->heading_node2;
     first_moving_turn=turn_node?turn_node:turn_node2;
     if(turn_node && (mode==CHECKED_ROUTE || turn_node>=n || turn_node==stop_node)) return 0U;
     if(turn_node2 && (mode==CHECKED_ROUTE || turn_node2>=n || turn_node2<=turn_node ||
                       turn_node2==stop_node || qr_node)) return 0U;
     if(qr_node && (qr_node>=n || (turn_node && turn_node>=qr_node)))return 0U;
-    if(coarse_stop_turn) {
-        const FusionPoint source_extent=body_extent(&in->config,start);
-        const float tray_inset=85.0f,tray_gap=50.0f;
-        if(in->points[0].x_mm+source_extent.x_mm+TRACK_MM+tray_gap>
-           FIELD_SIZE_MM-tray_inset) return 0U;
-    }
     if(qr_node) {
         const FusionPoint before=direction(p,qr_node-1U),after=direction(p,qr_node);
         if(before.x_mm*after.x_mm+before.y_mm*after.y_mm<.9999f)return 0U;
@@ -656,14 +650,6 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         }
         if(!drop) break;
         corners[drop]=(Corner){0};
-    }
-    /* Raw-to-coarse travel keeps the departure heading, then turns in place. */
-    if(coarse_stop_turn && fabsf(fabsf(wraps_deg(goal-hold))-180.0f)<.001f) {
-        if(!add_turn(p,r,in->points[n],hold,-90.0f,mode)) {
-            r->section_count=0U;
-            return 0U;
-        }
-        hold=wraps_deg(hold-90.0f);
     }
     if(!first_moving_turn && !add_turn(p,r,in->points[n],hold,wraps_deg(goal-hold),mode)) {
         r->section_count=0U;
@@ -804,14 +790,14 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     mode=route->visited_mask?(route->qr_edge?RADAR_QR_ROUTE:RADAR_STATIONARY_ROUTE):CHECKED_ROUTE;
     if(mode==RADAR_STATIONARY_ROUTE && APP_ZONE2_LOCAL_ASTAR &&
        (p->input.identity.path_id==3U || p->input.identity.path_id==6U))
-        mode=RADAR_COARSE_STOP_TURN_ROUTE;
+        mode=RADAR_STATION_END_TURNS_ROUTE;
     if(route->qr_edge && prepare_qr_departure_turn(p,r,route,stop_node,qr_node)) return 1U;
     if(!prepare_with_stop(p,r,stop_node,mode,qr_node)) {
         if(!qr_node || qr_node+1U>=p->input.count ||
            !prepare_with_stop(p,r,qr_node,mode,0U)) return 0U;
         route->qr_stop=1U;
     }
-    if(mode!=RADAR_STATIONARY_ROUTE && mode!=RADAR_COARSE_STOP_TURN_ROUTE) certify_turn_exits(&p->input,r,mode==RADAR_QR_ROUTE);
+    if(mode!=RADAR_STATIONARY_ROUTE && mode!=RADAR_STATION_END_TURNS_ROUTE) certify_turn_exits(&p->input,r,mode==RADAR_QR_ROUTE);
     if(!route->entry_needed)return 1U;
     parking_entry_input=p->input;parking_entry_input.count=2U;
     parking_entry_input.points[0]=route->entry_from;parking_entry_input.points[1]=route->entry_to;
