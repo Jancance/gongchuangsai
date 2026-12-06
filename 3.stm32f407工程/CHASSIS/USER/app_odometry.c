@@ -80,7 +80,7 @@ uint32_t AppOdometry_RequestStationAnchor(uint32_t run,uint32_t start,uint32_t v
 #if APP_CONTINUOUS_MAP_ENABLE
  taskENTER_CRITICAL();
  if(run && run==s_map_run && start==s_map_start && version==VEHICLE_MAP_VERSION &&
-    power_epoch && power_epoch==s_map_power_epoch && ticket && (cell==10U || cell==22U) &&
+    power_epoch && power_epoch==s_map_power_epoch && ticket && (cell==10U || cell==14U || cell==22U) &&
     s_map_gap_run!=run && s_map_published.run_id==run && s_map_published.start_id==start &&
     s_map_published.map_version==version && s_map_published.based &&
     s_map_published.state==APP_MAP_TRACKING && s_map_published.pose.valid &&
@@ -242,8 +242,13 @@ static void AppOdometry_MapAnchorStep(const AppHeadingSource *source,
  if(a.state!=1U || !AppOdometry_AnchorQuiet(&a,source,now,a.request_ms))return;
  if(s_map_pose.state!=APP_MAP_TRACKING || !s_map_odometry.status.valid ||
     s_map_odometry.status.continuity_lost || s_map_odometry.status.reasons)return;
- x=a.cell==10U?FIELD_COARSE_ANCHOR_X_MM:FIELD_STORAGE_X_MM;
- y=a.cell==10U?FIELD_COARSE_ANCHOR_Y_MM:FIELD_STORAGE_Y_MM;
+ if(a.cell==14U){
+  /* Source vision fixes the lane centerline only. Keep the published X. */
+  x=s_map_pose.pose.x_mm;y=FIELD_RAW_Y_MM;
+ }else{
+  x=a.cell==10U?FIELD_COARSE_ANCHOR_X_MM:FIELD_STORAGE_X_MM;
+  y=a.cell==10U?FIELD_COARSE_ANCHOR_Y_MM:FIELD_STORAGE_Y_MM;
+ }
  heading=remainderf(source->yaw_deg+s_map_odometry.heading_offset,360.0f);
  if(!ChassisOdometry_SetPose(&s_map_odometry,x,y,heading,source->yaw_deg)) {
   taskENTER_CRITICAL();s_map_anchor.state=4U;taskEXIT_CRITICAL();return;

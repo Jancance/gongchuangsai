@@ -336,8 +336,11 @@ static void SourceCycle_Service(uint32_t now)
    if(!SC_ObservationValid())return;
    if(g_source_cycle_error_milli_mm<=5000U){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
+     const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
-        sc_rx_tick-sc_frame_age,7U,0U,0.0f)!=2U)return;
+        observed_ms,7U,0U,0.0f)!=2U ||
+        !AppZone2_StationVisualAligned(g_source_cycle_run,g_source_cycle_run,
+         g_source_cycle_pose,sc_frame,observed_ms))return;
      sc_stream_started=0U;
     }
     SC_Pose();g_source_cycle_state=5U;return;
