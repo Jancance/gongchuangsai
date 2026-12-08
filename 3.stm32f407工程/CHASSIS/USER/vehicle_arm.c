@@ -114,7 +114,7 @@ void VehicleArm_SourceParallelMonitorService(void)
  }else if(a->phase==1U){
   if(!VSP_Position((uint8_t)node,a))return;
   if(confirmed_z){
-   if(!VSP_PickZWithinHeight(a))reason=SPF_POLL_POSITION_WINDOW;
+   if(!VSP_PickZReachedHeight(a))reason=SPF_POLL_POSITION_WINDOW;
   }else if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
            a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
   a->phase=2U;

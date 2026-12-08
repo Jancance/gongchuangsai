@@ -455,6 +455,7 @@ static void Low_Service(uint32_t now)
       it_dm_fresh() && fabsf(g_dm_can2_logical_position_deg-low_yaw)<=1.0f) &&
     vsp_group.command.sequence==low_group_sequence &&
     (vsp_group.command.axes_mask&SPF_LIFT) && (vsp_group.started&SPF_LIFT) &&
+    (!VSP_PickZAcceptHeight(&vsp_group) || (vsp_group.done&SPF_LIFT)) &&
     vsp_axis[1].position_cycle && (uint32_t)(now-vsp_axis[1].position_tick)<=150U &&
     (vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM){
   if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}

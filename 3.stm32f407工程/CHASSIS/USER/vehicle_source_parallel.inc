@@ -30,8 +30,6 @@ volatile struct {
  float first_error_deg,last_error_deg;
 } g_source_pick_z_confirm;
 
-/* Raw-material pickup only: downward bound after STOP, in encoder degrees. */
-#define VSP_PICK_Z_ACCEPT_DEG (8.0f*SOURCE_LIFT_PULSES_PER_MM*360.0f/3200.0f)
 static uint32_t VSP_PickZAcceptHeight(const SPF_Group *g)
 {
  return g->command.kind==SPF_CMD_PICK &&
@@ -44,10 +42,10 @@ static uint32_t VSP_PickZHeightConfirmed(const SPF_Group *g)
  return VSP_PickZAcceptHeight(g) && g_source_pick_z_confirm.sequence==g->command.sequence &&
   g_source_pick_z_confirm.state==VSP_PICK_Z_RECOVERED;
 }
-static uint32_t VSP_PickZWithinHeight(const VSP_Axis *a)
+static uint32_t VSP_PickZReachedHeight(const VSP_Axis *a)
 {
  const float error=(a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN;
- return error>= -SOURCE_TOP_TOLERANCE_DEG && error<=VSP_PICK_Z_ACCEPT_DEG;
+ return error>= -SOURCE_TOP_TOLERANCE_DEG;
 }
 uint32_t VehicleArm_PositionChainActive(void)
 {return Low_Busy() || Stage3_PositionChainActive();}
@@ -453,8 +451,7 @@ static uint32_t VSP_PickZConfirmBegin(SPF_Group *g,VSP_Axis *a,float previous,ui
  if(g!=&vsp_group || a!=&vsp_axis[1] || g->state!=2U ||
     g->command.kind!=SPF_CMD_PICK || !(g->started&SPF_LIFT) || !Low_CompetitionPickActive() ||
     (a->goal-a->before)*VEHICLE_LIFT_DOWN_SIGN<=0.0f ||
-    !(error>SOURCE_LIFT_MOVING_CORRIDOR_DEG) ||
-    (VSP_PickZAcceptHeight(g) && error>VSP_PICK_Z_ACCEPT_DEG) || !previous_cycle ||
+    !(error>SOURCE_LIFT_MOVING_CORRIDOR_DEG) || !previous_cycle ||
     a->position_tick-previous_tick>VSP_PICK_Z_CONFIRM_MS ||
     (VSP_PickZAcceptHeight(g)?
      (a->position_tick==previous_tick ||
@@ -523,7 +520,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   }
   if(a->overshoot_active){
    if(VSP_PickZAcceptHeight(g)){
-    if(!VSP_PickZWithinHeight(a))
+    if(!VSP_PickZReachedHeight(a))
      return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
     if(fabsf(a->current-previous)>0.2f)a->samples=0U;
    }else if(!VSP_PositionWindow(a,0U) || (a->current-previous)*VEHICLE_LIFT_DOWN_SIGN>0.0f){
@@ -534,7 +531,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   }
   /* Keep watching confirmed Z while the other axes finish. */
   if(confirmed_z){
-   if(!VSP_PickZWithinHeight(a))return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
+   if(!VSP_PickZReachedHeight(a))return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
    if(a->position_tick!=previous_tick)a->phase=2U;
    return 0U;
   }
@@ -552,6 +549,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   }
   a->phase=2;
    if(VehicleArm_PositionChainActive() && (a->flags&0x0dU)==1U &&
+      !(address==5U && VSP_PickZAcceptHeight(g)) &&
       fabsf(a->current-a->goal)<=(zero_return?SOURCE_EXTENSION_ZERO_DONE_DEG:
        (address==6U?SOURCE_EXTENSION_DONE_DEG:
         (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG)))){
@@ -564,9 +562,8 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   if(!VSP_Query(address,0x35,5) || s_rx.Data[1]>1U ||
      (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
    return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
-  const float error=(a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN;
-  const float down_limit=VSP_PickZAcceptHeight(g)?VSP_PICK_Z_ACCEPT_DEG:tolerance;
-  if(!s_rx.Data[2] && !s_rx.Data[3] && error>= -tolerance && error<=down_limit)a->samples++;
+  if(!s_rx.Data[2] && !s_rx.Data[3] &&
+     (VSP_PickZAcceptHeight(g)?VSP_PickZReachedHeight(a):fabsf(a->current-a->goal)<=tolerance))a->samples++;
   else a->samples=0U;
   a->phase=0U;
   if(a->samples<2U)return 0U;
