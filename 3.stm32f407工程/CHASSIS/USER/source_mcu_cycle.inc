@@ -160,8 +160,40 @@ static uint16_t SC_Crc(const char *p,uint32_t n)
   for(j=0;j<8;j++)c=(uint16_t)((c&0x8000U)?((uint32_t)c<<1)^0x1021U:(uint32_t)c<<1);}
  return c;
 }
+#define SC_VISION_MAX_AGE_MS 160U
+volatile uint32_t g_source_edge_turn_present;
+volatile int32_t g_source_edge_turn_mdeg;
+/* The final comma is part of the protected payload. Exclude the CRC from field parsing. */
+static uint32_t SC_ReadFields(const char *p,const char *end,uint32_t signed_fields,
+ uint32_t *fields,uint32_t capacity)
+{
+ uint32_t count=0U;
+ while(p<end && count<capacity){
+  uint32_t value=0U,negative=0U,digit,limit=UINT32_MAX;
+  if(signed_fields&(1UL<<count)){
+   limit=INT32_MAX;
+   if(*p=='-'){negative=1U;p++;}
+  }
+  if(p==end || *p<'0' || *p>'9')return 0U;
+  do {
+   digit=(uint32_t)(*p-'0');
+   if(value>(limit-digit)/10U)return 0U;
+   value=value*10U+digit;p++;
+  }while(p<end && *p>='0' && *p<='9');
+  if(p==end || *p++!=',')return 0U;
+  fields[count++]=negative?0U-value:value;
+ }
+ return p==end?count:0U;
+}
+static uint32_t SC_VisionFresh(uint32_t now,uint32_t rx,uint32_t age)
+{return age<=SC_VISION_MAX_AGE_MS && (uint32_t)(now-rx)<=SC_VISION_MAX_AGE_MS-age;}
 static void SC_Pose(void)
-{if(++g_source_cycle_pose==0U)g_source_cycle_pose=1U;sc_valid=sc_frame=0U;}
+{
+ if(++g_source_cycle_pose==0U)g_source_cycle_pose=1U;
+ sc_valid=sc_frame=0U;
+ g_source_edge_turn_present=0U;
+ g_source_edge_turn_mdeg=0;
+}
 static void SC_Fail(uint32_t why)
 {
  if(!g_source_cycle_fault)g_source_cycle_fault=why;
@@ -171,24 +203,34 @@ static void SC_Fail(uint32_t why)
  else if(g_it_state==1U)g_it_request=9U;
  if(SourceBodyStep_Busy())g_source_body_step_request=9U;
 }
-static uint32_t SC_ObservationValid(void)
-{return sc_valid && sc_frame;}
+static uint32_t SC_ObservationValid(uint32_t now)
+{return sc_valid && sc_frame && SC_VisionFresh(now,sc_rx_tick,sc_frame_age);}
 static void SC_Line(uint32_t now)
 {
  unsigned long run,pose,seq,valid,norm,ready,left,right,down,age,color=0,delay0=0,delay1=0,delay2=0;long dx,dy;
  unsigned long gate0=0,stable0=0,stop0=0,angle0=0;
- int n=0,count;uint32_t crc,continuous,extended;
+ int32_t edge_turn=0;
+ int n=0,count;uint32_t crc,continuous,extended,heading;
  if(sc_used && sc_input[sc_used-1U]=='\r')sc_used--;
  sc_input[sc_used]='\0';
  extended=!strncmp(sc_input,"OC3,",4U);
+ heading=!strncmp(sc_input,"OC4,",4U);
  continuous=extended || !strncmp(sc_input,"OC2,",4U);
- if(extended)count=sscanf(sc_input,"OC3,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
+ if(heading){
+  uint32_t fields[13];
+  if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,
+     (1UL<<4)|(1UL<<5)|(1UL<<12),fields,13U)!=13U){g_source_cycle_rx_bad++;return;}
+  run=fields[0];pose=fields[1];seq=fields[2];valid=fields[3];
+  dx=(int32_t)fields[4];dy=(int32_t)fields[5];norm=fields[6];
+  ready=fields[7];left=fields[8];right=fields[9];down=fields[10];age=fields[11];
+  edge_turn=(int32_t)fields[12];count=13;n=(int)(sc_used-4U);
+ }else if(extended)count=sscanf(sc_input,"OC3,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
   &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&color,&delay0,&delay1,&delay2,&gate0,&stable0,&stop0,&angle0,&n);
  else if(continuous)count=sscanf(sc_input,"OC2,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%n",
   &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&color,&delay0,&delay1,&delay2,&n);
  else count=sscanf(sc_input,"OC1,%lu,%lu,%lu,%lu,%ld,%ld,%lu,%lu,%lu,%lu,%lu,%lu,%n",
   &run,&pose,&seq,&valid,&dx,&dy,&norm,&ready,&left,&right,&down,&age,&n);
- if(count!=(extended?20:(continuous?16:12)) || n<=0 || (uint32_t)n+4U!=sc_used){g_source_cycle_rx_bad++;return;}
+ if(count!=(extended?20:(continuous?16:(heading?13:12))) || n<=0 || (uint32_t)n+4U!=sc_used){g_source_cycle_rx_bad++;return;}
  {uint32_t i;crc=0U;for(i=0;i<4U;i++){
   char h=sc_input[n+(int)i];uint32_t v;
   if(h>='0' && h<='9')v=(uint32_t)(h-'0');
@@ -199,23 +241,28 @@ static void SC_Line(uint32_t now)
     delay0>0x7fffffffUL || delay1>0x7fffffffUL || delay2>0x7fffffffUL ||
     left>6UL || right>6UL || down>6UL || seq==0UL || seq>0xffffffffUL ||
     norm>0xffffffffUL || dx<-2147483647L || dx>2147483647L || dy<-2147483647L || dy>2147483647L){g_source_cycle_rx_bad++;return;}
- if(gate0>2UL || stable0>0xffffffffUL || stop0>0xffffffffUL || angle0>360000UL){g_source_cycle_rx_bad++;return;}
+ if(gate0>2UL || stable0>0xffffffffUL || stop0>0xffffffffUL || angle0>360000UL ||
+    (heading && (ready || left || right || down || edge_turn<-90000 || edge_turn>90000))){
+  g_source_cycle_rx_bad++;return;
+ }
  if(run!=g_source_cycle_run || pose!=g_source_cycle_pose ||
-   (g_source_cycle_state!=2U && g_source_cycle_state!=6U) ||
+   (g_source_cycle_state!=2U && (heading || g_source_cycle_state!=6U)) ||
    (sc_frame && (int32_t)((uint32_t)seq-sc_frame)<=0) || age>0x7fffffffUL)return;
  sc_frame=(uint32_t)seq;sc_rx_tick=now;sc_frame_age=(uint32_t)age;
  sc_continuous=continuous;sc_valid=(uint32_t)valid;sc_target_ready=sc_continuous?(uint32_t)ready:0U;
+ g_source_edge_turn_present=heading;
+ g_source_edge_turn_mdeg=edge_turn;
  sc_target_color=(uint32_t)color;
  sc_gate=extended?(uint32_t)gate0:0U;sc_stable_ms=(uint32_t)stable0;
  sc_stop_age=(uint32_t)stop0;sc_rotation_mdeg=(uint32_t)angle0;
  g_source_cycle_start_delay_ms[0]=(uint32_t)delay0;g_source_cycle_start_delay_ms[1]=(uint32_t)delay1;g_source_cycle_start_delay_ms[2]=(uint32_t)delay2;
- if(g_source_cycle_state==2U && sc_valid){
+ if(g_source_cycle_state==2U && SC_ObservationValid(now)){
   g_source_cycle_right_milli_mm=(int32_t)dx;g_source_cycle_forward_milli_mm=(int32_t)dy;
   g_source_cycle_error_milli_mm=(uint32_t)norm;
  }
  sc_colors[0]=(uint32_t)left;sc_colors[1]=(uint32_t)right;sc_colors[2]=(uint32_t)down;
  g_source_cycle_rx++;
- if(g_source_cycle_state==6U && sc_valid){
+ if(g_source_cycle_state==6U && SC_ObservationValid(now)){
   g_vis_mat_left=sc_colors[0];g_vis_mat_right=sc_colors[1];g_vis_mat_down=sc_colors[2];
   g_vis_mat_cycle++;g_vis_mat_tick=now;g_vis_material_valid=1U;
  }
@@ -280,9 +327,9 @@ static void SC_PrepareForecast(void)
  g_source_forecast_extension=sc_plan[g_source_cycle_item][region].extension;
  g_source_forecast_prepared++;
 }
-static uint32_t SC_FirstGateValid(void)
+static uint32_t SC_FirstGateValid(uint32_t now)
 {
- return (sc_gate==1U || sc_gate==2U) && SC_ObservationValid() && sc_stop_age<=1500U &&
+ return (sc_gate==1U || sc_gate==2U) && SC_ObservationValid(now) && sc_stop_age<=1500U &&
   (sc_gate==1U?sc_stable_ms>=SOURCE_FIRST_PICK_STABLE_MS:
    (sc_rotation_mdeg>=30000U && g_source_cycle_beep_started));
 }
@@ -333,7 +380,7 @@ static void SourceCycle_Service(uint32_t now)
    if(sc_stream_started && g_source_align_command_seq!=sc_step_sequence){
     sc_stream_started=0U;SC_Pose();return;
    }
-   if(!SC_ObservationValid())return;
+   if(!SC_ObservationValid(now))return;
    if(g_source_cycle_error_milli_mm<=5000U){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
@@ -353,7 +400,7 @@ static void SourceCycle_Service(uint32_t now)
    return;
   }
 #endif
-  if(!SC_ObservationValid())return;
+  if(!SC_ObservationValid(now))return;
   if(g_source_cycle_error_milli_mm<=5000U){
    SC_Pose();
    if(g_source_align_chain_active){g_source_body_step_request=7U;g_source_cycle_state=4U;}
@@ -386,10 +433,10 @@ static void SourceCycle_Service(uint32_t now)
  if(g_source_cycle_state==6U){
   uint32_t i,region=0U,color;
   SC_PrepareForecast();if(g_source_cycle_state==9U)return;
-  if(!SC_ObservationValid() || !sc_continuous || !sc_target_ready || g_it_state!=2U || g_low_request || Low_Busy())return;
+  if(!SC_ObservationValid(now) || !sc_continuous || !sc_target_ready || g_it_state!=2U || g_low_request || Low_Busy())return;
   color=g_source_cycle_colors[g_source_cycle_item];
   if(g_source_cycle_item==0U){
-   if(!SC_FirstGateValid())return;
+   if(!SC_FirstGateValid(now))return;
    g_source_first_gate=sc_gate;g_source_first_stop_age=sc_stop_age;g_source_rotation_mdeg=sc_rotation_mdeg;
   }
   if(sc_target_color!=color)return;

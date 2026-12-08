@@ -54,8 +54,14 @@ static uint32_t it_begin,it_phase,it_lift_samples,it_dm_cycle,it_seen_samples;
 static SPF_Command it_command,it_stage3_place;
 static uint32_t it_stage3_carry,it_stage3_grip100,it_stage3_grip_tick;
 static uint32_t it_stage3_release200,it_stage3_release_applied,it_stage3_place_release;
-static uint32_t it_stage3_ring_place_sent,it_stage3_ring_place_tick;
+static uint32_t it_stage3_ring_place_sent;
 static uint32_t it_stage3_slot_release_sent;
+#if !APP_MOTOR_OFFLINE_ONLY
+#define IT_STAGE3_PLACE_SETTLE_MS 200U
+#define IT_STAGE3_PLACE_WAIT_MS 2000U
+static uint32_t it_stage3_place_ready,it_stage3_place_ready_ms,it_stage3_place_last_ms;
+static uint32_t it_stage3_place_wait_started,it_stage3_place_wait_tick;
+#endif
 
 /* ===== 视觉取件目标事务（离线版）=====
  * 视觉侧（现在是调试脚本扮演，后续是串口解析）写入下面这组字段并让 revision+1；
@@ -533,6 +539,7 @@ static uint32_t it_stage3_ring_grip(void)
  float depth;
  if(!S3_AnticipatoryOwned(19U) || s3_pending!=3U || s3_ring_grip_sent ||
     !(it_command.axes_mask&SPF_LIFT))return 1U;
+ if(S3_FirstRecoveryGrip())return 1U;
  if((it_command.axes_mask&SPF_EXT) && !(g_source_parallel_done_mask&SPF_EXT))return 1U;
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) ||
     depth<it_command.goal.lift_pulses-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM)return 1U;
@@ -544,12 +551,37 @@ static uint32_t it_stage3_ring_grip(void)
 /* Only a completed Z move from this sequence can authorize release. */
 static uint32_t it_stage3_release_depth(float target)
 {
+ const SPF_Group *group=VSP_StepperGroup();
  float depth;
- if(!(g_source_parallel_done_mask&SPF_LIFT))return 0U;
+ if(group->command.sequence!=it_command.sequence || !(group->done&SPF_LIFT) ||
+    group->command.goal.lift_pulses!=target)return 0U;
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) &&
     (!VSP_Position(5U,&vsp_axis[1]) ||
      !VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth)))return 0U;
  return fabsf(depth-target)<=22.5f*(3200.0f/360.0f);
+}
+
+static uint32_t it_stage3_place_settled(float target)
+{
+ uint32_t now;
+ if(!it_stage3_release_depth(target)){
+  it_stage3_place_ready=0U;return 0U;
+ }
+ now=(uint32_t)xTaskGetTickCount();
+ if(!it_stage3_place_ready || (uint32_t)(now-it_stage3_place_last_ms)>150U){
+  it_stage3_place_ready=1U;it_stage3_place_ready_ms=now;
+ }
+ it_stage3_place_last_ms=now;
+ return (uint32_t)(now-it_stage3_place_ready_ms)>=IT_STAGE3_PLACE_SETTLE_MS;
+}
+static uint32_t it_stage3_place_released(void)
+{
+ if(!it_stage3_release_applied){
+  if(!Gripper_PulseApplied())return 0U;
+  it_stage3_release_applied=1U;
+  it_stage3_grip_tick=(uint32_t)xTaskGetTickCount();
+ }
+ return (uint32_t)((uint32_t)xTaskGetTickCount()-it_stage3_grip_tick)>=VEHICLE_RING_PLACE_RELEASE_MS;
 }
 
 /* 0 = fault, 1 = unrelated, 2 = placement owns the transaction. */
@@ -564,14 +596,19 @@ static uint32_t it_stage3_ring_place(void)
   depth=it_command.goal.lift_pulses;
  }else return 1U;
  if(Stage3_FastTransferStopPending())return 0U;
+ /* The local verification/dwell budget starts once Z reports DONE. */
+ if(!it_stage3_place_wait_started && (g_source_parallel_done_mask&SPF_LIFT)){
+  it_stage3_place_wait_started=1U;
+  it_stage3_place_wait_tick=(uint32_t)xTaskGetTickCount();
+ }
+ if(it_stage3_place_wait_started &&
+    (uint32_t)((uint32_t)xTaskGetTickCount()-it_stage3_place_wait_tick)>=IT_STAGE3_PLACE_WAIT_MS)return 0U;
  if(!it_stage3_ring_place_sent){
-  if(!it_stage3_release_depth(depth))return 2U;
+  if(!it_stage3_place_settled(depth))return 2U;
   if(Stage3_FastTransferStopPending() || jiazhua(160.0f)!=1U)return 0U;
-  it_stage3_ring_place_tick=(uint32_t)xTaskGetTickCount();
   it_stage3_ring_place_sent=1U;
  }
- if((uint32_t)((uint32_t)xTaskGetTickCount()-it_stage3_ring_place_tick)<VEHICLE_RING_PLACE_RELEASE_MS)
-  return 2U;
+ if(!it_stage3_place_released())return 2U;
  if(VehicleSourceParallel_Owns()){
   SPF_Group *steppers=VSP_StepperGroup();
   /* Retire the old X move before a new relative move can acquire the axis. */
@@ -670,7 +707,10 @@ void Integration10_Service(void)
   else {
    it_stage3_carry=it_stage3_grip100=it_stage3_release200=it_stage3_release_applied=0U;
    it_stage3_place_release=0U;
-   it_stage3_ring_place_sent=it_stage3_ring_place_tick=it_stage3_slot_release_sent=0U;
+   it_stage3_ring_place_sent=it_stage3_slot_release_sent=0U;
+#if !APP_MOTOR_OFFLINE_ONLY
+   it_stage3_place_ready=it_stage3_place_wait_started=0U;
+#endif
    g_it_rejected=0U;g_it_action=request;it_phase=0U;it_begin=now;g_it_elapsed_ms=0U;
    if(!it_platform())g_it_rejected=2U;
    else if(request==1U){
@@ -843,6 +883,11 @@ void Integration10_Service(void)
    }else if(request==5U || request==6U || request==17U){
     uint32_t carrier_release=request==17U && s3_pending==request && S3_AnticipatoryOwned(26U);
     if(carrier_release && !S3_CarrierReleaseAllowed())g_it_rejected=7U;
+#if !APP_MOTOR_OFFLINE_ONLY
+    else if(request==17U && s3_pending==request && s3_module_run && S3_AnticipatoryOwned(11U)){
+     it_stage3_place_release=1U;g_it_state=1U;
+    }
+#endif
     else if(jiazhua(request==5U?140.0f:(request==17U?160.0f:210.0f))!=1U)g_it_rejected=7U;
     else {
      it_stage3_release200=carrier_release;
@@ -1003,8 +1048,23 @@ void Integration10_Service(void)
    (it_carrier_latched_deg<0.0f || (g_it_carrier_auto_done &&
     1U))){it_empty_overlap_publish();it_done();}break;
  case 5U:case 6U:case 17U:
-  /* Work-surface placement proceeds as soon as the new pulse is applied. */
   if(it_stage3_place_release){
+#if !APP_MOTOR_OFFLINE_ONLY
+   if(s3_module_run){
+    if(Stage3_FastTransferStopPending()){it_fail(2U);return;}
+    if(g_it_elapsed_ms>=IT_STAGE3_PLACE_WAIT_MS){it_fail(7U);return;}
+    if(!it_phase){
+     const uint32_t ring=g_stage3_item<3U?s3_positions[g_stage3_item]-1U:3U;
+     if(ring>=3U){it_fail(12U);return;}
+     if(!it_stage3_place_settled(s3_depth[ring]))break;
+     if(Stage3_FastTransferStopPending()){it_fail(2U);return;}
+     if(jiazhua(160.0f)!=1U){it_fail(7U);return;}
+     it_phase=1U;
+    }
+    if(it_stage3_place_released())it_done();
+    break;
+   }
+#endif
    if(Gripper_PulseApplied())it_done();
   }else if(it_stage3_release200){
    if(!it_stage3_release_applied){
