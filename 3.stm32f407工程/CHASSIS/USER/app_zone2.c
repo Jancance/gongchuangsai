@@ -1402,17 +1402,18 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             in.measured.yaw=observed_deg*ZONE2_DEG_TO_RAD;
             in.straight_heading_pd=1U;
         }
-        if(s_schedule.route.visited_mask && (axis==1 || axis==2)) {
+        if(s_schedule.route.visited_mask && axis==2) {
             const float c=cosf(angle),s=sinf(angle);
-            /* Half of the first vehicle trial's residual feedforward. */
+            /* Increase left-strafe forward feedforward only at higher speeds. */
             for(i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
                 const float x=in.slot_to[i].x-in.slot_from[i].x;
                 const float y=in.slot_to[i].y-in.slot_from[i].y;
-                const float forward=x*c+y*s;
-                const float lateral=-x*s+y*c;
-                const float correction=.00125f*fabsf(axis==1?forward:lateral);
-                in.slot_to[i].x+=correction*(axis==1?-s:c);
-                in.slot_to[i].y+=correction*(axis==1?c:s);
+                const float distance=fabsf(-x*s+y*c);
+                const float speed=distance/.08f;
+                const float blend=fminf(1.0f,fmaxf(0.0f,(speed-1000.0f)/400.0f));
+                const float correction=(.00125f+.00075f*blend)*distance;
+                in.slot_to[i].x+=correction*c;
+                in.slot_to[i].y+=correction*s;
             }
         }
         if(fabsf(remainderf(target_deg-observed_deg,360.0f))<=10.0f) {

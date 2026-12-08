@@ -66,7 +66,7 @@ uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
 uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
 #define ZONE2_QR_Y_MM 350.0f
 #define ZONE2_QR_BLOCKED_CELL 7U
-#define ZONE2_QR_SPEED_MM_S 600.0f
+#define ZONE2_QR_SPEED_MM_S 500.0f
 #define ZONE2_QR_APPROACH_Y_MM 160.0f
 #define ZONE2_QR_STRAIGHT_SIDE_MM 480.0f
 #if APP_ZONE2_RADAR_NAV_ENABLE
