@@ -2165,7 +2165,6 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
         }
     }
     if(!s_station_fixed.anchor_sequence) {
-        uint32_t sequence;
         if(s_station_fixed.ticket!=s_mission.station.ticket || !s_station_fixed.vision_run ||
            !s_station_fixed.vision_pose || !s_station_fixed.vision_sequence ||
            s_station_fixed.translation_epoch!=s_station_translation_epoch ||
@@ -2173,10 +2172,13 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
                   pose->position.y_mm-s_station_fixed.aligned.y_mm)>s_config.position_tolerance_mm) {
             fail(ZONE2_FAULT_STATION);return;
         }
-        sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
-            VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
-        if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
-        s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;return;
+        /* Rough-station departure keeps the live map odometry after vision alignment. */
+        if(s_mission.station.kind!=APP_ZONE2_ROUGH) {
+            const uint32_t sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
+                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
+            if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
+            s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;return;
+        }
     }
     g_zone2_mission_trace.station[s_mission.station.leg-2U].end_ms=now;
     if(s_mission.station.kind==APP_ZONE2_SOURCE)g_region_source_departure_prepare_ms=now_ms();
