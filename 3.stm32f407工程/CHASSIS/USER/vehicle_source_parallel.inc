@@ -19,7 +19,7 @@ static VSP_Axis vsp_axis[2];
 static VSP_Axis vsp_watch_axis[2];
 static SPF_Group vsp_watch_group[2];
 static float vsp_watch_corridor[2];
-static uint32_t vsp_watch_mask,vsp_watch_stop_mask,vsp_watch_cursor,vsp_watch_rough_tray_z;
+static uint32_t vsp_watch_mask,vsp_watch_stop_mask,vsp_watch_cursor,vsp_watch_rough_descent_z;
 volatile uint32_t g_vsp_watch_samples,g_vsp_watch_fault,g_vsp_watch_fault_sequence;
 static float VSP_AxisCorridor(const VSP_Axis *a);
 static uint32_t VSP_Stop(void *context,uint32_t bit);
@@ -47,7 +47,7 @@ static uint32_t VSP_PickZReachedHeight(const VSP_Axis *a)
  const float error=(a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN;
  return error>= -SOURCE_TOP_TOLERANCE_DEG;
 }
-static uint32_t VSP_RoughTrayHeightReached(const VSP_Axis *a)
+static uint32_t VSP_RoughHeightReached(const VSP_Axis *a)
 {
  return (a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN>=-22.5f;
 }
@@ -487,7 +487,7 @@ static uint32_t VSP_PickZConfirmBegin(SPF_Group *g,VSP_Axis *a,float previous,ui
 
 static uint32_t VSP_Poll(void *context,uint32_t bit)
 {
- VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z;(void)context;
+ VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z,rough_place_z;(void)context;
  SPF_Group *g=bit==SPF_DM?&vsp_group:VSP_StepperGroup();
  if(g==&vsp_carry_place && !vsp_carry_sent)return 0U;
  if(bit==SPF_DM){
@@ -501,6 +501,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  address=bit==SPF_EXT?6:5;a=&vsp_axis[bit==SPF_EXT?0:1];
  zero_return=(address==6U && g->command.goal.extension_mm==0.0f);
  confirmed_z=address==5U && VSP_PickZHeightConfirmed(g);
+ rough_place_z=address==5U && g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE && S3_RoughCarryPlaceOwned();
  if(a->overshoot_active && !VSP_PickZAcceptHeight(g) &&
     (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
   return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
@@ -556,14 +557,15 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   /* A rough-station tray descent hands off at the measured pickup height. */
   if(address==5U && g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
      g->command.axes_mask==SPF_LIFT && S3_RoughTrayPickupOwned() &&
-     VSP_RoughTrayHeightReached(a))return 1U;
-  if(!VSP_PositionWindow(a,zero_return || (address==6U && Low_ObserveReturnSettling()))){
+     VSP_RoughHeightReached(a))return 1U;
+  if(!(rough_place_z && VSP_RoughHeightReached(a)) &&
+     !VSP_PositionWindow(a,zero_return || (address==6U && Low_ObserveReturnSettling()))){
    if(address==5U)return VSP_PickZConfirmBegin(g,a,previous,previous_tick,previous_cycle);
    return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
   }
   a->phase=2;
    if(VehicleArm_PositionChainActive() && (a->flags&0x0dU)==1U &&
-      !(address==5U && VSP_PickZAcceptHeight(g)) &&
+      !rough_place_z && !(address==5U && VSP_PickZAcceptHeight(g)) &&
       fabsf(a->current-a->goal)<=(zero_return?SOURCE_EXTENSION_ZERO_DONE_DEG:
        (address==6U?SOURCE_EXTENSION_DONE_DEG:
         (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG)))){
@@ -603,8 +605,9 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  if(!s_rx.Data[2] && !s_rx.Data[3] && !(a->flags&0x0c) &&
     (vsp_group.command.kind==SPF_CMD_STAGE3_TOUCHDOWN?
      ((a->flags&2) && VSP_TouchdownArrived(a->before,a->current,a->move,(a->options&0x80U)?100U:10U)):
-     (fabsf(a->current-a->goal)<=(zero_return?SOURCE_EXTENSION_ZERO_DONE_DEG:(address==6U?SOURCE_EXTENSION_DONE_DEG:(g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG))) &&
-      (fabsf(a->goal-a->before)<=.2f || (a->flags&2)))))a->samples++;else a->samples=0;
+     (rough_place_z?VSP_RoughHeightReached(a):
+      (fabsf(a->current-a->goal)<=(zero_return?SOURCE_EXTENSION_ZERO_DONE_DEG:(address==6U?SOURCE_EXTENSION_DONE_DEG:(g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG))) &&
+      (fabsf(a->goal-a->before)<=.2f || (a->flags&2))))))a->samples++;else a->samples=0;
  a->phase=0;return a->samples>=((vsp_group.command.kind==SPF_CMD_PICK || (address==5U && Low_Busy()))?2U:1U);
 }
 static uint32_t VSP_Stop(void *context,uint32_t bit)
@@ -688,8 +691,9 @@ static void VSP_WatchReleased(const SPF_Group *g)
   vsp_watch_group[k]=*g;
   vsp_watch_corridor[k]=VSP_AxisCorridor(&vsp_axis[k]);
   if(bit==SPF_LIFT)
-   vsp_watch_rough_tray_z=g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
-    g->command.axes_mask==SPF_LIFT && S3_RoughTrayPickupOwned();
+   vsp_watch_rough_descent_z=(g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
+     g->command.axes_mask==SPF_LIFT && S3_RoughTrayPickupOwned()) ||
+    (g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE && S3_RoughCarryPlaceOwned());
   vsp_watch_axis[k].phase=0U;vsp_watch_mask|=bit;
  }
 }

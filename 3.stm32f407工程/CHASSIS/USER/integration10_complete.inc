@@ -561,6 +561,8 @@ static uint32_t it_stage3_release_depth(float target)
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) &&
     (!VSP_Position(5U,&vsp_axis[1]) ||
      !VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth)))return 0U;
+ if(group->command.kind==SPF_CMD_STAGE3_CARRY_PLACE && S3_RoughCarryPlaceOwned())
+  return depth>=target-22.5f*(3200.0f/360.0f);
  return fabsf(depth-target)<=22.5f*(3200.0f/360.0f);
 }
 

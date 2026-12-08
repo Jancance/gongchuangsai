@@ -462,6 +462,10 @@ static uint32_t S3_RoughTrayPickupOwned(void)
 {
  return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(5U);
 }
+static uint32_t S3_RoughCarryPlaceOwned(void)
+{
+ return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(7U);
+}
 #endif
 uint32_t Stage3_CarrierReturn600Owned(void)
 {

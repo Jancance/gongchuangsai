@@ -71,6 +71,7 @@ static uint32_t Low_ObserveReturnSettling(void);
 #if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t Low_CompetitionPickActive(void);
 static uint32_t S3_RoughTrayPickupOwned(void);
+static uint32_t S3_RoughCarryPlaceOwned(void);
 #endif
 #include "vehicle_source_parallel.inc"
 #include "integration10_complete.inc"
@@ -100,7 +101,7 @@ void VehicleArm_SourceParallelMonitorService(void)
  if(k==2U)return;
  k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
  const uint32_t confirmed_z=node==5U && VSP_PickZAcceptHeight(g);
- const uint32_t rough_tray_z=node==5U && vsp_watch_rough_tray_z;
+ const uint32_t rough_tray_z=node==5U && vsp_watch_rough_descent_z;
  if(a->phase==0U){
   if(!VSP_Query((uint8_t)node,0x3aU,3U))return;
   flags=s_rx.Data[1];a->flags=flags;g_vsp_watch_samples++;
@@ -118,7 +119,7 @@ void VehicleArm_SourceParallelMonitorService(void)
   if(confirmed_z){
    if(!VSP_PickZReachedHeight(a))reason=SPF_POLL_POSITION_WINDOW;
   }else if(rough_tray_z){
-   if(!VSP_RoughTrayHeightReached(a))reason=SPF_POLL_POSITION_WINDOW;
+   if(!VSP_RoughHeightReached(a))reason=SPF_POLL_POSITION_WINDOW;
   }else if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
            a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
   a->phase=2U;
