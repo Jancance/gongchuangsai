@@ -24,7 +24,7 @@ volatile uint32_t g_vsp_watch_samples,g_vsp_watch_fault,g_vsp_watch_fault_sequen
 static float VSP_AxisCorridor(const VSP_Axis *a);
 static uint32_t VSP_Stop(void *context,uint32_t bit);
 #define VSP_PICK_Z_CONFIRM_MS 150U
-enum {VSP_PICK_Z_WAIT=1,VSP_PICK_Z_RECOVERED,VSP_PICK_Z_FAILED};
+enum {VSP_PICK_Z_WAIT=1,VSP_PICK_Z_RECOVERED,VSP_PICK_Z_FAILED,VSP_PICK_Z_TRANSFER};
 volatile struct {
  uint32_t sequence,first_ms,stop_ack_ms,end_ms,state;
  float first_error_deg,last_error_deg;
@@ -492,7 +492,8 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  address=bit==SPF_EXT?6:5;a=&vsp_axis[bit==SPF_EXT?0:1];
  zero_return=(address==6U && g->command.goal.extension_mm==0.0f);
  confirmed_z=address==5U && VSP_PickZHeightConfirmed(g);
- if(a->overshoot_active && (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
+ if(a->overshoot_active && !VSP_PickZAcceptHeight(g) &&
+    (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
   return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
  if(a->phase==0){
   /* 2026-11-08: one missed poll while the axis is accelerating must not abort the
@@ -560,7 +561,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  if(a->overshoot_active){
   const float tolerance=g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG;
   if(!VSP_Query(address,0x35,5) || s_rx.Data[1]>1U ||
-     (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
+     (!VSP_PickZAcceptHeight(g) && (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS))
    return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
   if(!s_rx.Data[2] && !s_rx.Data[3] &&
      (VSP_PickZAcceptHeight(g)?VSP_PickZReachedHeight(a):fabsf(a->current-a->goal)<=tolerance))a->samples++;

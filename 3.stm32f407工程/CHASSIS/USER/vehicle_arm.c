@@ -98,7 +98,7 @@ void VehicleArm_SourceParallelMonitorService(void)
  }
  if(k==2U)return;
  k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
- const uint32_t confirmed_z=node==5U && VSP_PickZHeightConfirmed(g);
+ const uint32_t confirmed_z=node==5U && VSP_PickZAcceptHeight(g);
  if(a->phase==0U){
   if(!VSP_Query((uint8_t)node,0x3aU,3U))return;
   flags=s_rx.Data[1];a->flags=flags;g_vsp_watch_samples++;

@@ -390,17 +390,25 @@ return axis->position_cycle && (axis->flags&0x0dU)==1U &&
 static uint32_t Low_PickReadyForReturn(uint32_t now)
 {
  const uint32_t axes=vsp_group.command.axes_mask;
- if(vsp_axis[1].overshoot_active || !g_it_lead5_grip_done ||
+ const uint32_t direct_return=VSP_PickZAcceptHeight(&vsp_group);
+ const VSP_Axis *z=&vsp_axis[1];
+ if((z->overshoot_active && !direct_return) || !g_it_lead5_grip_done ||
     now-low_begin-g_low_grip_command_ms<VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)return 0U;
  if(!VehicleSourceParallel_Owns())
   return g_source_parallel_state==3U && g_source_parallel_done_mask==axes;
  if(vsp_group.state!=2U || vsp_group.command.kind!=SPF_CMD_PICK ||
-    (vsp_group.started&axes)!=axes || !Low_PickAxisStopped(&vsp_axis[1],now) ||
+    (vsp_group.started&axes)!=axes ||
+    (direct_return?!(z->position_cycle && (z->flags&0x0dU)==1U &&
+                     (uint32_t)(now-z->position_tick)<=150U && VSP_PickZReachedHeight(z)):
+                   !Low_PickAxisStopped(z,now)) ||
     ((axes&SPF_EXT) && !Low_PickAxisStopped(&vsp_axis[0],now)) ||
     ((axes&SPF_DM) && (g_dm_can2_motor_state!=1U || g_dm_jog_first_fault || !it_dm_fresh() ||
       fabsf(g_dm_can2_logical_position_deg-low_yaw)>1.0f)))return 0U;
- /* All participating axes have fresh completion evidence. Publish completion
-  * before releasing the group so the transfer can be admitted immediately. */
+ /* A fresh, healthy Z at pickup height can hand off to the loaded return. */
+ if(direct_return && z->overshoot_active){
+  VSP_PickZConfirmEnd(z,VSP_PICK_Z_TRANSFER);
+  vsp_axis[1].overshoot_active=0U;
+ }
  vsp_group.done=g_source_parallel_done_mask=axes;
  vsp_group.state=g_source_parallel_state=3U;
  VSP_ReleaseStoppedGroup();
