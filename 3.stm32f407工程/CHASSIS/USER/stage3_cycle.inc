@@ -207,8 +207,9 @@ static uint32_t S3_TargetPosition(uint32_t item)
 static float S3_PlaceDepth(uint32_t ring,uint32_t mode)
 {
  static const float extra_mm[3]={1.0f,2.0f,0.0f};
- return g_stage3_target_depth[ring]+
-  (mode==2U?-60.0f:extra_mm[ring])*SOURCE_LIFT_PULSES_PER_MM;
+ const float ring_offset=g_stage3_task_run?(ring==0U?-2.0f:ring==2U?-3.0f:0.0f):0.0f;
+ return g_stage3_target_depth[ring]+(ring_offset+
+  (mode==2U?-60.0f:extra_mm[ring]-5.0f))*SOURCE_LIFT_PULSES_PER_MM;
 }
 static uint32_t S3_Config(void)
 {
@@ -382,7 +383,8 @@ static void S3_LockConfig(void)
 {
  uint32_t i;
  s3_first=g_stage3_test_first_item;s3_count=g_stage3_test_count;
- s3_pick=g_stage3_pick_depth;s3_carrier=g_stage3_carrier_yaw;
+ s3_pick=g_stage3_pick_depth-(g_stage3_task_run?3.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+ s3_carrier=g_stage3_carrier_yaw;
  s3_round_trip=g_stage3_task_run!=0U;
  s3_cycle_mode=g_stage3_cycle_mode;s3_low_handoff=s3_storage_exit_done=0U;
  s3_slot_lower_sequence=s3_slot_lower_item=0U;s3_slot_release_base=0.0f;

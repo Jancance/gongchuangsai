@@ -45,7 +45,11 @@ static uint32_t Low_XYAllowed(void)
 {return Low_Busy() && (g_low_phase==1U ||
  (g_low_phase==8U && low_top_done_sequence && low_top_done_piece==g_low_accepted_sequence));}
 static float Low_CommandPickDepth(uint32_t region)
-{return (float)SOURCE_PICK_PULSES-(region<2U?10.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);}
+{
+ const float side_depth=(float)SOURCE_PICK_PULSES-10.0f*SOURCE_LIFT_PULSES_PER_MM;
+ return (region<2U?side_depth:(float)SOURCE_PICK_PULSES)+
+  (low_mission_piece?10.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+}
 static uint32_t Low_ReadDepth(float *depth)
 {
 #if APP_MOTOR_OFFLINE_ONLY
@@ -244,6 +248,8 @@ static uint32_t Low_Group(uint32_t phase,uint32_t axes,float yaw,float extension
  command.sequence=++g_it_sequence;command.kind=phase==2U || phase==4U?SPF_CMD_PICK:SPF_CMD_TRANSFER;
  command.axes_mask=axes;command.goal.dm_deg=yaw;command.goal.extension_mm=extension;
  command.carrier_yaw_arrival=phase==5U;
+ if(low_mission_piece && (phase==4U || phase==5U))
+  command.lift_limit_pulses=SPF_SOURCE_TASK_MAX_LIFT_PULSES;
  command.goal.lift_pulses=depth;command.dm_deg_s=SPF_DM_DEG_S;
  command.extension_rpm=SPF_EXT_RPM;command.lift_rpm=VEHICLE_SOURCE_LIFT_RPM;
  command.stepper_accel_rpm_s=SPF_STEPPER_ACCEL;command.keep_vm_on=1U;
@@ -367,6 +373,12 @@ static void Low_PregripService(uint32_t now)
 }
 
 #if !APP_MOTOR_OFFLINE_ONLY
+static uint32_t Low_CompetitionPickActive(void)
+{
+ return APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && Low_Busy() && low_mission_piece &&
+  g_low_phase==4U && vsp_group.command.sequence==low_group_sequence;
+}
+
 static uint32_t Low_PickAxisStopped(const VSP_Axis *axis,uint32_t now)
 {
 return axis->position_cycle && (axis->flags&0x0dU)==1U &&
@@ -378,7 +390,7 @@ return axis->position_cycle && (axis->flags&0x0dU)==1U &&
 static uint32_t Low_PickReadyForReturn(uint32_t now)
 {
  const uint32_t axes=vsp_group.command.axes_mask;
- if(!g_it_lead5_grip_done ||
+ if(vsp_axis[1].overshoot_active || !g_it_lead5_grip_done ||
     now-low_begin-g_low_grip_command_ms<VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)return 0U;
  if(!VehicleSourceParallel_Owns())
   return g_source_parallel_state==3U && g_source_parallel_done_mask==axes;
@@ -408,6 +420,12 @@ static void Low_Service(uint32_t now)
  if(!it_platform() || g_lift_ruler_cause || g_startup_axes_cause || g_dm_jog_first_fault ||
   g_it_cause || g_it_rejected){Low_Fail(g_it_cause?g_it_cause:12U);return;}
 #if !APP_MOTOR_OFFLINE_ONLY
+ /* Polling runs after this business service. While the Z STOP is being
+  * verified, keep ownership and block both clamping and transfer. */
+ if(g_low_phase==4U && vsp_axis[1].overshoot_active){
+  if(g_source_parallel_state==4U)Low_Fail(8U);
+  return;
+ }
  Low_PregripService(now);if(!Low_Busy())return;
  Low_ReleaseLoadedTransfer(now);
 #if APP_ZONE2_MISSION_ENABLE

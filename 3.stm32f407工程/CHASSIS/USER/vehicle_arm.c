@@ -68,6 +68,9 @@ static float SingleTeach_TopDeg(void)
 static uint32_t Low_Busy(void);
 static uint32_t Low_LegacyDeparture(void);
 static uint32_t Low_ObserveReturnSettling(void);
+#if !APP_MOTOR_OFFLINE_ONLY
+static uint32_t Low_CompetitionPickActive(void);
+#endif
 #include "vehicle_source_parallel.inc"
 #include "integration10_complete.inc"
 #include "stage2_fast_cycle.inc"
@@ -118,7 +121,7 @@ void VehicleArm_SourceParallelMonitorService(void)
   if(s_rx.Data[1]<=1U && !speed && (a->flags&0x0dU)==1U &&
     fabsf(a->current-a->goal)<=(node==6U?
      (g->command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG):
-     (g->command.lift_limit_pulses?22.5f:SOURCE_TOP_TOLERANCE_DEG)))vsp_watch_mask&=~bit;
+     (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG)))vsp_watch_mask&=~bit;
   a->phase=0U;
  }
  if(reason){
