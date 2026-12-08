@@ -518,8 +518,19 @@ static void finish_section(Zone2MotionReference *r)
 enum { CHECKED_ROUTE, RADAR_STATIONARY_ROUTE, RADAR_QR_ROUTE,
        RADAR_CHECKED_ROUTE, RADAR_STATION_END_TURNS_ROUTE, RADAR_MOVING_ROUTE };
 
+volatile uint32_t g_zone2_astar_sweep_fallback_run_id;
+volatile uint32_t g_zone2_astar_sweep_fallback_path_id;
+volatile uint32_t g_zone2_astar_sweep_fallback_mask;
+
+static uint32_t record_sweep_failure(uint32_t *diagnostic,uint32_t mask)
+{
+    if(!diagnostic)return 0U;
+    *diagnostic|=mask;
+    return 1U;
+}
+
 static uint32_t add_turn(const FusionPlan *p,Zone2MotionReference *r,FusionPoint point,
-    float heading,float turn,uint32_t mode)
+    float heading,float turn,uint32_t mode,uint32_t *diagnostic)
 {
     Zone2MotionSpan span={0};
     if(fabsf(turn)<.001f) return 1U;
@@ -527,7 +538,8 @@ static uint32_t add_turn(const FusionPlan *p,Zone2MotionReference *r,FusionPoint
        ((mode==CHECKED_ROUTE || mode==RADAR_CHECKED_ROUTE || mode==RADAR_MOVING_ROUTE ||
          mode==RADAR_STATION_END_TURNS_ROUTE) &&
         !clear_hull(&p->input,point_bounds(&point,1U),turning_extent(&p->input.config),TRACK_MM+.5f,
-            APP_ZONE2_LOCAL_ASTAR && mode!=CHECKED_ROUTE))) return 0U;
+            APP_ZONE2_LOCAL_ASTAR && mode!=CHECKED_ROUTE) &&
+        !record_sweep_failure(diagnostic,ZONE2_ASTAR_SWEEP_TURN))) return 0U;
     span.kind=SPAN_TURN;
     span.duration_ms=2080U;
     span.data.turn.center=point;
@@ -586,7 +598,7 @@ static void plan_corner_speeds(const FusionPlan *p,Corner *corners,uint32_t end)
 }
 
 static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
-    uint32_t stop_node,uint32_t mode,uint32_t qr_node)
+    uint32_t stop_node,uint32_t mode,uint32_t qr_node,uint32_t *diagnostic)
 {
     Corner corners[FUSION_POINTS]={0};
     Zone2MotionSpan span={0};
@@ -598,6 +610,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     const uint32_t station_end_turns=mode==RADAR_STATION_END_TURNS_ROUTE;
     const uint32_t checked=mode==CHECKED_ROUTE || mode==RADAR_CHECKED_ROUTE ||
         mode==RADAR_MOVING_ROUTE || station_end_turns;
+    uint32_t line_failures=0U,attempt_failures;
+    uint32_t *attempt_diagnostic=diagnostic?&attempt_failures:0;
     uint32_t early_scan_turn=0U,lateral_scan=0U;
     if(!r) return 0U;
     r->section_count=0U;
@@ -626,7 +640,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         if(!(p->lengths[i]>=.01f && p->lengths[i]<=4000.0f) ||
            ((checked || (early_scan_turn && (i+1U==qr_node || i+2U==qr_node)) ||
              (lateral_scan && (i+1U>=qr_node-1U && i<=qr_node+1U))) &&
-            !clear_line(p,i,body_extent(&in->config,heading),astar))) return 0U;
+            !clear_line(p,i,body_extent(&in->config,heading),astar) &&
+            !record_sweep_failure(diagnostic?&line_failures:0,ZONE2_ASTAR_SWEEP_LINE))) return 0U;
     }
     for(i=1U;i<n;i++) if(i!=stop_node && i!=qr_node) {
         const uint32_t rolling=(stationary || mode==RADAR_MOVING_ROUTE) &&
@@ -651,10 +666,11 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(qr_node)corners[qr_node].speed=ZONE2_QR_SPEED_MM_S;
     for(;;) {
         uint32_t moving_yaw_tail=0U;
+        attempt_failures=line_failures;
         plan_corner_speeds(p,corners,n);
         memset(r,0,sizeof(*r));
         r->hold_rad=hold*DEG_TO_RAD;
-        if(!add_turn(p,r,in->points[0],start,wraps_deg(hold-start),mode)) return 0U;
+        if(!add_turn(p,r,in->points[0],start,wraps_deg(hold-start),mode,attempt_diagnostic)) return 0U;
         drop=0U;
         for(i=0U;i<n;i++) {
             FusionPoint u=direction(p,i);
@@ -691,7 +707,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
                 const FusionPoint pair[2]={a,b};
                 FusionConfig envelope=in->config;
                 envelope.heading_budget_deg+=ZONE2_ROLLING_EXIT_ERROR_DEG;
-                if(!sweep(in,pair,2U,body_extent(&envelope,heading),TRACK_MM,7U,astar)) {
+                if(!sweep(in,pair,2U,body_extent(&envelope,heading),TRACK_MM,7U,astar) &&
+                   !record_sweep_failure(attempt_diagnostic,ZONE2_ASTAR_SWEEP_YAW_TAIL)) {
                     r->section_count=0U;
                     return 0U;
                 }
@@ -713,7 +730,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
                 finish_section(r);
                 if(stationary && (i+1U==turn_node || i+1U==turn_node2)) {
                     const float after=edge_heading(p,i+1U,hold,goal,station_end_turns);
-                    if(!add_turn(p,r,in->points[i+1U],heading,wraps_deg(after-heading),mode)) {
+                    if(!add_turn(p,r,in->points[i+1U],heading,wraps_deg(after-heading),mode,attempt_diagnostic)) {
                         r->section_count=0U;
                         return 0U;
                     }
@@ -723,17 +740,18 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         if(!drop) break;
         corners[drop]=(Corner){0};
     }
-    if(!first_moving_turn && !add_turn(p,r,in->points[n],hold,wraps_deg(goal-hold),mode)) {
+    if(!first_moving_turn && !add_turn(p,r,in->points[n],hold,wraps_deg(goal-hold),mode,attempt_diagnostic)) {
         r->section_count=0U;
         return 0U;
     }
     r->sections[r->section_count-1U].terminal=1U;
+    if(diagnostic)*diagnostic=attempt_failures;
     return 1U;
 }
 
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *p,Zone2MotionReference *r)
 {
-    return prepare_with_stop(p,r,0U,0U,0U);
+    return prepare_with_stop(p,r,0U,0U,0U,0);
 }
 
 static uint32_t return_stop_valid(const FusionPlan *p,uint32_t stop_node)
@@ -748,7 +766,7 @@ static uint32_t return_stop_valid(const FusionPlan *p,uint32_t stop_node)
 uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *p,Zone2MotionReference *r,uint32_t stop_node)
 {
     if(r) r->section_count=0U;
-    return return_stop_valid(p,stop_node) && prepare_with_stop(p,r,stop_node,0U,0U);
+    return return_stop_valid(p,stop_node) && prepare_with_stop(p,r,stop_node,0U,0U,0);
 }
 
 /* CAN-owner scratch only. The measured start is retained in route->entry_from;
@@ -760,7 +778,7 @@ static Zone2MotionReference parking_entry_reference;
 /* Fuse the already verified start-cell entry with the radar path. A successful
  * moving turn owns the whole reference, so the entry gets no stop section. */
 static uint32_t prepare_qr_departure_turn(const FusionPlan *p,Zone2MotionReference *r,
-    const Zone2NavRoute *route,uint32_t stop_node,uint32_t qr_node)
+    const Zone2NavRoute *route,uint32_t stop_node,uint32_t qr_node,uint32_t *diagnostic)
 {
     FusionInput *in=&parking_entry_input;
     const uint32_t scan=route->qr_edge+1U;
@@ -778,7 +796,7 @@ static uint32_t prepare_qr_departure_turn(const FusionPlan *p,Zone2MotionReferen
             if(node>1U && !(route->corner_mask&(1UL<<(node-1U))))continue;
             if(FusionReference_PrepareRadar(&parking_entry_plan,in,node,0U) &&
                prepare_with_stop(&parking_entry_plan,r,stop_node?stop_node+1U:0U,
-                   RADAR_QR_ROUTE,qr_node?scan:0U)) return 1U;
+                   RADAR_QR_ROUTE,qr_node?scan:0U,diagnostic)) return 1U;
         }
     }
     return 0U;
@@ -849,7 +867,7 @@ static void certify_turn_exits(const FusionInput *in,Zone2MotionReference *r,uin
 }
 
 static uint32_t prepare_radar_moving_turns(const FusionPlan *p,Zone2MotionReference *r,
-    const Zone2NavRoute *route)
+    const Zone2NavRoute *route,uint32_t *diagnostic)
 {
     const FusionInput *in=&p->input;
     const float change=fabsf(wraps_deg(in->config.goal_heading_deg-in->config.start_heading_deg));
@@ -861,45 +879,42 @@ static uint32_t prepare_radar_moving_turns(const FusionPlan *p,Zone2MotionRefere
             for(second=first+1U;second+1U<in->count;second++) {
                 if(!(route->corner_mask&(1UL<<second)))continue;
                 if(FusionReference_PrepareRadar(&parking_entry_plan,in,first,second) &&
-                   prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U))return 1U;
+                   prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U,diagnostic))return 1U;
             }
         }
         /* With one useful corner, take the other quarter-turn at departure. */
         for(second=1U;second+1U<in->count;second++) {
             if(!(route->corner_mask&(1UL<<second)))continue;
             if(FusionReference_PrepareRadar(&parking_entry_plan,in,0U,second) &&
-               prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U))return 1U;
+               prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U,diagnostic))return 1U;
         }
         return 0U;
     }
     for(first=1U;first+1U<in->count;first++) {
         if(!(route->corner_mask&(1UL<<first)))continue;
         if(FusionReference_PrepareRadar(&parking_entry_plan,in,first,0U) &&
-           prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U))return 1U;
+           prepare_with_stop(&parking_entry_plan,r,0U,RADAR_MOVING_ROUTE,0U,diagnostic))return 1U;
     }
     return 0U;
 }
 
-uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
-    Zone2NavRoute *route)
+static uint32_t prepare_route(const FusionPlan *p,Zone2MotionReference *r,
+    const Zone2NavRoute *route,uint32_t *diagnostic)
 {
     FusionCheck check;
+    uint32_t entry_diagnostic=0U;
     uint32_t i,spans,sections,stop_node,qr_node,mode;
-    if(!r) return 0U;
-    r->section_count=0U;
-    if(!route || !p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
-       (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
     stop_node=route->qr_stop?route->qr_edge:route->return_stop_node;
     qr_node=route->qr_stop?0U:route->qr_edge;
     mode=route->visited_mask?(route->qr_edge?RADAR_QR_ROUTE:RADAR_STATIONARY_ROUTE):CHECKED_ROUTE;
     if(mode==RADAR_STATIONARY_ROUTE && APP_ZONE2_LOCAL_ASTAR)
         mode=RADAR_CHECKED_ROUTE;
-    if(route->qr_edge && prepare_qr_departure_turn(p,r,route,stop_node,qr_node)) return 1U;
+    if(route->qr_edge && prepare_qr_departure_turn(p,r,route,stop_node,qr_node,diagnostic)) return 1U;
     if(!(APP_ZONE2_LOCAL_ASTAR && route->visited_mask && !route->qr_edge &&
-         !stop_node && prepare_radar_moving_turns(p,r,route)) &&
-       !prepare_with_stop(p,r,stop_node,mode,qr_node)) {
+         !stop_node && prepare_radar_moving_turns(p,r,route,diagnostic)) &&
+       !prepare_with_stop(p,r,stop_node,mode,qr_node,diagnostic)) {
         if(mode!=RADAR_CHECKED_ROUTE ||
-           !prepare_with_stop(p,r,stop_node,RADAR_STATION_END_TURNS_ROUTE,qr_node)) return 0U;
+           !prepare_with_stop(p,r,stop_node,RADAR_STATION_END_TURNS_ROUTE,qr_node,diagnostic)) return 0U;
     }
     if(mode==CHECKED_ROUTE || mode==RADAR_QR_ROUTE) certify_turn_exits(&p->input,r,mode==RADAR_QR_ROUTE);
     if(!route->entry_needed)return 1U;
@@ -909,7 +924,8 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     parking_entry_input.speed_mm_s[0]=p->input.speed_mm_s[0];
     if(!(mode==CHECKED_ROUTE?FusionReference_Prepare(&parking_entry_plan,&parking_entry_input,&check):
          FusionReference_PrepareRadar(&parking_entry_plan,&parking_entry_input,0U,0U)) ||
-       !prepare_with_stop(&parking_entry_plan,&parking_entry_reference,0U,mode,0U))return 0U;
+       !prepare_with_stop(&parking_entry_plan,&parking_entry_reference,0U,mode,0U,
+           diagnostic?&entry_diagnostic:0))return 0U;
     spans=parking_entry_reference.span_count;sections=parking_entry_reference.section_count;
     if(r->span_count+spans>ZONE2_MOTION_SPAN_COUNT ||
        r->section_count+sections>ZONE2_MOTION_SECTION_COUNT)return 0U;
@@ -920,7 +936,29 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     memcpy(r->sections,parking_entry_reference.sections,sections*sizeof(r->sections[0]));
     for(i=0U;i<sections;i++)r->sections[i].terminal=0U;
     r->span_count+=spans;r->section_count+=sections;r->duration_ms+=parking_entry_reference.duration_ms;
+    if(entry_diagnostic)*diagnostic|=entry_diagnostic|ZONE2_ASTAR_SWEEP_ENTRY;
     return 1U;
+}
+
+uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
+    Zone2NavRoute *route)
+{
+    uint32_t diagnostic=0U;
+    if(!r) return 0U;
+    r->section_count=0U;
+    if(!route || !p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
+       (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
+    if(prepare_route(p,r,route,0))return 1U;
+    /* Keep the A* waypoints and motion fit when only the sweep model rejects. */
+    if(APP_ZONE2_LOCAL_ASTAR && route->visited_mask &&
+       prepare_route(p,r,route,&diagnostic) && diagnostic) {
+        g_zone2_astar_sweep_fallback_run_id=p->input.identity.run_id;
+        g_zone2_astar_sweep_fallback_path_id=p->input.identity.path_id;
+        g_zone2_astar_sweep_fallback_mask=diagnostic;
+        return 1U;
+    }
+    r->section_count=0U;
+    return 0U;
 }
 
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
