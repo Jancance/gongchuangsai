@@ -458,17 +458,14 @@ static uint32_t S3_AnticipatoryOwned(uint32_t phase)
   !g_stage3_fault && g_low_wheel_hold_ready;
 }
 #if !APP_MOTOR_OFFLINE_ONLY
-static uint32_t S3_RoughTrayPickupOwned(void)
+static uint32_t S3_StationTrayPickupOwned(void)
 {
- return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(5U);
+ return s3_module_run && s3_pending==3U && S3_AnticipatoryOwned(5U);
 }
-static uint32_t S3_RoughCarryPlaceOwned(void)
+static uint32_t S3_StationWorkOwned(void)
 {
- return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(7U);
-}
-static uint32_t S3_RoughRecoveryOwned(void)
-{
- return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(19U);
+ return s3_module_run && Stage3_PositionChainActive() && g_stage3_locked_run==g_stage3_run &&
+  g_low_wheel_hold_ready;
 }
 #endif
 uint32_t Stage3_CarrierReturn600Owned(void)
@@ -574,7 +571,10 @@ static uint32_t S3_CarrierLowerConfirmed(void)
   if(!VSP_Position(5U,&vsp_axis[1]) ||
      !VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth))return 0U;
  }
- return fabsf(depth-it_command.goal.lift_pulses)<=SOURCE_TOP_TOLERANCE_DEG*(3200.0f/360.0f);
+ const float error=depth-it_command.goal.lift_pulses;
+ const float tolerance=SOURCE_TOP_TOLERANCE_DEG*(3200.0f/360.0f);
+ return S3_StationWorkOwned() && VSP_ZDescending(&vsp_axis[1])?
+  error>=-tolerance:fabsf(error)<=tolerance;
 #endif
 }
 static uint32_t S3_CarrierReleaseAllowed(void)

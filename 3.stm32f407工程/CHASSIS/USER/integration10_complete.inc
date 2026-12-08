@@ -514,7 +514,7 @@ static uint32_t it_stage3_tray_x_ready(void)
 static uint32_t it_stage3_tray_depth_ready(float depth)
 {
  return depth>=s3_pick-2000.0f &&
-  (S3_RoughTrayPickupOwned() || depth<=s3_pick+22.5f*(3200.0f/360.0f));
+  (S3_StationTrayPickupOwned() || depth<=s3_pick+22.5f*(3200.0f/360.0f));
 }
 static uint32_t it_stage3_tray_grip(void)
 {
@@ -561,7 +561,7 @@ static uint32_t it_stage3_release_depth(float target)
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) &&
     (!VSP_Position(5U,&vsp_axis[1]) ||
      !VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth)))return 0U;
- if(group->command.kind==SPF_CMD_STAGE3_CARRY_PLACE && S3_RoughCarryPlaceOwned())
+ if(S3_StationWorkOwned() && VSP_ZDescending(&vsp_axis[1]))
   return depth>=target-22.5f*(3200.0f/360.0f);
  return fabsf(depth-target)<=22.5f*(3200.0f/360.0f);
 }
