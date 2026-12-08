@@ -1044,6 +1044,23 @@ static void start_section(uint32_t batch_ms)
     g_zone2_phase=ZONE2_TRACK;
 }
 
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+static uint32_t qr_fold_waits_for_code(void)
+{
+    const Zone2NavRoute *route=&s_schedule.route;
+    const Zone2MotionSection *section=&s_trajectory.sections[s_section];
+    const Zone2MotionSpan *last;
+    FusionPoint scan;
+    if(!route->qr_stop || !route->qr_edge || route->qr_edge>=route->reference.count ||
+       !section->span_count) return 0U;
+    last=&s_trajectory.spans[section->first_span+section->span_count-1U];
+    scan=route->reference.points[route->qr_edge];
+    return (last->kind==SPAN_LINE || last->kind==SPAN_S_LINE) &&
+        last->data.line.to.x_mm==scan.x_mm && last->data.line.to.y_mm==scan.y_mm &&
+        !scan_has_code();
+}
+#endif
+
 static uint32_t turn_heading_in_band(float target_deg,float tolerance_deg)
 {
     return fabsf(remainderf(target_deg-s_live_map_heading_deg,360.0f))<=tolerance_deg &&
@@ -2597,7 +2614,7 @@ void AppZone2_Step(void)
     if (can.ready && (g_zone2_phase==ZONE2_ZERO || g_zone2_phase==ZONE2_TRACK ||
         g_zone2_phase==ZONE2_SECTION_ZERO)) {
         float endpoint_error=0.0f;
-        uint32_t endpoint_ready=0U,station_ready=0U,fast_line=0U;
+        uint32_t endpoint_ready=0U,station_ready=0U,fast_line=0U,qr_wait=0U;
 #if !APP_ZONE2_MISSION_ENABLE
         uint32_t stalled=0U;
 #endif
@@ -2706,9 +2723,12 @@ void AppZone2_Step(void)
                     g_zone2_phase=ZONE2_STOP;
                     return;
                 }
-                s_section++;
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+                qr_wait=qr_fold_waits_for_code();
+#endif
+                if(!qr_wait) s_section++;
             }
-            start_section(can.next_batch_ms);
+            if(!qr_wait) start_section(can.next_batch_ms);
 #if !APP_ZONE2_MISSION_ENABLE
             stalled=0U;
 #endif

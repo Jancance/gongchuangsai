@@ -434,13 +434,12 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         before=in->points[join-1U];
         after=in->points[join+1U];
         route->qr_stop=attempt || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
-                                  (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<=0.0f ||
-                       (scan.x_mm-before.x_mm)*(after.y_mm-scan.y_mm)!=
-                       (scan.y_mm-before.y_mm)*(after.x_mm-scan.x_mm);
-        /* Give both sides of the scan point enough length to reach 600 mm/s. */
-        if(!route->qr_stop && departure_index==2U) {
-            before.x_mm=scan.x_mm+copysignf(220.0f,before.x_mm-scan.x_mm);
-            after.x_mm=scan.x_mm+copysignf(220.0f,after.x_mm-scan.x_mm);
+                                  (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<0.0f;
+        /* Leave room for the acceleration and braking outside the straight scan pass. */
+        if(!route->qr_stop && departure_index==2U && before.y_mm==scan.y_mm &&
+           after.y_mm==scan.y_mm) {
+            before.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,before.x_mm-scan.x_mm);
+            after.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,after.x_mm-scan.x_mm);
             in->points[join-1U]=before;
             in->points[join+1U]=after;
         }
@@ -450,12 +449,10 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             before.y_mm=ZONE2_QR_APPROACH_Y_MM;
             in->points[join-1U]=before;
         }
-        in->speed_mm_s[join-1U]=!route->qr_stop &&
-            hypotf(scan.x_mm-before.x_mm,scan.y_mm-before.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
-            g.speed_mm_s:(route->qr_stop?ZONE2_QR_FOLD_SPEED_MM_S:ZONE2_QR_SPEED_MM_S);
-        in->speed_mm_s[join]=!route->qr_stop &&
-            hypotf(after.x_mm-scan.x_mm,after.y_mm-scan.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
-            g.speed_mm_s:(route->qr_stop?ZONE2_QR_FOLD_SPEED_MM_S:ZONE2_QR_SPEED_MM_S);
+        in->speed_mm_s[join-1U]=hypotf(scan.x_mm-before.x_mm,scan.y_mm-before.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
+            g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+        in->speed_mm_s[join]=hypotf(after.x_mm-scan.x_mm,after.y_mm-scan.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
+            g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
         if(attempt || departure_index==1U)return ZONE2_NAV_GEOMETRY;
         /* If the lateral splice is blocked, retain the checked radar centerlines. */
