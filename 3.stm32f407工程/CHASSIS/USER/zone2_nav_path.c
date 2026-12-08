@@ -224,6 +224,7 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
         return ZONE2_NAV_CAPACITY;
     for(i=0U;i<path->waypoint_count;i++) {
         const uint32_t id=path->waypoints[i];
+        uint32_t corner=0U;
         if(!radar_waypoint(id,&next)) return ZONE2_NAV_FORMAT;
         if(route->visited_mask&(1UL<<id)) return ZONE2_NAV_REPEAT;
         if(center.x_mm!=next.x_mm && center.y_mm!=next.y_mm) return ZONE2_NAV_NON_AXIS;
@@ -237,14 +238,16 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
                  (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM) &&
                  center.y_mm==next.y_mm)) break;
         }
-        if(!append(in,next)) return ZONE2_NAV_CAPACITY;
         if(i+1U<path->waypoint_count) {
             FusionPoint following;
             if(!radar_waypoint(path->waypoints[i+1U],&following))return ZONE2_NAV_FORMAT;
-            if((next.x_mm-center.x_mm)*(following.y_mm-next.y_mm)!=
-               (next.y_mm-center.y_mm)*(following.x_mm-next.x_mm))
-                route->corner_mask|=1UL<<(in->count-1U);
+            corner=(next.x_mm-center.x_mm)*(following.y_mm-next.y_mm)!=
+                (next.y_mm-center.y_mm)*(following.x_mm-next.x_mm);
         }
+        /* Shift the physical bend while retaining the nominal grid axes. */
+        if(!append(in,(corner && id==20U)?(FusionPoint){300.0f,2100.0f}:next))
+            return ZONE2_NAV_CAPACITY;
+        if(corner) route->corner_mask|=1UL<<(in->count-1U);
         center=next;
     }
     if(!append(in,g->terminal)) return ZONE2_NAV_CAPACITY;
