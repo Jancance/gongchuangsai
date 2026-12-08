@@ -30,14 +30,14 @@ volatile struct {
  float first_error_deg,last_error_deg;
 } g_source_pick_z_confirm;
 
-/* The 74.25 mm raw-material target was judged suitable by the operator after STOP.
- * This is a downward bound for confirmed landing, in encoder degrees. */
+/* Raw-material pickup only: downward bound after STOP, in encoder degrees. */
 #define VSP_PICK_Z_ACCEPT_DEG (8.0f*SOURCE_LIFT_PULSES_PER_MM*360.0f/3200.0f)
 static uint32_t VSP_PickZAcceptHeight(const SPF_Group *g)
 {
  return g->command.kind==SPF_CMD_PICK &&
   g->command.lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES &&
-  g->command.goal.lift_pulses==(float)SOURCE_PICK_PULSES;
+  (g->command.goal.lift_pulses==(float)SOURCE_PICK_PULSES ||
+   g->command.goal.lift_pulses==(float)SPF_SOURCE_TASK_MAX_LIFT_PULSES);
 }
 static uint32_t VSP_PickZHeightConfirmed(const SPF_Group *g)
 {
