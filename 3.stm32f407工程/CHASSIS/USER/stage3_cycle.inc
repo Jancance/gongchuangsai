@@ -383,7 +383,11 @@ static void S3_LockConfig(void)
 {
  uint32_t i;
  s3_first=g_stage3_test_first_item;s3_count=g_stage3_test_count;
- s3_pick=g_stage3_pick_depth-(g_stage3_task_run?3.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+ s3_pick=g_stage3_pick_depth;
+ if(g_stage3_task_run){
+  const float pickup_offset_mm=(s3_module_run && g_stage3_cycle_mode!=2U)?5.0f:3.0f;
+  s3_pick-=pickup_offset_mm*SOURCE_LIFT_PULSES_PER_MM;
+ }
  s3_carrier=g_stage3_carrier_yaw;
  s3_round_trip=g_stage3_task_run!=0U;
  s3_cycle_mode=g_stage3_cycle_mode;s3_low_handoff=s3_storage_exit_done=0U;
