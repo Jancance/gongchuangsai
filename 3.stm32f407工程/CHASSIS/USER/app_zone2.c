@@ -1045,7 +1045,7 @@ static void start_section(uint32_t batch_ms)
 }
 
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
-static uint32_t qr_fold_waits_for_code(void)
+static uint32_t qr_stop_waits_for_code(void)
 {
     const Zone2NavRoute *route=&s_schedule.route;
     const Zone2MotionSection *section=&s_trajectory.sections[s_section];
@@ -2725,7 +2725,7 @@ void AppZone2_Step(void)
                     return;
                 }
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
-                qr_wait=qr_fold_waits_for_code();
+                qr_wait=qr_stop_waits_for_code();
 #endif
                 if(!qr_wait) s_section++;
             }

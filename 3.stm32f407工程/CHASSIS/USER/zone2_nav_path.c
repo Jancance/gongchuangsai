@@ -424,6 +424,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     last=in->points[inbound_count-2U];
     for(attempt=0U;attempt<2U;attempt++) {
         uint32_t departure_index=1U;
+        float in_x,in_y,out_x,out_y,in_length,out_length,dot;
         join=in->count-1U;
         if(!attempt && first.x_mm!=scan.x_mm) {
             if(startup) {
@@ -464,11 +465,20 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             in->points[join-1U]=before;
             in->points[join+1U]=after;
         }
-        in->speed_mm_s[join-1U]=!side_to_north &&
-            hypotf(scan.x_mm-before.x_mm,scan.y_mm-before.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
-            g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
-        in->speed_mm_s[join]=hypotf(after.x_mm-scan.x_mm,after.y_mm-scan.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
-            g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+        in_x=scan.x_mm-before.x_mm;
+        in_y=scan.y_mm-before.y_mm;
+        out_x=after.x_mm-scan.x_mm;
+        out_y=after.y_mm-scan.y_mm;
+        in_length=hypotf(in_x,in_y);
+        out_length=hypotf(out_x,out_y);
+        dot=in_x*out_x+in_y*out_y;
+        /* An aligned pass also stops at the scan point during the initial route. */
+        if(startup && dot>0.0f && fabsf(in_x*out_y-in_y*out_x)<.0001f*in_length*out_length)
+            route->qr_stop=1U;
+        in->speed_mm_s[join-1U]=route->qr_stop ||
+            (!side_to_north && in_length>=ZONE2_QR_LONG_EDGE_MM)?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+        in->speed_mm_s[join]=route->qr_stop ||
+            out_length>=ZONE2_QR_LONG_EDGE_MM?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
         if(attempt || departure_index==1U)return ZONE2_NAV_GEOMETRY;
         /* If the lateral splice is blocked, retain the checked radar centerlines. */
