@@ -254,7 +254,7 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
 static uint32_t add_radar_boxes(uint32_t occupied,FusionInput *in)
 {
     uint32_t id;
-    /* The two white station zones reserve the full 580-by-150 mm footprint. */
+    /* Keep the fixed white zones first for the radar motion envelope. */
     in->boxes[in->box_count++]=(FusionBox){0.0f,910.0f,150.0f,1490.0f};
     in->boxes[in->box_count++]=(FusionBox){910.0f,2250.0f,1490.0f,2400.0f};
     for(id=0U;id<ZONE2_GRID_CELLS;id++) {
@@ -275,9 +275,7 @@ static uint32_t prepare_radar_heading(Zone2NavRoute *route,FusionPlan *plan,uint
     const float change=fabsf(wrap(in->config.goal_heading_deg-in->config.start_heading_deg));
     uint32_t i,first=0U,second=0U;
     if(change>=89.999f) for(i=1U;i+1U<in->count;i++) {
-        const uint32_t cell=cell_of(in->points[i]);
-        if(!(route->corner_mask&(1UL<<i)) ||
-           (cell!=0U && cell!=4U && cell!=20U && cell!=24U)) continue;
+        if(!(route->corner_mask&(1UL<<i))) continue;
         if(!first) first=i;
         else {second=i;break;}
     }

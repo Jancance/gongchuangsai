@@ -8,6 +8,7 @@
 #endif
 #define ZONE2_NAV_LEGS 8U
 #define ZONE2_STATION_COUNT 6U
+#define ZONE2_RADAR_FIXED_BOX_COUNT 2U
 
 #if APP_ZONE2_RADAR_NAV_ENABLE
 typedef RadarObserverMapIdentity Zone2NavContext;
