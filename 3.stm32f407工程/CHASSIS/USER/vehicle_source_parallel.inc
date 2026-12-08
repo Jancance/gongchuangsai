@@ -456,7 +456,11 @@ static uint32_t VSP_PickZConfirmBegin(SPF_Group *g,VSP_Axis *a,float previous,ui
     !(error>SOURCE_LIFT_MOVING_CORRIDOR_DEG) ||
     (VSP_PickZAcceptHeight(g) && error>VSP_PICK_Z_ACCEPT_DEG) || !previous_cycle ||
     a->position_tick-previous_tick>VSP_PICK_Z_CONFIRM_MS ||
-    (!(g->done&SPF_LIFT) && !(fabsf(previous-a->goal)<=SOURCE_LIFT_MOVING_CORRIDOR_DEG)))
+    (VSP_PickZAcceptHeight(g)?
+     (a->position_tick==previous_tick ||
+      (previous-a->before)*VEHICLE_LIFT_DOWN_SIGN< -SOURCE_LIFT_MOVING_CORRIDOR_DEG ||
+      (previous-a->goal)*VEHICLE_LIFT_DOWN_SIGN>SOURCE_LIFT_MOVING_CORRIDOR_DEG):
+     (!(g->done&SPF_LIFT) && !(fabsf(previous-a->goal)<=SOURCE_LIFT_MOVING_CORRIDOR_DEG))))
   return VSP_PollFailure(g,SPF_LIFT,5U,SPF_POLL_POSITION_WINDOW,a,a->flags);
  a->overshoot_active=1U;a->overshoot_ms=a->position_tick;
  g_source_pick_z_confirm.state=0U;
