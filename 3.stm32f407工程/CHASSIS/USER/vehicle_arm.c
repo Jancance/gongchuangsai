@@ -98,6 +98,7 @@ void VehicleArm_SourceParallelMonitorService(void)
  }
  if(k==2U)return;
  k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
+ const uint32_t confirmed_z=node==5U && VSP_PickZHeightConfirmed(g);
  if(a->phase==0U){
   if(!VSP_Query((uint8_t)node,0x3aU,3U))return;
   flags=s_rx.Data[1];a->flags=flags;g_vsp_watch_samples++;
@@ -112,16 +113,18 @@ void VehicleArm_SourceParallelMonitorService(void)
   a->phase=1U;
  }else if(a->phase==1U){
   if(!VSP_Position((uint8_t)node,a))return;
-  if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
-     a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
+  if(confirmed_z){
+   if(!VSP_PickZWithinHeight(a))reason=SPF_POLL_POSITION_WINDOW;
+  }else if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
+           a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
   a->phase=2U;
  }else{
   if(!VSP_Query((uint8_t)node,0x35U,5U))return;
   speed=((uint32_t)s_rx.Data[2]<<8)|s_rx.Data[3];
   if(s_rx.Data[1]<=1U && !speed && (a->flags&0x0dU)==1U &&
-    fabsf(a->current-a->goal)<=(node==6U?
+    (confirmed_z || fabsf(a->current-a->goal)<=(node==6U?
      (g->command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG):
-     (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG)))vsp_watch_mask&=~bit;
+     (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG))))vsp_watch_mask&=~bit;
   a->phase=0U;
  }
  if(reason){
