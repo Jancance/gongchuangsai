@@ -296,17 +296,17 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
         s->phase=ZONE2_SCHEDULE_REQUEST;
         return s->phase;
     }
-    if(s->qr_returning) {
-        if(!Zone2NavPath_GridCenter(2U,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
-    } else
+    if(!s->qr_returning)
 #endif
-    if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
+        if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
     /* Plan the nominal turn and swept envelope from the stage heading.
      * Keep the measured position and check its heading against that envelope. */
     s->geometry.config.start_heading_deg=leg.start_heading_deg;
     s->geometry.config.goal_heading_deg=leg.goal_heading_deg;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-    if(s->leg<=1U && !s->qr_returning)
+    /* A completed retry is already at the scan point. Start the A* departure
+     * from its measured pose instead of planning another scanner approach. */
+    if(s->leg<=1U && !s->qr_retried)
         result=Zone2NavPath_PrepareQr(&s->map,s->leg==0U,&s->qr_approach,&s->path,
             &s->geometry,&s->route,&s->plan);
     else result=Zone2NavPath_PrepareGridLeg(&s->map,&leg,path_id,&s->path,&s->geometry,&s->route,&s->plan);
@@ -389,6 +389,9 @@ bool Zone2NavSchedule_RetryQr(Zone2NavSchedule *s,uint32_t session,const FusionO
         fail(s,ZONE2_NAV_STALE_MAP);
         return false;
     }
+    if(!s->route.qr_edge || s->route.qr_edge>=s->route.reference.count) return false;
+    /* Save before planning overwrites the first leg, including pose re-preparation. */
+    s->geometry.terminal=s->route.reference.points[s->route.qr_edge];
     s->qr_retried=1U;s->qr_returning=1U;s->leg=1U;
     return true;
 }

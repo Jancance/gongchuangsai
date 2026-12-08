@@ -238,6 +238,7 @@ volatile struct {
 } g_zone2_mission_trace;
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static uint8_t s_qr_retried;
+static uint32_t s_qr_window_open,s_qr_window_ms;
 volatile uint32_t g_zone2_qr_cross_ms[2];
 volatile float g_zone2_qr_cross_y_mm[2],g_zone2_qr_cross_speed_mm_s[2];
 #endif
@@ -560,13 +561,18 @@ static uint32_t newer(uint32_t stamp,uint32_t anchor)
 #if APP_ZONE2_MISSION_ENABLE
 extern TaskHandle_t g_zone2_display_task;
 
-/* The caller holds the mission critical section. */
 void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms)
 {
     uint32_t queued=0U;
     if (!FieldMap_TaskCodeValid(code) || (int32_t)(last_ms-first_ms)<0) return;
     taskENTER_CRITICAL();
-    /* The first valid scanner frame belongs to this boot. */
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    /* Use the first received byte so a queued pre-window frame cannot qualify. */
+    if (!s_qr_window_open || (int32_t)(first_ms-s_qr_window_ms)<0) {
+        taskEXIT_CRITICAL();
+        return;
+    }
+#endif
     if (!s_mission.task_code[0]) {
         memcpy(s_mission.task_code,code,sizeof(s_mission.task_code));
 #if APP_ZONE2_RADAR_NAV_ENABLE
@@ -900,6 +906,9 @@ static void fail_at(Zone2Fault reason,uint32_t reference_line)
     }
     if (!APP_ZONE2_CHASSIS_ONLY) (void)RegionDispatch_StopActive();
     g_zone2_mission_trace.failure_ms=now_ms();
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    s_qr_window_open=0U;
+#endif
     g_zone2_phase=ZONE2_FAILED;
     taskEXIT_CRITICAL();
 #endif
@@ -1051,6 +1060,7 @@ static uint32_t qr_stop_waits_for_code(void)
     const Zone2MotionSection *section=&s_trajectory.sections[s_section];
     const Zone2MotionSpan *last;
     FusionPoint scan;
+    if(s_schedule.qr_returning) return section->terminal && !scan_has_code();
     if(!route->qr_stop || !route->qr_edge || route->qr_edge>=route->reference.count ||
        !section->span_count) return 0U;
     last=&s_trajectory.spans[section->first_span+section->span_count-1U];
@@ -1512,17 +1522,27 @@ static void release_to_prepare(const ChassisZone2CanStatus *can)
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static void observe_qr_edge(const FusionObservation *pose)
 {
+    const FusionInput *in=&s_schedule.route.reference;
+    const uint32_t edge=s_schedule.qr_returning?in->count-1U:s_schedule.route.qr_edge;
     FusionPoint before;
     float qr_y,scan_tolerance,in_x,in_y,dx,dyaw;
-    if(!s_schedule.route.qr_edge || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
+    if(!edge || edge>=in->count || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO))return;
-    before=s_schedule.route.reference.points[s_schedule.route.qr_edge-1U];
-    qr_y=s_schedule.route.reference.points[s_schedule.route.qr_edge].y_mm;
+    before=in->points[edge-1U];
+    qr_y=in->points[edge].y_mm;
     in_x=FIELD_SCAN_X_MM-before.x_mm;
     in_y=qr_y-before.y_mm;
     scan_tolerance=(s_schedule.route.qr_stop || before.y_mm==qr_y || qr_y==FIELD_SCAN_Y_MM)
         ?ZONE2_SECTION_POSITION_MM:0.0f;
     dx=pose->position.x_mm-FIELD_SCAN_X_MM;
+    if(!s_qr_window_open && fabsf(dx)<0.5f*FIELD_GRID_SIZE_MM &&
+       pose->position.y_mm>=qr_y-100.0f && pose->position.y_mm<FIELD_GRID_SIZE_MM) {
+        /* Keep the window open through the leg for scanner decode latency. */
+        taskENTER_CRITICAL();
+        s_qr_window_ms=pose->sample_ms;
+        s_qr_window_open=1U;
+        taskEXIT_CRITICAL();
+    }
     dyaw=remainderf(pose->heading_deg-90.0f,360.0f);
     if(fabsf(dx)<0.5f*FIELD_GRID_SIZE_MM && pose->position.y_mm>=qr_y-scan_tolerance &&
        pose->position.y_mm<FIELD_GRID_SIZE_MM && fabsf(dyaw)<=2.0f) {
@@ -2259,12 +2279,18 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     pose->stopped=1U;
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
     const uint32_t arriving_leg=s_schedule.leg;
+    const uint32_t returning_qr=s_schedule.qr_returning;
 #endif
     if (!Zone2NavSchedule_Arrive(&s_schedule,s_session,true,pose,now)) {
         fail(ZONE2_FAULT_PATH);
         return;
     }
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
+    if(returning_qr || (arriving_leg<=1U && s_schedule.leg==2U)) {
+        taskENTER_CRITICAL();
+        s_qr_window_open=0U;
+        taskEXIT_CRITICAL();
+    }
     if(!APP_ZONE2_CHASSIS_ONLY && s_schedule.leg==arriving_leg) {
         release_to_prepare(can);
         return;
@@ -2659,6 +2685,9 @@ void AppZone2_Step(void)
                 endpoint_ready=1U;
                 station_ready=g_zone2_phase==ZONE2_SECTION_ZERO &&
                     s_trajectory.sections[s_section].terminal && endpoint_error<=1.0f &&
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+                    !s_schedule.qr_returning &&
+#endif
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_LOCAL_ASTAR && !APP_MOTOR_OFFLINE_ONLY
                     (!radar_station() || fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) &&
 #endif
@@ -2714,7 +2743,10 @@ void AppZone2_Step(void)
                     motion_batch(&can,&pose);
                     return;
                 }
-                if (s_trajectory.sections[s_section].terminal) {
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+                qr_wait=qr_stop_waits_for_code();
+#endif
+                if (s_trajectory.sections[s_section].terminal && !qr_wait) {
                     if (!ChassisAuto_RequestStop()) {
                         fail(ZONE2_FAULT_BACKEND);
                         return;
@@ -2724,9 +2756,6 @@ void AppZone2_Step(void)
                     g_zone2_phase=ZONE2_STOP;
                     return;
                 }
-#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
-                qr_wait=qr_stop_waits_for_code();
-#endif
                 if(!qr_wait) s_section++;
             }
             if(!qr_wait) start_section(can.next_batch_ms);

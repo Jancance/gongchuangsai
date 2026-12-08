@@ -422,19 +422,24 @@ static uint32_t corner_controls(const FusionPlan *p,uint32_t node,float trim,
     static const float guide_scale[]={.2f,.6f,1.0f};
     const FusionPoint before=p->input.points[node-1U],after=p->input.points[node+1U];
     const FusionPoint c=p->input.points[node],a=direction(p,node-1U),b=direction(p,node);
-    const uint32_t west_guide=trusted_radar && c.x_mm==335.0f && c.y_mm==1200.0f &&
-        before.x_mm==300.0f && after.x_mm==300.0f &&
-        ((before.y_mm==300.0f && after.y_mm==2100.0f) ||
-         (before.y_mm==2100.0f && after.y_mm==300.0f));
+    const uint32_t clearance_guide=trusted_radar &&
+        ((c.x_mm==335.0f && c.y_mm==1200.0f &&
+          before.x_mm==300.0f && after.x_mm==300.0f &&
+          ((before.y_mm==300.0f && after.y_mm==2100.0f) ||
+           (before.y_mm==2100.0f && after.y_mm==300.0f))) ||
+         (c.x_mm==1200.0f && c.y_mm==2070.0f &&
+          before.y_mm==2100.0f && after.y_mm==2100.0f &&
+          ((before.x_mm==300.0f && after.x_mm==2100.0f) ||
+           (before.x_mm==2100.0f && after.x_mm==300.0f))));
     uint32_t i;
     /* Equal axial control spacing preserves speed through the white-zone offset. */
     for(i=0U;i<3U;i++) {
-        const float inbound=west_guide?trim*guide_scale[2U-i]:trim*(float)(3U-i)/3.0f;
-        const float outbound=west_guide?trim*guide_scale[i]:trim*(float)(i+1U)/3.0f;
+        const float inbound=clearance_guide?trim*guide_scale[2U-i]:trim*(float)(3U-i)/3.0f;
+        const float outbound=clearance_guide?trim*guide_scale[i]:trim*(float)(i+1U)/3.0f;
         control[i]=add_scaled(c,a,-inbound);
         control[3U+i]=add_scaled(c,b,outbound);
     }
-    return west_guide;
+    return clearance_guide;
 }
 
 static float blend_progress(float u)
@@ -479,10 +484,10 @@ static void select_corner(const FusionPlan *p,uint32_t node,float before_heading
     float cap=fminf(cap_a,cap_b);
     FusionPoint bisector=add_scaled(a,b,1.0f);
     float join,t,projection,projection_min,projection_max;
-    uint32_t ticks,i,west_guide;
+    uint32_t ticks,i,clearance_guide;
     if(fabsf(turn)<1.0e-6f*DEG_TO_RAD || fabsf(turn)>150.0f*DEG_TO_RAD ||
        trim<8.0f || exit<CORNER_MIN_EXIT_MM || cap<12.0f) return;
-    west_guide=corner_controls(p,node,trim,trusted_radar,control);
+    clearance_guide=corner_controls(p,node,trim,trusted_radar,control);
     if(yaw!=0.0f && (checked || rolling_turn)) {
         if(!rolling_corner_clear(&p->input,control,astar))return;
     } else if(checked && !sweep(&p->input,control,6U,ext,TRACK_MM,7U,astar)) return;
@@ -508,9 +513,9 @@ static void select_corner(const FusionPlan *p,uint32_t node,float before_heading
         float v=join/((float)ticks*REF_BATCH_S);
         if(projection/((float)ticks*REF_BATCH_S)<12.0f) return;
         if((fit_line(before-trim,0.0f,v,cap_a,&scratch) ||
-            (west_guide && fit_s_line(before-trim,0.0f,v,cap_a,0,&scratch))) &&
+            (clearance_guide && fit_s_line(before-trim,0.0f,v,cap_a,0,&scratch))) &&
            (fit_line(after-trim,v,0.0f,cap_b,&scratch) ||
-            (west_guide && fit_s_line(after-trim,v,0.0f,cap_b,0,&scratch)))) {
+            (clearance_guide && fit_s_line(after-trim,v,0.0f,cap_b,0,&scratch)))) {
             out->trim=trim;
             out->speed=v;
             out->duration_ms=ticks*REF_BATCH_MS;
