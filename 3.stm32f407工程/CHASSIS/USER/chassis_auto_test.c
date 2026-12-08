@@ -12,6 +12,7 @@
 #include "power.h"
 #if APP_ZONE2_NAV_ENABLE
 #include "fusion_motion.h"
+#include "watchdog.h"
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
 #include "region_dispatch.h"
 #endif
@@ -2221,6 +2222,33 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
     taskEXIT_CRITICAL();
 }
 
+static void Auto_NavCutOnWheelVerifyLocked(uint32_t check,uint32_t address,uint32_t io)
+{
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+    WatchdogWheelVerify sample;
+    uint32_t i;
+
+    sample.tick_ms=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
+    sample.session=g_chassis_auto_session;
+    sample.state=g_chassis_auto_state;
+    sample.check=check;
+    sample.address=address;
+    sample.io_result=io;
+    sample.status_mask=s_status_valid;
+    sample.speed_mask=s_speed_valid;
+    for(i=0U;i<4U;i++) {
+        sample.status[i]=s_status[i];
+        sample.rpm[i]=g_chassis_auto_driver_rpm[i];
+    }
+    Watchdog_RecordWheelVerify(&sample);
+#else
+    (void)check;
+    (void)address;
+    (void)io;
+#endif
+    Auto_CutLocked(1U);
+}
+
 /* Preparation can use the old enable/disable transaction and its pre-enable check.
  * No normal movement is in progress; a missed absolute slot is still discarded. */
 static void Auto_NavPrepare(uint32_t state,uint32_t session,uint32_t epoch)
@@ -2237,7 +2265,7 @@ static void Auto_NavPrepare(uint32_t state,uint32_t session,uint32_t epoch)
         g_chassis_auto_active && state==g_chassis_auto_state) {
         now=xTaskGetTickCount();
         g_chassis_auto_last_address=i+1U; g_chassis_auto_io_result=result;
-        if (result!=1U) Auto_CutLocked(1U);
+        if (result!=1U) Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_COMMAND,i+1U,result);
         else if (++s_motor_index==4U)
             Auto_EnterLocked(state==CHASSIS_AUTO_ENABLE ? CHASSIS_AUTO_VERIFY_ON : CHASSIS_AUTO_VERIFY_OFF,now);
     }
@@ -2421,8 +2449,12 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         uint32_t on=(state==CHASSIS_AUTO_VERIFY_ON);
         if (Auto_AllStatusSinceLocked(now) && (!on || Auto_AllSpeedSinceLocked(now))) {
             for (i=0U;i<4U;i++) if ((s_status[i]&0x0DU)!=on) break;
-            if (i<4U || (on && !Auto_ZeroSpeedLocked())) Auto_CutLocked(1U);
-            else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);
+            if (i<4U)
+                Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_STATUS,i+1U,0U);
+            else if (on && !Auto_ZeroSpeedLocked()) {
+                for (i=0U;i<4U;i++) if (g_chassis_auto_driver_rpm[i]!=0.0f) break;
+                Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_ZERO_SPEED,i+1U,0U);
+            } else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);
         }
     }
     if (g_chassis_auto_cut_vm) { taskEXIT_CRITICAL(); return; }
