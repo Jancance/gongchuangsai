@@ -871,6 +871,9 @@ static uint32_t healthy(uint32_t caller)
   g_zone2_health_first[30]=s_station_incoming;
   g_zone2_health_first[31]=g_startup_axes_state;
   g_zone2_health_first[0]=1U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+  Watchdog_RecordNavHealth(g_zone2_health_first);
+#endif
  }
  taskEXIT_CRITICAL();
  return mask==0U;

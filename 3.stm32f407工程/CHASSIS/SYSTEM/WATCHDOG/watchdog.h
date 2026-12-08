@@ -30,7 +30,10 @@ typedef struct {
     WatchdogStationRecord before_reset,first_fault;
 } WatchdogStationResetEvidence;
 
+#define WATCHDOG_NAV_HEALTH_WORDS 32U
 extern volatile WatchdogStationResetEvidence g_watchdog_station_reset;
+extern volatile uint32_t g_watchdog_nav_health_before_reset[WATCHDOG_NAV_HEALTH_WORDS];
+void Watchdog_RecordNavHealth(const volatile uint32_t values[WATCHDOG_NAV_HEALTH_WORDS]);
 void Watchdog_RecordStation(const WatchdogStationSample *sample);
 #endif
 
