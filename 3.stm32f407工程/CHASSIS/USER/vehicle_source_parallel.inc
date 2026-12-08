@@ -225,7 +225,12 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   /* 2026-11-08: the old 612.1 deg cap was 170mm at the wrong 32 pulses/mm scale.
    * With the measured 294.4 pulses/mm a full 170mm stroke is ~5630 deg, so derive the
    * cap from the same constants instead of a hard-coded angle. */
-  if(!(fabsf(delta)<=(address==6?(170.0f*VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f+0.1f):((float)(c->lift_limit_pulses?c->lift_limit_pulses:SPF_MAX_LIFT_PULSES)*360.0f/3200.0f+0.1f))))return 2;
+  /* Loaded source return targets the referenced carrier height from live Z.
+   * The pickup depth limits the target, not the upward travel after pickup. */
+  if(!(address==5U && Low_Busy() && c==&vsp_group.command && c->kind==SPF_CMD_TRANSFER &&
+       c->lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES && c->carrier_yaw_arrival &&
+       c->goal.lift_pulses==(float)SOURCE_RETURN_PULSES && delta*VEHICLE_LIFT_DOWN_SIGN<=0.0f) &&
+     !(fabsf(delta)<=(address==6?(170.0f*VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f+0.1f):((float)(c->lift_limit_pulses?c->lift_limit_pulses:SPF_MAX_LIFT_PULSES)*360.0f/3200.0f+0.1f))))return 2;
   /* 2026-11-08 (ZDT X42S manual 5.3.10): X-firmware trapezoid position mode takes the
    * position field in 0.1 deg, so 360.0 deg -> 3600. The previous deg*3200/360 sent
    * only 3200 for the same 360 deg target, i.e. 320.0 deg, an 11.1% shortfall. */
