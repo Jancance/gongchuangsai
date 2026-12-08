@@ -491,6 +491,39 @@ static uint32_t VSP_PickZConfirmBegin(SPF_Group *g,VSP_Axis *a,float previous,ui
  return 0U;
 }
 
+/* One RAM record per downward station move, from existing CAN samples. */
+#define VSP_Z_TRACE_COUNT 128U
+typedef struct {
+ uint32_t sequence,kind,area,stage_mode,stage_phase,item,color,first_ms,last_ms,samples;
+ float before_deg,goal_deg,last_deg,deepest_deg;
+} VSP_ZTrace;
+volatile VSP_ZTrace g_station_z_trace[VSP_Z_TRACE_COUNT];
+volatile uint32_t g_station_z_trace_total;
+extern volatile uint32_t g_low_color,g_low_slot,g_stage3_phase,g_stage3_item;
+
+static void VSP_RecordStationZ(const SPF_Group *g,const VSP_Axis *z)
+{
+ uint32_t total=g_station_z_trace_total;
+ volatile VSP_ZTrace *row;
+ if((z->goal-z->before)*VEHICLE_LIFT_DOWN_SIGN<=0.0f ||
+    !(g->started&SPF_LIFT) || !VehicleArm_PositionChainActive())return;
+ row=&g_station_z_trace[(total-1U)&(VSP_Z_TRACE_COUNT-1U)];
+ if(!total || row->sequence!=g->command.sequence || row->kind!=g->command.kind){
+  row=&g_station_z_trace[total&(VSP_Z_TRACE_COUNT-1U)];
+  row->sequence=g->command.sequence;row->kind=g->command.kind;
+  row->area=g_region_dispatch_area;row->stage_mode=g_stage3_cycle_mode;
+  row->stage_phase=row->area==3U?g_stage3_phase:0U;
+  row->item=row->area==1U?g_low_slot:g_stage3_item+1U;
+  row->color=row->area==1U?g_low_color:0U;
+  row->first_ms=z->position_tick;row->samples=0U;
+  row->before_deg=z->before;row->goal_deg=z->goal;row->deepest_deg=z->current;
+  g_station_z_trace_total=total+1U;
+ }
+ row->last_ms=z->position_tick;row->last_deg=z->current;
+ if((z->current-row->deepest_deg)*VEHICLE_LIFT_DOWN_SIGN>0.0f)row->deepest_deg=z->current;
+ row->samples++;
+}
+
 static uint32_t VSP_Poll(void *context,uint32_t bit)
 {
  VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z,rough_ring_z;(void)context;
@@ -535,6 +568,7 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
    if(a->overshoot_active || confirmed_z)return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
    if(zero_return)a->samples=0;return 0;
   }
+  if(address==5U)VSP_RecordStationZ(g,a);
   if(a->overshoot_active){
    if(VSP_PickZAcceptHeight(g)){
     if(!VSP_PickZReachedHeight(a))
