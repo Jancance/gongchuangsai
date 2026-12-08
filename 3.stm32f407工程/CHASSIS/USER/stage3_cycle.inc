@@ -77,6 +77,10 @@ static float S3_SafeTopPulses(void);
 #define S3_SYNC_PLACE_PHASE 9U
 #define S3_SYNC_RETURN_PHASE 12U
 #define S3_RECOVER_FIRST_PHASE 17U
+#define S3_TASK_OPEN_DEG 200.0f
+#define S3_TASK_PRECLOSE_DEG 147.0f
+#define S3_TASK_CLAMP_DEG 130.0f
+#define S3_TASK_RELEASE_DEG 150.0f
 static char s3_input[192];
 #define S3_STATIC_XY_SPREAD_UM 2000U
 volatile uint32_t g_stage3_vision_quality_present,g_stage3_vision_xy_spread_um;
@@ -104,7 +108,7 @@ static uint32_t S3_PrecloseOnDmStarted(void)
 {
  if(!Stage3_Owns() || g_stage3_state!=5U || g_stage3_phase!=3U ||
     s3_pending!=3U || s3_preclose_started || s3_round_trip)return 1U;
- if(jiazhua(160.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:160.0f)!=1U)return 0U;
  s3_preclose_started=1U;s3_preclose_tick=(uint32_t)xTaskGetTickCount();return 1U;
 }
 static void S3_Pose(void)
@@ -1016,7 +1020,7 @@ static void Stage3_Service(uint32_t now)
   case 3U:
    s3_preclose_started=0U;s3_preclose_tick=0U;s3_tray_grip_sent=s3_tray_grip_tick=0U;
    if(s3_round_trip){
-    if(jiazhua(160.0f)!=1U){S3_Fail(7U);return;}
+    if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:160.0f)!=1U){S3_Fail(7U);return;}
     s3_preclose_started=1U;s3_preclose_tick=now;
    }
    S3_Axis(SPF_DM,s3_carrier);break;
@@ -1214,7 +1218,7 @@ static void Stage3_Service(uint32_t now)
 #endif
    if(!S3_AnticipatoryOwned(20U)){S3_Command(5U);break;}
    if(!s3_ring_grip_sent){
-    if(jiazhua(140.0f)!=1U){S3_Fail(7U);return;}
+    if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:140.0f)!=1U){S3_Fail(7U);return;}
     s3_ring_grip_sent=1U;s3_ring_grip_tick=(uint32_t)xTaskGetTickCount();
    }
    if((uint32_t)((uint32_t)xTaskGetTickCount()-s3_ring_grip_tick)>=VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)

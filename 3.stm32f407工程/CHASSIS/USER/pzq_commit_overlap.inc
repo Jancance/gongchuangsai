@@ -358,7 +358,7 @@ static void Low_PregripService(uint32_t now)
  stroke=x->goal-x->before;
  progress=fabsf(stroke)>.0001f?(x->current-x->before)/stroke:1.0f;
  if(progress<SOURCE_PREGRIP_PROGRESS_FRACTION)return;
- if(jiazhua(SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
+ if(jiazhua(low_mission_piece?145.0f:SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
  g_low_pregrip_progress=progress;g_low_pregrip_ms=(uint32_t)xTaskGetTickCount()-low_begin;
  g_low_pregrip_done=1U;
 #else
@@ -439,7 +439,7 @@ static void Low_Service(uint32_t now)
     (vsp_group.command.axes_mask&SPF_LIFT) && (vsp_group.started&SPF_LIFT) &&
     vsp_axis[1].position_cycle && (uint32_t)(now-vsp_axis[1].position_tick)<=150U &&
     (vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM){
-  if(jiazhua(140.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
   g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
  }
 #endif
@@ -480,7 +480,7 @@ static void Low_Service(uint32_t now)
  case 4U:
   if(!g_low_pregrip_done)return;
   if(!g_it_lead5_grip_done){
-   if(jiazhua(140.0f)!=1U){Low_Fail(7U);return;}
+   if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
    g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
   }
   now=(uint32_t)xTaskGetTickCount();
@@ -500,7 +500,7 @@ static void Low_Service(uint32_t now)
  case 5U:
   Low_PublishLift(1U);
   /* v1.14 carrier settles concurrently; no timer gate. */
-  if(jiazhua(160.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(low_mission_piece?150.0f:160.0f)!=1U){Low_Fail(7U);return;}
   g_low_release_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;
   low_release_applied=0U;g_low_phase=6U;low_phase_tick=(uint32_t)xTaskGetTickCount();break;
  case 7U:

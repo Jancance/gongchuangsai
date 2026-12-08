@@ -529,7 +529,7 @@ static uint32_t it_stage3_tray_grip(void)
  if(!it_stage3_tray_x_ready())return 2U;
  if(Stage3_FastTransferStopPending() || !SingleTeach_ReferencesReady())return 0U;
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) || !it_stage3_tray_depth_ready(depth))return 2U;
- if(jiazhua(140.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:140.0f)!=1U)return 0U;
  s3_tray_grip_tick=(uint32_t)xTaskGetTickCount();s3_tray_grip_sent=1U;
  return 1U;
 }
@@ -543,7 +543,7 @@ static uint32_t it_stage3_ring_grip(void)
  if((it_command.axes_mask&SPF_EXT) && !(g_source_parallel_done_mask&SPF_EXT))return 1U;
  if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) ||
     depth<it_command.goal.lift_pulses-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM)return 1U;
- if(jiazhua(140.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:140.0f)!=1U)return 0U;
  s3_ring_grip_sent=1U;s3_ring_grip_tick=(uint32_t)xTaskGetTickCount();
  return 1U;
 }
@@ -605,7 +605,7 @@ static uint32_t it_stage3_ring_place(void)
     (uint32_t)((uint32_t)xTaskGetTickCount()-it_stage3_place_wait_tick)>=IT_STAGE3_PLACE_WAIT_MS)return 0U;
  if(!it_stage3_ring_place_sent){
   if(!it_stage3_place_settled(depth))return 2U;
-  if(Stage3_FastTransferStopPending() || jiazhua(160.0f)!=1U)return 0U;
+  if(Stage3_FastTransferStopPending() || jiazhua(S3_TASK_RELEASE_DEG)!=1U)return 0U;
   it_stage3_ring_place_sent=1U;
  }
  if(!it_stage3_place_released())return 2U;
@@ -638,7 +638,7 @@ static uint32_t it_stage3_slot_release(void)
      g_dm_can2_motor_state!=1U || g_dm_jog_first_fault || g_dm_jog_state==8U ||
      fabsf(g_dm_can2_logical_position_deg-s3_carrier)>VEHICLE_CARRIER_YAW_DONE_DEG ||
      !it_stage3_release_depth(it_command.goal.lift_pulses))return 2U;
-  if(Stage3_FastTransferStopPending() || jiazhua(160.0f)!=1U)return 0U;
+  if(Stage3_FastTransferStopPending() || jiazhua(S3_TASK_RELEASE_DEG)!=1U)return 0U;
   it_stage3_slot_release_sent=1U;
  }
  if(!it_stage3_release_applied){
@@ -882,13 +882,17 @@ void Integration10_Service(void)
     g_lift_ruler_request=3U;g_it_state=1U;
    }else if(request==5U || request==6U || request==17U){
     uint32_t carrier_release=request==17U && s3_pending==request && S3_AnticipatoryOwned(26U);
+    uint32_t task_grip=s3_module_run && Stage3_Owns() && s3_pending==request;
+    float clamp_deg=task_grip?S3_TASK_CLAMP_DEG:140.0f;
+    float release_deg=task_grip?S3_TASK_RELEASE_DEG:160.0f;
+    float open_deg=task_grip?S3_TASK_OPEN_DEG:210.0f;
     if(carrier_release && !S3_CarrierReleaseAllowed())g_it_rejected=7U;
 #if !APP_MOTOR_OFFLINE_ONLY
     else if(request==17U && s3_pending==request && s3_module_run && S3_AnticipatoryOwned(11U)){
      it_stage3_place_release=1U;g_it_state=1U;
     }
 #endif
-    else if(jiazhua(request==5U?140.0f:(request==17U?160.0f:210.0f))!=1U)g_it_rejected=7U;
+    else if(jiazhua(request==5U?clamp_deg:(request==17U?release_deg:open_deg))!=1U)g_it_rejected=7U;
     else {
      it_stage3_release200=carrier_release;
      it_stage3_grip100=s3_pending==request && request==5U && S3_AnticipatoryOwned(20U);
@@ -1058,7 +1062,7 @@ void Integration10_Service(void)
      if(ring>=3U){it_fail(12U);return;}
      if(!it_stage3_place_settled(s3_depth[ring]))break;
      if(Stage3_FastTransferStopPending()){it_fail(2U);return;}
-     if(jiazhua(160.0f)!=1U){it_fail(7U);return;}
+     if(jiazhua(S3_TASK_RELEASE_DEG)!=1U){it_fail(7U);return;}
      it_phase=1U;
     }
     if(it_stage3_place_released())it_done();
