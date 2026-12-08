@@ -72,6 +72,7 @@ static uint32_t Low_ObserveReturnSettling(void);
 static uint32_t Low_CompetitionPickActive(void);
 static uint32_t S3_RoughTrayPickupOwned(void);
 static uint32_t S3_RoughCarryPlaceOwned(void);
+static uint32_t S3_RoughRecoveryOwned(void);
 #endif
 #include "vehicle_source_parallel.inc"
 #include "integration10_complete.inc"
