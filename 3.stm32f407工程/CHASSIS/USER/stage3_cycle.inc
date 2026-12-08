@@ -457,6 +457,12 @@ static uint32_t S3_AnticipatoryOwned(uint32_t phase)
   g_stage3_state==5U && g_stage3_phase==phase && g_stage3_locked_run==g_stage3_run &&
   !g_stage3_fault && g_low_wheel_hold_ready;
 }
+#if !APP_MOTOR_OFFLINE_ONLY
+static uint32_t S3_RoughTrayPickupOwned(void)
+{
+ return s3_module_run && s3_cycle_mode==1U && s3_pending==3U && S3_AnticipatoryOwned(5U);
+}
+#endif
 uint32_t Stage3_CarrierReturn600Owned(void)
 {
  return S3_AnticipatoryOwned(27U) && s3_pending==4U &&

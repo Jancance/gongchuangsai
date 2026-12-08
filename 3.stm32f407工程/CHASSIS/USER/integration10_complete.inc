@@ -512,7 +512,10 @@ static uint32_t it_stage3_tray_x_ready(void)
 }
 /* ������ VSP ��������λ�ݲ� 22.5 ��һ�¡� */
 static uint32_t it_stage3_tray_depth_ready(float depth)
-{return depth>=s3_pick-2000.0f && depth<=s3_pick+22.5f*(3200.0f/360.0f);}
+{
+ return depth>=s3_pick-2000.0f &&
+  (S3_RoughTrayPickupOwned() || depth<=s3_pick+22.5f*(3200.0f/360.0f));
+}
 static uint32_t it_stage3_tray_grip(void)
 {
  float depth;

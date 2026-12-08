@@ -19,7 +19,7 @@ static VSP_Axis vsp_axis[2];
 static VSP_Axis vsp_watch_axis[2];
 static SPF_Group vsp_watch_group[2];
 static float vsp_watch_corridor[2];
-static uint32_t vsp_watch_mask,vsp_watch_stop_mask,vsp_watch_cursor;
+static uint32_t vsp_watch_mask,vsp_watch_stop_mask,vsp_watch_cursor,vsp_watch_rough_tray_z;
 volatile uint32_t g_vsp_watch_samples,g_vsp_watch_fault,g_vsp_watch_fault_sequence;
 static float VSP_AxisCorridor(const VSP_Axis *a);
 static uint32_t VSP_Stop(void *context,uint32_t bit);
@@ -46,6 +46,10 @@ static uint32_t VSP_PickZReachedHeight(const VSP_Axis *a)
 {
  const float error=(a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN;
  return error>= -SOURCE_TOP_TOLERANCE_DEG;
+}
+static uint32_t VSP_RoughTrayHeightReached(const VSP_Axis *a)
+{
+ return (a->current-a->goal)*VEHICLE_LIFT_DOWN_SIGN>=-22.5f;
 }
 uint32_t VehicleArm_PositionChainActive(void)
 {return Low_Busy() || Stage3_PositionChainActive();}
@@ -544,6 +548,10 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
   /* 2026-11-08: measured stop overshoot after the 294.4 pulses/mm recalibration is
    * ~33 deg (1.0 mm) on a 100 mm move. 60 deg still catches the 670 deg runaway seen
    * earlier. */
+  /* A rough-station tray descent hands off at the measured pickup height. */
+  if(address==5U && g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
+     g->command.axes_mask==SPF_LIFT && S3_RoughTrayPickupOwned() &&
+     VSP_RoughTrayHeightReached(a))return 1U;
   if(!VSP_PositionWindow(a,zero_return || (address==6U && Low_ObserveReturnSettling()))){
    if(address==5U)return VSP_PickZConfirmBegin(g,a,previous,previous_tick,previous_cycle);
    return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
@@ -674,6 +682,9 @@ static void VSP_WatchReleased(const SPF_Group *g)
   vsp_watch_axis[k]=vsp_axis[k];
   vsp_watch_group[k]=*g;
   vsp_watch_corridor[k]=VSP_AxisCorridor(&vsp_axis[k]);
+  if(bit==SPF_LIFT)
+   vsp_watch_rough_tray_z=g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
+    g->command.axes_mask==SPF_LIFT && S3_RoughTrayPickupOwned();
   vsp_watch_axis[k].phase=0U;vsp_watch_mask|=bit;
  }
 }
