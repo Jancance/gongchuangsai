@@ -17,8 +17,8 @@
 #define COMPETITION_SCAN_RETRY_MS 1000U
 #define COMPETITION_SCAN_REQUEST_LIMIT 6U
 #define COMPETITION_SCAN_RECONNECT_MS 2000U
-enum { SCAN_RECOVERY_NONE, SCAN_RETRY_DUE, SCAN_WAIT_STOP, SCAN_RECONNECTING };
-static uint8_t competition_scan_attempts,competition_scan_recovery;
+enum { SCAN_RECOVERY_NONE, SCAN_RETRY_DUE, SCAN_WAIT_STOP, SCAN_RECONNECTING, SCAN_UART_RECONNECTING };
+static uint8_t competition_scan_attempts,competition_scan_recovery,competition_scan_uart_retried;
 /* Covers the client ACK/operation deadlines, including late scan progress. */
 static RadarZone2Config config,pending_config;
 static uint8_t competition,pending_competition,competition_reselected;
@@ -137,7 +137,8 @@ static void on_state(const radar_client_state_t *s)
         competition_reselected=0U;
     }
     if(!ready && link_ready && !mechanism && status.stage>0U && status.stage<8U &&
-       competition_scan_recovery!=SCAN_RECONNECTING && !status.error)
+       competition_scan_recovery!=SCAN_RECONNECTING &&
+       competition_scan_recovery!=SCAN_UART_RECONNECTING && !status.error)
         status.error=5U;
     link_ready=ready;
     stop_pending=s->operation==RADAR_CLIENT_OPERATION_STOP;
@@ -148,6 +149,21 @@ static void on_error(const radar_client_error_t *e)
 {
     if(scan_only && status.stage>0U && status.stage<7U && !g_radar_scan_first_error.kind)
         g_radar_scan_first_error=*e;
+    if(competition && e->kind==RADAR_CLIENT_ERROR_UART) {
+        if(competition_scan_recovery==SCAN_UART_RECONNECTING) return;
+        if(status.stage==4U && e->operation==RADAR_CLIENT_OPERATION_GRID_SCAN &&
+           !status.error && !competition_scan_uart_retried &&
+           competition_scan_attempts<COMPETITION_SCAN_REQUEST_LIMIT) {
+            competition_scan_uart_retried=1U;
+            competition_scan_recovery=SCAN_UART_RECONNECTING;
+            grid_done=obstacles_done=pending_obstacles_valid=0U;
+            g_radar_grid_result=(radar_client_grid_result_t){0};
+            status.obstacle_count=0U;scan_sequence=0U;
+            invalidate(MAP_LOSS_CLIENT_ERROR,e);
+            stage(3U);
+            return;
+        }
+    }
     if(competition && link_ready) {
         if(status.stage==4U && e->operation==RADAR_CLIENT_OPERATION_GRID_SCAN &&
            (e->kind==RADAR_CLIENT_ERROR_TIMEOUT ||
@@ -479,6 +495,7 @@ static void service_competition(uint8_t cmd,bool stow)
         invalidate(MAP_LOSS_LOCAL,NULL);status.sequence++;status.error=0U;status.obstacle_count=0U;
         scan_only=1U;calibrating=0U;
         competition_scan_attempts=0U;competition_scan_recovery=SCAN_RECOVERY_NONE;
+        competition_scan_uart_retried=0U;
         grid_done=obstacles_done=path_done=pending_obstacles_valid=0U;
         g_radar_grid_result=(radar_client_grid_result_t){0};
         g_radar_map_first_loss=(RadarMapFirstLoss){0};
@@ -498,6 +515,17 @@ static void service_competition(uint8_t cmd,bool stow)
         return;
     }
     if(status.stage==0U || status.stage>=8U)return;
+    if(competition_scan_recovery==SCAN_UART_RECONNECTING) {
+        if(status.error || elapsed>=COMPETITION_SCAN_RECONNECT_MS) {
+            competition_fail(3U,true);
+        } else if(link_ready && !RadarClient_IsBusy()) {
+            /* A fresh link does not stop a scan still running on the radar. */
+            competition_scan_recovery=SCAN_WAIT_STOP;
+            if(RadarClient_RequestStop()!=RADAR_CLIENT_REQUEST_ACCEPTED)
+                competition_fail(3U,true);
+        }
+        return;
+    }
     if(competition_scan_recovery==SCAN_RECONNECTING) {
         if(link_ready || elapsed>=COMPETITION_SCAN_RECONNECT_MS)competition_fail(3U,true);
         return;
