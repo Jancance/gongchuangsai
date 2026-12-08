@@ -420,9 +420,9 @@ static void Low_Service(uint32_t now)
  if(!it_platform() || g_lift_ruler_cause || g_startup_axes_cause || g_dm_jog_first_fault ||
   g_it_cause || g_it_rejected){Low_Fail(g_it_cause?g_it_cause:12U);return;}
 #if !APP_MOTOR_OFFLINE_ONLY
- /* Polling runs after this business service. While the Z STOP is being
-  * verified, keep ownership and block both clamping and transfer. */
- if(g_low_phase==4U && vsp_axis[1].overshoot_active){
+ /* Competition pickup can clamp while Z STOP is being verified.
+  * Low_PickReadyForReturn still gates the next lift/transfer. */
+ if(g_low_phase==4U && vsp_axis[1].overshoot_active && !VSP_PickZAcceptHeight(&vsp_group)){
   if(g_source_parallel_state==4U)Low_Fail(8U);
   return;
  }
@@ -455,9 +455,11 @@ static void Low_Service(uint32_t now)
       it_dm_fresh() && fabsf(g_dm_can2_logical_position_deg-low_yaw)<=1.0f) &&
     vsp_group.command.sequence==low_group_sequence &&
     (vsp_group.command.axes_mask&SPF_LIFT) && (vsp_group.started&SPF_LIFT) &&
-    (!VSP_PickZAcceptHeight(&vsp_group) || (vsp_group.done&SPF_LIFT)) &&
     vsp_axis[1].position_cycle && (uint32_t)(now-vsp_axis[1].position_tick)<=150U &&
-    (vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM){
+    (VSP_PickZAcceptHeight(&vsp_group)?
+      ((vsp_axis[1].flags&0x0dU)==1U && VSP_PickZReachedHeight(&vsp_axis[1])):
+      ((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=
+       low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM))){
   if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
   g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
  }
