@@ -1,0 +1,14 @@
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\heading_session.c
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\heading_session.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\heading_controller.h
+.\objects\vehicle_integrated\heading_session.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\app_config.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\../../USER/vehicle_parameters.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\zdt_emm_config.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\app_entry_config.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\route_config.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\turn_brake.h
+.\objects\vehicle_integrated\heading_session.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\app_config.h
+.\objects\vehicle_integrated\heading_session.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stddef.h
+.\objects\vehicle_integrated\heading_session.o: CHASSIS\USER\route_heading_reference.h

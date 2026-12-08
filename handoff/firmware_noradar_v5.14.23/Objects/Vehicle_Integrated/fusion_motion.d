@@ -1,0 +1,12 @@
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\fusion_motion.c
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\fusion_motion.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\chassis_kinematics.h
+.\objects\vehicle_integrated\fusion_motion.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\app_config.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\../../USER/vehicle_parameters.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\zdt_emm_config.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\app_entry_config.h
+.\objects\vehicle_integrated\fusion_motion.o: CHASSIS\USER\route_config.h
+.\objects\vehicle_integrated\fusion_motion.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\float.h
+.\objects\vehicle_integrated\fusion_motion.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+.\objects\vehicle_integrated\fusion_motion.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h

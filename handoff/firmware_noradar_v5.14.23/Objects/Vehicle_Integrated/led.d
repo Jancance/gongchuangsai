@@ -1,0 +1,17 @@
+.\objects\vehicle_integrated\led.o: CHASSIS\HARDWARE\LED\led.c
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\stm32f4xx.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\core_cm4.h
+.\objects\vehicle_integrated\led.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\cmsis_version.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\cmsis_compiler.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\cmsis_armcc.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\mpu_armv7.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\system_stm32f4xx.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\USER\stm32f4xx_conf.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\StdPeriph_Driver\inc\stm32f4xx_gpio.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\CORE\stm32f4xx.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\StdPeriph_Driver\inc\stm32f4xx_rcc.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\StdPeriph_Driver\inc\misc.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\StdPeriph_Driver\inc\stm32f4xx_usart.h
+.\objects\vehicle_integrated\led.o: .\CHASSIS\StdPeriph_Driver\inc\stm32f4xx_can.h
+.\objects\vehicle_integrated\led.o: CHASSIS\HARDWARE\LED\led.h

@@ -1,0 +1,15 @@
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\zone2_nav_path.c
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\zone2_nav_path.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\fusion_reference.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\chassis_kinematics.h
+.\objects\vehicle_integrated\zone2_nav_path.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\app_config.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\../../USER/vehicle_parameters.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\zdt_emm_config.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\app_entry_config.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\route_config.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\field_map.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\vehicle_tuning.h
+.\objects\vehicle_integrated\zone2_nav_path.o: CHASSIS\USER\zone2_fixed_routes_20261121.h
+.\objects\vehicle_integrated\zone2_nav_path.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
+.\objects\vehicle_integrated\zone2_nav_path.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\string.h

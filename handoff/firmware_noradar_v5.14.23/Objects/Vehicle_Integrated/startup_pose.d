@@ -1,0 +1,12 @@
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\startup_pose.c
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\startup_pose.h
+.\objects\vehicle_integrated\startup_pose.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdint.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\app_config.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\../../USER/vehicle_parameters.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\zdt_emm_config.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\app_entry_config.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\route_config.h
+.\objects\vehicle_integrated\startup_pose.o: CHASSIS\USER\../../USER/startup_pose_config.h
+.\objects\vehicle_integrated\startup_pose.o: .\HARDWARE\GRIPPER\gripper.h
+.\objects\vehicle_integrated\startup_pose.o: .\HARDWARE\CARRIER\carrier_pwm.h
+.\objects\vehicle_integrated\startup_pose.o: .\HARDWARE\CARRIER\carrier_config.h

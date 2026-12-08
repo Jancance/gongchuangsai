@@ -1,0 +1,27 @@
+{
+  "version": "V5.14.23",
+  "base": "V5.14.22",
+  "project": "D:\\Codex\\工创赛\\handoff\\firmware_noradar_v5.14.23\\gongxun-f407.uvprojx",
+  "flash_address": "0x08000000",
+  "targets": {
+    "Vehicle_Integrated": {
+      "bin": "D:\\Codex\\工创赛\\handoff\\firmware_noradar_v5.14.23\\Objects\\Vehicle_Integrated\\Vehicle_Integrated-v5.14.23.bin",
+      "bytes": 260228,
+      "sha256": "a0bafea67adb426e9292e07aadb8befcecc41fe0adcb99a4f4400bc97d2df005",
+      "axf_sha256": "6beee72c7e7c8e99ba9592d10b0c68d9d29e4f6d87cb2e19e51879549223d39a"
+    },
+    "Vehicle_Offline": {
+      "bin": "D:\\Codex\\工创赛\\handoff\\firmware_noradar_v5.14.23\\Objects\\Vehicle_Offline\\Vehicle_Offline-v5.14.23.bin",
+      "bytes": 145164,
+      "sha256": "85b78681bdee62e3e96e5a61ca93f4a85021d74979063d68fb98cb8fac293d6b",
+      "axf_sha256": "c377f5298b786a83ad5f2e4b0b1e88c85bab69956daed8b51e85fd5eef906680"
+    }
+  },
+  "flash_segment_matches_bin": true,
+  "hardware_flashed": false,
+  "field_tested": false,
+  "stage3_extension_rpm": 250,
+  "stage3_extension_accel_rpm_s": 600,
+  "source_pick_extension_rpm": 250,
+  "source_pick_extension_accel_rpm_s": 600
+}
