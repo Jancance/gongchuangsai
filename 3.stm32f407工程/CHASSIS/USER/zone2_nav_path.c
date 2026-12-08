@@ -202,6 +202,11 @@ static uint32_t projects_inside_span(FusionPoint point,FusionPoint from,FusionPo
     return (point.x_mm-from.x_mm)*(point.x_mm-to.x_mm)<0.0f;
 }
 
+static FusionPoint lower_bend(uint32_t id)
+{
+    return (FusionPoint){id==0U?300.0f:2050.0f,300.0f};
+}
+
 static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
     const Zone2NavGeometry *g,Zone2NavRoute *route)
 {
@@ -220,7 +225,7 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
     if(!radar_waypoint(path->start,&center) || !radar_waypoint(path->waypoints[0],&next))
         return ZONE2_NAV_FORMAT;
     if(!append(in,start)) return ZONE2_NAV_CAPACITY;
-    if(qr && !projects_inside_span(start,center,next) && !append(in,center))
+    if(qr && !route->entry_needed && !projects_inside_span(start,center,next) && !append(in,center))
         return ZONE2_NAV_CAPACITY;
     for(i=0U;i<path->waypoint_count;i++) {
         const uint32_t id=path->waypoints[i];
@@ -247,6 +252,9 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
         }
         /* Shift the physical bends while retaining the nominal grid axes. */
         point=next;
+        if((id==0U || id==4U) &&
+           (corner || (i+1U==path->waypoint_count && !qr && center.x_mm==next.x_mm)))
+            point=lower_bend(id);
         if(corner && (id==20U || id==24U)) {
             const uint32_t opposite=id==20U?24U:20U;
             point=(FusionPoint){id==20U?300.0f:2100.0f,2100.0f};
@@ -254,6 +262,14 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
             if(i && path->waypoints[i-1U]==opposite &&
                in->points[in->count-1U].y_mm==point.y_mm &&
                !append(in,(FusionPoint){1200.0f,2070.0f})) return ZONE2_NAV_CAPACITY;
+        }
+        {
+            const FusionPoint previous=in->points[in->count-1U];
+            /* Keep clearance from the west white strip between these bends. */
+            if(previous.x_mm==300.0f && point.x_mm==300.0f &&
+               ((previous.y_mm==300.0f && point.y_mm==2100.0f) ||
+                (previous.y_mm==2100.0f && point.y_mm==300.0f)) &&
+               !append(in,(FusionPoint){335.0f,1200.0f})) return ZONE2_NAV_CAPACITY;
         }
         if(!append(in,point)) return ZONE2_NAV_CAPACITY;
         if(corner) route->corner_mask|=1UL<<(in->count-1U);
@@ -316,9 +332,16 @@ static Zone2NavPathResult prepare_radar_geometry(const Zone2NavMap *map,const Zo
     uint32_t i;
     memset(route,0,sizeof(*route));
     if(entry) {
+        FusionPoint next;
         route->entry_to=*entry;
         route->entry_from=g->actual;
-        route->entry_needed=hypotf(g->actual.x_mm-entry->x_mm,g->actual.y_mm-entry->y_mm)>=0.01f;
+        if((path->start==0U || path->start==4U) && path->waypoint_count &&
+           radar_waypoint(path->waypoints[0],&next) &&
+           (entry->x_mm-g->actual.x_mm)*(next.y_mm-entry->y_mm)!=
+           (entry->y_mm-g->actual.y_mm)*(next.x_mm-entry->x_mm))
+            route->entry_to=lower_bend(path->start);
+        route->entry_needed=hypotf(g->actual.x_mm-route->entry_to.x_mm,
+            g->actual.y_mm-route->entry_to.y_mm)>=0.01f;
     }
     result=convert_radar(path,g,route);
     if(result!=ZONE2_NAV_OK) return result;
@@ -412,7 +435,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         const FusionPoint staging=in->points[in->count-2U];
         const FusionPoint side=in->points[in->count-3U];
         if(staging.x_mm==scan.x_mm && staging.y_mm==.5f*FIELD_GRID_SIZE_MM &&
-           side.x_mm!=scan.x_mm && side.y_mm==staging.y_mm) {
+           side.x_mm!=scan.x_mm && side.y_mm>=staging.y_mm && side.y_mm<=300.0f) {
             /* Approach the scan point diagonally from the side lane. */
             in->points[in->count-2U]=scan;
             in->count--;
@@ -423,10 +446,20 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     inbound_corners=route->corner_mask;
     last=in->points[inbound_count-2U];
     for(attempt=0U;attempt<2U;attempt++) {
-        uint32_t departure_index=1U;
+        uint32_t departure_index=1U,approach_splice=0U,departure_splice=0U;
         float in_x,in_y,out_x,out_y,in_length,out_length,dot;
         join=in->count-1U;
         if(!attempt && first.x_mm!=scan.x_mm) {
+            FusionPoint departure_point=qr_departure.reference.points[1];
+            if(scan.y_mm==FIELD_SCAN_Y_MM && departure_point.x_mm==scan.x_mm &&
+               departure_point.y_mm==0.5f*FIELD_GRID_SIZE_MM && qr_departure.reference.count>2U) {
+                /* Drop the grid-center staging point when the lane is already on the scan line. */
+                const FusionPoint lane=qr_departure.reference.points[2];
+                if(lane.y_mm==scan.y_mm && (lane.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)>0.0f) {
+                    departure_point=lane;
+                    departure_index=2U;
+                }
+            }
             if(startup) {
                 FusionPoint arrival;
                 const uint32_t count=approach->waypoint_count;
@@ -436,15 +469,23 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                     /* Stay on the arrival side selected by radar, including a U-turn. */
                     in->count--;
                     if(last.x_mm==scan.x_mm && last.y_mm==0.5f*FIELD_GRID_SIZE_MM)in->count--;
-                    if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,arrival.x_mm-scan.x_mm),scan.y_mm}) ||
-                       !append(in,scan)) return ZONE2_NAV_CAPACITY;
+                    before=in->points[in->count-1U];
+                    if(before.y_mm!=scan.y_mm || (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)<=0.0f) {
+                        if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,arrival.x_mm-scan.x_mm),scan.y_mm}))
+                            return ZONE2_NAV_CAPACITY;
+                        approach_splice=1U;
+                    }
+                    if(!append(in,scan)) return ZONE2_NAV_CAPACITY;
                     join=in->count-1U;
                 }
             }
-            if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,first.x_mm-scan.x_mm),scan.y_mm}))
-                return ZONE2_NAV_CAPACITY;
-            /* Replace the QR cell center by the exit point on the scan line. */
-            departure_index=2U;
+            if(departure_point.y_mm!=scan.y_mm ||
+               (departure_point.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)<=0.0f) {
+                if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,first.x_mm-scan.x_mm),scan.y_mm}))
+                    return ZONE2_NAV_CAPACITY;
+                departure_index=2U;
+                departure_splice=1U;
+            }
         }
         for(i=departure_index;i<qr_departure.reference.count;i++) {
             const uint32_t node=in->count;
@@ -458,7 +499,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         route->qr_stop=attempt || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
                                   (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<0.0f;
         /* Leave room for the acceleration and braking outside the straight scan pass. */
-        if(!route->qr_stop && departure_index==2U && before.y_mm==scan.y_mm &&
+        if(!route->qr_stop && approach_splice && departure_splice && before.y_mm==scan.y_mm &&
            after.y_mm==scan.y_mm) {
             before.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,before.x_mm-scan.x_mm);
             after.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,after.x_mm-scan.x_mm);
@@ -480,7 +521,8 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         in->speed_mm_s[join]=route->qr_stop ||
             out_length>=ZONE2_QR_LONG_EDGE_MM?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
-        if(attempt || departure_index==1U)return ZONE2_NAV_GEOMETRY;
+        if(attempt || (!approach_splice && departure_index==1U && join==inbound_count-1U))
+            return ZONE2_NAV_GEOMETRY;
         /* If the lateral splice is blocked, retain the checked radar centerlines. */
         in->count=inbound_count;
         in->points[inbound_count-2U]=last;

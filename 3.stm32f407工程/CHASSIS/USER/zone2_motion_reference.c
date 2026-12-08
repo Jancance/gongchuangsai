@@ -645,7 +645,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         curved_scan=dot<.9999f;
         side_to_north=curved_scan && fabsf(before.x_mm)>fabsf(before.y_mm) &&
             in->points[qr_node].y_mm==ZONE2_QR_Y_MM &&
-            in->points[qr_node-1U].y_mm==.5f*FIELD_GRID_SIZE_MM && after.x_mm==0.0f && after.y_mm>0.0f;
+            in->points[qr_node-1U].y_mm>=.5f*FIELD_GRID_SIZE_MM &&
+            in->points[qr_node-1U].y_mm<=300.0f && after.x_mm==0.0f && after.y_mm>0.0f;
     }
     if(scan_node && scan_node<n) {
         const FusionPoint scan=in->points[scan_node];
