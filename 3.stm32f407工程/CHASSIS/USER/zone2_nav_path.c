@@ -380,7 +380,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     Zone2NavPathResult result;
     FusionInput *in=&route->reference;
     FusionPoint first,last,before,after;
-    uint32_t i,join,attempt,inbound_count,inbound_corners;
+    uint32_t i,join,attempt,inbound_count,inbound_corners,side_to_north=0U;
     if(startup) {
         if(!Zone2NavPath_Leg(map->context.start_id,0U,&inbound))return ZONE2_NAV_INPUT;
         g.terminal=scan;
@@ -407,6 +407,18 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     }
     if(!Zone2NavPath_GridCenter(departure->waypoints[0],&first))
         return ZONE2_NAV_FORMAT;
+    if(startup && scan.y_mm==ZONE2_QR_Y_MM && first.x_mm==scan.x_mm &&
+       qr_departure.reference.points[1].y_mm>scan.y_mm && in->count>=3U) {
+        const FusionPoint staging=in->points[in->count-2U];
+        const FusionPoint side=in->points[in->count-3U];
+        if(staging.x_mm==scan.x_mm && staging.y_mm==.5f*FIELD_GRID_SIZE_MM &&
+           side.x_mm!=scan.x_mm && side.y_mm==staging.y_mm) {
+            /* Approach the scan point diagonally from the side lane. */
+            in->points[in->count-2U]=scan;
+            in->count--;
+            side_to_north=1U;
+        }
+    }
     inbound_count=in->count;
     inbound_corners=route->corner_mask;
     last=in->points[inbound_count-2U];
@@ -452,13 +464,8 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             in->points[join-1U]=before;
             in->points[join+1U]=after;
         }
-        if(!route->qr_stop && scan.y_mm==ZONE2_QR_Y_MM &&
-           before.y_mm==.5f*FIELD_GRID_SIZE_MM && before.x_mm==scan.x_mm &&
-           join>=2U && in->points[join-2U].y_mm==before.y_mm && after.y_mm>scan.y_mm) {
-            before.y_mm=ZONE2_QR_APPROACH_Y_MM;
-            in->points[join-1U]=before;
-        }
-        in->speed_mm_s[join-1U]=hypotf(scan.x_mm-before.x_mm,scan.y_mm-before.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
+        in->speed_mm_s[join-1U]=!side_to_north &&
+            hypotf(scan.x_mm-before.x_mm,scan.y_mm-before.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
             g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         in->speed_mm_s[join]=hypotf(after.x_mm-scan.x_mm,after.y_mm-scan.y_mm)>=ZONE2_QR_LONG_EDGE_MM?
             g.speed_mm_s:ZONE2_QR_SPEED_MM_S;

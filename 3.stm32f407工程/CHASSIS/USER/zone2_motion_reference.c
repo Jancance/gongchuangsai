@@ -634,7 +634,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         mode==RADAR_MOVING_ROUTE || station_end_turns;
     uint32_t line_failures=0U,attempt_failures;
     uint32_t *attempt_diagnostic=diagnostic?&attempt_failures:0;
-    uint32_t early_scan_turn=0U,lateral_scan=0U,curved_scan=0U;
+    uint32_t lateral_scan=0U,curved_scan=0U,side_to_north=0U;
     if(!r) return 0U;
     r->section_count=0U;
     if(!p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
@@ -656,7 +656,9 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         const float dot=before.x_mm*after.x_mm+before.y_mm*after.y_mm;
         if(dot<0.0f)return 0U;
         curved_scan=dot<.9999f;
-        early_scan_turn=qr_node>=2U && in->points[qr_node-1U].y_mm==ZONE2_QR_APPROACH_Y_MM;
+        side_to_north=curved_scan && fabsf(before.x_mm)>fabsf(before.y_mm) &&
+            in->points[qr_node].y_mm==ZONE2_QR_Y_MM &&
+            in->points[qr_node-1U].y_mm==.5f*FIELD_GRID_SIZE_MM && after.x_mm==0.0f && after.y_mm>0.0f;
         lateral_scan=!curved_scan &&
             fabsf(in->points[qr_node-1U].x_mm-in->points[qr_node].x_mm)==ZONE2_QR_STRAIGHT_SIDE_MM &&
             fabsf(in->points[qr_node+1U].x_mm-in->points[qr_node].x_mm)==ZONE2_QR_STRAIGHT_SIDE_MM &&
@@ -666,7 +668,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     for(i=0U;i<n;i++) {
         float heading=edge_heading(p,i,hold,goal,station_end_turns);
         if(!(p->lengths[i]>=.01f && p->lengths[i]<=4000.0f) ||
-           ((checked || (early_scan_turn && (i+1U==qr_node || i+2U==qr_node)) ||
+           ((checked || (side_to_north && (i==qr_node || i+1U==qr_node)) ||
              (lateral_scan && (i+1U>=qr_node-1U && i<=qr_node+1U))) &&
             !clear_line(p,i,body_extent(&in->config,heading),astar) &&
             !record_sweep_failure(diagnostic?&line_failures:0,ZONE2_ASTAR_SWEEP_LINE))) return 0U;
@@ -677,11 +679,10 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         float before=edge_heading(p,i-1U,hold,goal,station_end_turns);
         float after=edge_heading(p,i,hold,goal,station_end_turns);
         const uint32_t moving_qr=turn_node && qr_node;
-        const uint32_t scan_corner=((early_scan_turn || lateral_scan) && i+1U==qr_node) ||
-            (lateral_scan && i==qr_node+1U);
+        const uint32_t scan_corner=lateral_scan && (i+1U==qr_node || i==qr_node+1U);
         const uint32_t checked_corner=checked || scan_corner || (qr_node && (i==qr_node || i+1U==qr_node)) ||
             (mode==RADAR_QR_ROUTE && i==turn_node);
-        const float trim_limit=i==qr_node?80.0f:scan_corner?(lateral_scan?40.0f:12.0f):
+        const float trim_limit=i==qr_node?(side_to_north?150.0f:80.0f):scan_corner?40.0f:
             (moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f);
         select_corner(p,i,before,after,mode!=CHECKED_ROUTE,checked_corner,rolling,
             trim_limit,astar,&corners[i]);
@@ -713,7 +714,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             const StraightProfile *profile=qr_slow?0:straight_profile(u,heading);
             const float length=norm(delta(a,b));
             const float normal_cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading,profile!=0));
-            const uint32_t scan_exit=qr_node && i==qr_node && !curved_scan &&
+            const uint32_t scan_exit=qr_node && i==qr_node && (!curved_scan || side_to_north) &&
                 u.y_mm>0.0f && a.y_mm<FIELD_GRID_SIZE_MM;
             const float cap=(qr_stop_edge || scan_exit)?fminf(normal_cap,ZONE2_QR_SPEED_MM_S):normal_cap;
             const float entry=corners[i].speed,exit=corners[i+1U].speed;
@@ -723,10 +724,10 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
             const uint32_t split_qr=qr_stop_edge && length>=LONG_LINE_MIN_MM &&
                 normal_cap>cap && can_split &&
                 fit_qr_fold_line(length,entry,exit,normal_cap,profile,qr_arriving,&span,&scan_span);
-            /* Round outwards to a whole millisecond at the fixed crossing speed. */
+            /* Round outwards to a whole millisecond at the QR corner's exit speed. */
             const uint32_t scan_ms=scan_exit && b.y_mm>FIELD_GRID_SIZE_MM && normal_cap>cap && can_split?
-                (uint32_t)ceilf((FIELD_GRID_SIZE_MM-a.y_mm)*1000.0f/(u.y_mm*ZONE2_QR_SPEED_MM_S)):0U;
-            const float scan_length=(float)scan_ms*.001f*ZONE2_QR_SPEED_MM_S;
+                (uint32_t)ceilf((FIELD_GRID_SIZE_MM-a.y_mm)*1000.0f/(u.y_mm*entry)):0U;
+            const float scan_length=(float)scan_ms*.001f*entry;
             const float rest=length-scan_length;
             const uint32_t split_scan=scan_ms && rest>=.01f &&
                 (fit_s_line(rest,entry,exit,normal_cap,profile,&span) ||
@@ -782,7 +783,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
                     push_span(r,&scan_span);
                 }
             } else if(split_scan) {
-                constant_line(scan_ms,ZONE2_QR_SPEED_MM_S,&scan_span);
+                constant_line(scan_ms,entry,&scan_span);
                 scan_span.data.line.from=a;
                 span.data.line.from=add_scaled(a,u,scan_length);
                 scan_span.data.line.to=span.data.line.from;
