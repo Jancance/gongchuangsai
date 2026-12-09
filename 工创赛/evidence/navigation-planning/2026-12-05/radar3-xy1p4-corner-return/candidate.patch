@@ -1,0 +1,220 @@
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -1176,7 +1176,7 @@
+     int32_t sample=(int32_t)(pose->sample_ms-s_section_ms);
+     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
+     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
+-    float turn_target,previous_turn,rolling_heading,rolling_rate;
++    float turn_target,previous_turn;
+     uint32_t i,turn,return_capture,roll,xy_only,waiting_first_turn=0U;
+     uint32_t stationary=stationary_radar_turn(s_section);
+     const uint32_t fresh_turn=newer(s_live_heading_angle_ms,s_section_ms) &&
+@@ -1280,13 +1280,6 @@
+         if(stationary || turn==1U || turn_tail_pending(turn_target/ZONE2_DEG_TO_RAD)) {
+             in.direct_yaw_enabled=1U;
+             in.direct_yaw_rad_s=FusionMotion_TurnYawRate(turn_target,s_live_map_heading_deg);
+-            if(turn==1U && !waiting_first_turn && !s_schedule.route.qr_edge &&
+-               Zone2MotionReference_RollingYaw(&s_trajectory,s_section,sample,next,
+-                   &rolling_heading,&rolling_rate)) {
+-                const float trim=FusionMotion_TurnYawRate(rolling_heading,s_live_map_heading_deg);
+-                const float trim_limit=2.430f*8.0f*ZONE2_DEG_TO_RAD;
+-                in.direct_yaw_rad_s=rolling_rate+fmaxf(-trim_limit,fminf(trim_limit,trim));
+-            }
+             in.direct_measured_yaw_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
+             s_zone2_heading_controller=(HeadingHoldController){0};
+         }
+--- a/CHASSIS/USER/fusion_motion.c
++++ b/CHASSIS/USER/fusion_motion.c
+@@ -67,7 +67,7 @@
+ 
+ float FusionMotion_TurnYawRate(float target_rad,float measured_map_deg)
+ {
+-    return 2.430f*remainderf(target_rad-measured_map_deg*FEEDBACK_RAD_PER_DEG,2.0f*MOTION_PI);
++    return FUSION_MOTION_TURN_KP*remainderf(target_rad-measured_map_deg*FEEDBACK_RAD_PER_DEG,2.0f*MOTION_PI);
+ }
+ 
+ uint32_t FusionMotion_FeedbackBatch(const FusionMotionFeedbackInput *input,FusionMotionFeedbackBatch *out)
+--- a/CHASSIS/USER/fusion_motion.h
++++ b/CHASSIS/USER/fusion_motion.h
+@@ -2,6 +2,7 @@
+ #define FUSION_MOTION_H
+ #include "chassis_kinematics.h"
+ 
++#define FUSION_MOTION_TURN_KP 2.430f
+ #define FUSION_MOTION_HEADING_TOLERANCE_DEG 2.0f
+ /* Allow single-precision error when converting headings to radians. */
+ #define FUSION_MOTION_HEADING_ROUNDOFF_DEG 0.00005f
+--- a/CHASSIS/USER/zone2_motion_reference.c
++++ b/CHASSIS/USER/zone2_motion_reference.c
+@@ -157,11 +157,12 @@
+            a.min_y<=b.max_y && b.min_y<=a.max_y;
+ }
+ 
++static const FusionBox yellow[4]={{550,550,1000,1000},{550,1400,1000,1850},
++    {1400,550,1850,1000},{1400,1400,1850,1850}};
++
+ static uint32_t clear_hull(const FusionInput *in,const FusionPoint *p,
+     uint32_t count,FusionPoint extent,float tracking)
+ {
+-    static const FusionBox yellow[4]={{550,550,1000,1000},{550,1400,1000,1850},
+-        {1400,550,1850,1000},{1400,1400,1850,1850}};
+     FusionBox hull={p[0].x_mm,p[0].y_mm,p[0].x_mm,p[0].y_mm};
+     uint32_t i;
+     for(i=1U;i<count;i++) {
+@@ -400,23 +401,32 @@
+            (p.y_mm<FIELD_GRID_SIZE_MM || p.y_mm>=far);
+ }
+ 
+-static uint32_t rolling_corner_clear(const FusionInput *in,const FusionPoint control[6],
+-    float heading,float yaw_rad)
+-{
+-    FusionConfig config=in->config;
+-    const float radius=.5f*norm((FusionPoint){config.body_length_mm,config.body_width_mm});
+-    float max_delta=0.0f,pad;
+-    uint32_t i;
+-
+-    /* Include heading tracking and cover the pose interval between samples. */
+-    config.heading_budget_deg+=8.0f;
++static uint32_t rolling_box_clear(FusionPoint p,const FusionBox *b,float radius)
++{
++    const float dx=fmaxf(0.0f,fmaxf(b->min_x-p.x_mm,p.x_mm-b->max_x));
++    const float dy=fmaxf(0.0f,fmaxf(b->min_y-p.y_mm,p.y_mm-b->max_y));
++    return dx*dx+dy*dy>radius*radius;
++}
++
++static uint32_t rolling_corner_clear(const FusionInput *in,const FusionPoint control[6])
++{
++    const FusionConfig *c=&in->config;
++    float max_delta=0.0f,radius;
++    uint32_t i,j;
++
++    /* Direct yaw can lead or lag the curve. Bound every heading, plus the
++     * center's maximum travel to the nearest sample. */
+     for(i=1U;i<6U;i++)max_delta=fmaxf(max_delta,norm(delta(control[i-1U],control[i])));
+-    pad=TRACK_MM+(5.0f*max_delta+1.875f*radius*fabsf(yaw_rad))/64.0f;
++    radius=.5f*norm((FusionPoint){c->body_length_mm,c->body_width_mm})+
++        c->position_budget_mm+TRACK_MM+5.0f*max_delta/64.0f;
+     for(i=0U;i<=32U;i++) {
+-        const float u=(float)i/32.0f;
+-        const FusionPoint p=sample_blend(control,u);
+-        const FusionPoint extent=body_extent(&config,heading+(yaw_rad/DEG_TO_RAD)*blend_progress(u));
+-        if(!clear_hull(in,&p,1U,extent,pad))return 0U;
++        const FusionPoint p=sample_blend(control,(float)i/32.0f);
++        if(p.x_mm<=radius || p.y_mm<=radius ||
++           p.x_mm>=FIELD_SIZE_MM-radius || p.y_mm>=FIELD_SIZE_MM-radius)return 0U;
++        for(j=0U;j<4U;j++)
++            if(!rolling_box_clear(p,&yellow[j],radius))return 0U;
++        for(j=0U;j<in->box_count;j++)
++            if(!rolling_box_clear(p,&in->boxes[j],radius))return 0U;
+     }
+     return 1U;
+ }
+@@ -442,12 +452,13 @@
+     if(fabsf(turn)<1.0e-6f*DEG_TO_RAD || fabsf(turn)>150.0f*DEG_TO_RAD ||
+        trim<8.0f || exit<CORNER_MIN_EXIT_MM || cap<12.0f) return;
+     corner_controls(p,node,trim,control);
+-    if(rolling_turn && !rolling_corner_clear(&p->input,control,before_heading,yaw))return;
++    if(rolling_turn && !rolling_corner_clear(&p->input,control))return;
+     if(!trusted_radar) {
+         if(yaw!=0.0f || turning_envelope) ext=turning_extent(&p->input.config);
+         if(!sweep(&p->input,control,6U,ext,TRACK_MM,7U)) return;
+     }
+-    t=corner_duration(control,before_heading,&p->input.config.geometry,yaw,cap);
++    t=corner_duration(control,before_heading,&p->input.config.geometry,
++        rolling_turn?0.0f:yaw,cap);
+     join=trusted_radar?5.0f*norm(delta(control[0],control[1])):trim;
+     projection_min=projection_max=(control[0].x_mm-p->input.points[node].x_mm)*bisector.x_mm+
+         (control[0].y_mm-p->input.points[node].y_mm)*bisector.y_mm;
+@@ -459,7 +470,10 @@
+     }
+     projection=(projection_max-projection_min)/norm(bisector);
+     t=fmaxf(t,(yaw!=0.0f?join:1.5f*trim)/cap);
+-    if(yaw!=0.0f)t=fmaxf(t,2.08f);
++    /* Time the translation through the corner for the existing direct yaw loop. */
++    if(rolling_turn)t=fmaxf(t,logf(fabsf(yaw)/(ZONE2_ROLLING_EXIT_ERROR_DEG*DEG_TO_RAD))/
++        FUSION_MOTION_TURN_KP);
++    else if(yaw!=0.0f)t=fmaxf(t,2.08f);
+     ticks=(uint32_t)ceilf(t/REF_BATCH_S);
+     for(;;ticks++) {
+         float v=join/((float)ticks*REF_BATCH_S);
+@@ -566,6 +580,8 @@
+         if(rolling && !outer_corner(in->points[i]))continue;
+         select_corner(p,i,before,after,mode!=CHECKED_ROUTE,
+             (turn_node2 || moving_qr) && i>first_moving_turn,rolling,trim_limit,&corners[i]);
++        if(rolling && !corners[i].duration_ms)
++            select_corner(p,i,before,after,1U,0U,rolling,.5f*trim_limit,&corners[i]);
+     }
+     if(!stationary && ((turn_node && !corners[turn_node].duration_ms) ||
+        (turn_node2 && !corners[turn_node2].duration_ms))) return 0U;
+@@ -942,23 +958,6 @@
+     return &r->spans[s->first_span+i];
+ }
+ 
+-uint32_t Zone2MotionReference_RollingYaw(const Zone2MotionReference *r,
+-    uint32_t section,int32_t observed_ms,int32_t batch_ms,float *heading_rad,float *rate_rad_s)
+-{
+-    uint32_t within;
+-    const Zone2MotionSpan *span;
+-    FusionMotionVector from,to,observed;
+-    if(!r || section>=r->section_count || !heading_rad || !rate_rad_s)return 0U;
+-    span=find_span(r,section,batch_ms,&within);
+-    if(span->kind!=SPAN_BLEND || span->data.blend.delta_rad==0.0f)return 0U;
+-    if(!Zone2MotionReference_Sample(r,section,observed_ms,&observed) ||
+-       !Zone2MotionReference_Sample(r,section,batch_ms,&from) ||
+-       !Zone2MotionReference_Sample(r,section,batch_ms+(int32_t)REF_BATCH_MS,&to))return 0U;
+-    *heading_rad=observed.yaw;
+-    *rate_rad_s=remainderf(to.yaw-from.yaw,360.0f*DEG_TO_RAD)/REF_BATCH_S;
+-    return 1U;
+-}
+-
+ int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *r,uint32_t section,
+     int32_t from_ms,int32_t through_ms)
+ {
+--- a/CHASSIS/USER/zone2_motion_reference.h
++++ b/CHASSIS/USER/zone2_motion_reference.h
+@@ -72,8 +72,6 @@
+ uint32_t Zone2MotionReference_TurnTargets(const Zone2MotionReference *reference,
+     uint32_t section,int32_t batch_ms,float *target_rad,float *previous_rad);
+ /* Signed body axis of one tuned straight: +1 forward, -1 reverse, +2 left, -2 right. */
+-uint32_t Zone2MotionReference_RollingYaw(const Zone2MotionReference *reference,
+-    uint32_t section,int32_t observed_ms,int32_t batch_ms,float *heading_rad,float *rate_rad_s);
+ int32_t Zone2MotionReference_StraightDirection(const Zone2MotionReference *reference,
+     uint32_t section,int32_t from_ms,int32_t through_ms);
+ uint32_t Zone2MotionReference_Sample(const Zone2MotionReference *reference,
+--- a/CHASSIS/USER/zone2_nav_path.c
++++ b/CHASSIS/USER/zone2_nav_path.c
+@@ -28,6 +28,7 @@
+     }
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+     if(start_id==2U && index==0U) leg->start_heading_deg=0.0f;
++    if(index+1U==ZONE2_NAV_LEGS) leg->goal_heading_deg=leg->start_heading_deg;
+ #endif
+     return 1U;
+ }
+@@ -497,16 +498,20 @@
+ 
+ uint32_t Zone2NavPath_InsideReturn(uint8_t start_id,FusionPoint p,float heading,float pos_error,float heading_error,uint32_t stopped)
+ {
+-    float deviation,r,c,s,ex,ey,x;
+-    if((start_id!=1U && start_id!=2U) || stopped!=1U || !(heading>=-3600.0f && heading<=3600.0f) ||
++    Zone2NavLeg leg;
++    float body_x,body_y,deviation,r,c,s,ex,ey,x;
++    if(!Zone2NavPath_Leg(start_id,ZONE2_NAV_LEGS-1U,&leg) ||
++       stopped!=1U || !(heading>=-3600.0f && heading<=3600.0f) ||
+        !(pos_error>=0.0f && pos_error<=100.0f) || !(heading_error>=0.0f && heading_error<=5.0f)) return 0U;
+-    deviation=fabsf(wrap(heading-90.0f));
++    deviation=fabsf(wrap(heading-leg.goal_heading_deg));
+     if(deviation>2.0f) return 0U;
+-    /* Both support extents increase over this interval (0 to 6 degrees from +Y). */
++    /* Return headings are axis aligned. Both extents increase up to 7 degrees off axis. */
++    body_x=fabsf(leg.goal_heading_deg)==90.0f?VEHICLE_BODY_WIDTH_MM:VEHICLE_BODY_LENGTH_MM;
++    body_y=fabsf(leg.goal_heading_deg)==90.0f?VEHICLE_BODY_LENGTH_MM:VEHICLE_BODY_WIDTH_MM;
+     r=(deviation+heading_error)*(ZONE2_NAV_PI/180.0f);
+     c=cosf(r);s=sinf(r);
+-    ex=(VEHICLE_BODY_WIDTH_MM*c+VEHICLE_BODY_LENGTH_MM*s)*0.5f+pos_error;
+-    ey=(VEHICLE_BODY_LENGTH_MM*c+VEHICLE_BODY_WIDTH_MM*s)*0.5f+pos_error;
++    ex=(body_x*c+body_y*s)*0.5f+pos_error;
++    ey=(body_y*c+body_x*s)*0.5f+pos_error;
+     x=p.x_mm-(start_id==1U?FIELD_SIZE_MM-ZONE2_START_AREA_MM:0.0f);
+     return x>=ex && x<=ZONE2_START_AREA_MM-ex &&
+         p.y_mm>=ey && p.y_mm<=ZONE2_START_AREA_MM-ey;

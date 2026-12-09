@@ -1,0 +1,140 @@
+--- a/CHASSIS/SYSTEM/SAFETY/safety.c
++++ b/CHASSIS/SYSTEM/SAFETY/safety.c
+@@ -742,6 +742,16 @@
+ 
+ }
+ 
++static uint32_t Safety_ChassisFaultVmOff(void)
++{
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++    return g_chassis_auto_state==CHASSIS_AUTO_FAULT && !g_chassis_auto_active &&
++        g_chassis_auto_result==2U && g_chassis_auto_cause!=0U;
++#else
++    return 0U;
++#endif
++}
++
+ void Safety_Update(uint32_t vm_request, uint32_t can_test_result)
+ {
+     TickType_t now;
+@@ -749,11 +759,13 @@
+     uint32_t seen;
+     uint32_t bad = 0U;
+     uint32_t i;
++    uint32_t chassis_fault_vm_off;
+ 
+     g_safety_count++;
+     taskENTER_CRITICAL();
+     now = xTaskGetTickCount();
+     seen = s_seen_mask;
++    chassis_fault_vm_off = Safety_ChassisFaultVmOff();
+     for (i = 0U; i < 3U; i++)
+     {
+         last[i] = s_last_tick[i];
+@@ -802,7 +814,12 @@
+     }
+     /* 在最后决定VM允许之前，先纳入CAN故障判断 */
+     /* 短时测试主动关电后不把随后的掉线记成原CAN故障 */
+-    Safety_CanGuardUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? (StartupAxes_NormalStopHold()?g_startup_axes_vm_request:0U) : (vm_request || g_startup_axes_vm_request));
++    /* The latched backend fault makes loss of powered wheel replies expected. */
++    if (chassis_fault_vm_off) vm_request = 0U;
++    Safety_CanGuardUpdate(chassis_fault_vm_off ? 0U :
++        (((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ?
++        (StartupAxes_NormalStopHold()?g_startup_axes_vm_request:0U) :
++        (vm_request || g_startup_axes_vm_request)));
+     g_safety_ready = 0U;
+     if ((g_safety_fault == 0U) && (bad == 0U) &&
+         (can_test_result == 1U))
+@@ -813,11 +830,12 @@
+ 
+     /* 更新诊断并发布停止请求，失败或超时追加关VM条件 */
+     Safety_WheelTestUpdate(vm_request);
+-    ChassisAuto_SafetyUpdate(Safety_ChassisFeedbackVm(vm_request));
++    ChassisAuto_SafetyUpdate(chassis_fault_vm_off ? 0U : Safety_ChassisFeedbackVm(vm_request));
+     Safety_MotionPermissionUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? 0U : vm_request);
+     Safety_MotionStopUpdate(((g_wheel_test_cut_vm == 1U) || (g_chassis_auto_cut_vm == 1U)) ? 0U : vm_request);
+ 
+-    if ((g_safety_ready == 1U) && (vm_request == 1U || g_startup_axes_vm_request==1U) &&
++    if (!Safety_ChassisFaultVmOff() && (g_safety_ready == 1U) &&
++        (vm_request == 1U || g_startup_axes_vm_request==1U) &&
+         (g_motion_auto_stop_cut_vm == 0U) &&
+         (g_wheel_test_cut_vm == 0U) &&
+         ((g_chassis_auto_cut_vm == 0U) || StartupAxes_NormalStopHold()))
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -105,6 +105,10 @@
+ static FusionMotionVector s_correction, s_proposed;
+ static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
+ static uint32_t s_line_zero_ack_ms, s_line_zero_pending;
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++enum { STATION_TRIM_ENTRY, STATION_TRIM_ZERO, STATION_TRIM_YAW, STATION_TRIM_XY };
++static uint32_t s_station_trim_phase;
++#endif
+ static uint8_t s_second_turn_released;
+ static uint8_t s_rolling_turn_tail;
+ static uint32_t s_endpoint_recovery;
+@@ -980,6 +984,9 @@
+     s_section_ms=batch_ms;
+     s_second_turn_released=0U;
+     s_rolling_turn_tail=0U;
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++    s_station_trim_phase=STATION_TRIM_ENTRY;
++#endif
+     if(s_endpoint_recovery)s_section_ms-=s_trajectory.sections[s_section].duration_ms;
+ #if !APP_ZONE2_MISSION_ENABLE
+     s_section_progress_started=0U;
+@@ -1131,6 +1138,12 @@
+ #endif
+         s_correction=s_proposed;
+         s_generation=0U;
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++        if(s_station_trim_phase==STATION_TRIM_ZERO && s_line_zero_pending) {
++            s_line_zero_ack_ms=can->reply_ms[3];
++            s_line_zero_pending=0U;
++        }
++#endif
+     }
+     roll=(!stationary || fresh_turn) &&
+         Zone2MotionReference_CanRollFromTurn(&s_trajectory,s_section,pose->position,
+@@ -1244,6 +1257,31 @@
+     if(radar_station() &&
+        fabsf(remainderf(in.reference.yaw/ZONE2_DEG_TO_RAD-s_live_map_heading_deg,360.0f))>
+             ZONE2_RADAR_STATION_HEADING_DEG) in.reference_complete=0U;
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++    if(radar_station() && in.capture_complete) {
++        const float yaw_error=fabsf(remainderf(in.reference.yaw/ZONE2_DEG_TO_RAD-
++            s_live_map_heading_deg,360.0f));
++        const uint32_t heading_ready=yaw_error<=ZONE2_RADAR_STATION_HEADING_DEG &&
++            fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s;
++
++        if(s_station_trim_phase==STATION_TRIM_ENTRY ||
++           (s_station_trim_phase==STATION_TRIM_YAW && (heading_ready || !fresh_turn)) ||
++           (s_station_trim_phase==STATION_TRIM_XY && (!heading_ready || !fresh_turn))) {
++            s_station_trim_phase=STATION_TRIM_ZERO;
++            s_line_zero_pending=1U;
++        } else if(s_station_trim_phase==STATION_TRIM_ZERO && !s_line_zero_pending &&
++                  fresh_turn && (int32_t)(pose->now_ms-s_section_ms)>=end &&
++                  line_zero_wheels_observed(can,pose->now_ms) &&
++                  newer(pose->sample_ms,s_line_zero_ack_ms) &&
++                  newer(s_live_heading_angle_ms,s_line_zero_ack_ms) &&
++                  newer(s_live_heading_rate_ms,s_line_zero_ack_ms) && measured_quiet(pose)) {
++            s_station_trim_phase=heading_ready?STATION_TRIM_XY:STATION_TRIM_YAW;
++        }
++        in.stationary_turn=s_station_trim_phase!=STATION_TRIM_XY;
++        if(in.stationary_turn) in.reference_complete=0U;
++        if(s_station_trim_phase!=STATION_TRIM_YAW) in.direct_yaw_rad_s=0.0f;
++    }
++#endif
+     if(xy_only) in.reference_complete=0U;
+     if(return_terminal_section() && in.reference_complete &&
+        (!return_pose_inside(pose) || !measured_quiet(pose)))
+@@ -2561,6 +2599,9 @@
+                 endpoint_ready=1U;
+                 station_ready=g_zone2_phase==ZONE2_SECTION_ZERO &&
+                     s_trajectory.sections[s_section].terminal && endpoint_error<=1.0f &&
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++                    (!radar_station() || fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) &&
++#endif
+                     (!return_terminal_section() || (measured_quiet(&pose) &&
+                         return_pose_inside(&pose)));
+ #if !APP_ZONE2_MISSION_ENABLE

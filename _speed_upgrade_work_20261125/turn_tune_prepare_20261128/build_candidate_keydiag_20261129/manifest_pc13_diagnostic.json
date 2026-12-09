@@ -1,0 +1,268 @@
+{
+  "date": "2026-11-29",
+  "purpose": "isolated TURN90PD2 CW90/CCW90 trial candidate with PC13 diagnostics and bounded wireless terminal P/D tuning",
+  "source_base": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程",
+  "source_base_integrated_axf_sha256": "00045c79ed2eb3a60cf5b60d63f2c547828ee75313caec7c071313a08a791324",
+  "project": {
+    "path": "3.stm32f407工程/gongxun-f407.uvprojx",
+    "sha256": "92e87e65712859cc9ea18368f94801298a0ead236959a3560a038b52e1045897"
+  },
+  "changed_source_files": {
+    "CHASSIS/HARDWARE/KEY/key.c": {
+      "bytes": 3615,
+      "sha256": "ff93ee3cad6f1da456a6f733ff732b8e5c6bfbcf62944f9a8b632a8e4a1034d6"
+    },
+    "CHASSIS/HARDWARE/KEY/key.h": {
+      "bytes": 343,
+      "sha256": "feb553ea2177154b3c1c3fa263661c86c8f15f5982eff15030c6092a883b2fb4"
+    },
+    "CHASSIS/USER/app_input_runtime.c": {
+      "bytes": 17586,
+      "sha256": "500ff007565456197fb4394ed118cdef3b0d9dae2aff929fec76d6285358c3a4"
+    },
+    "CHASSIS/USER/app_motion_runtime.c": {
+      "bytes": 53114,
+      "sha256": "9eb3b1ca2513642f6a87e1e614d0890a6fa7a5741e806d67d6f230ea813a845b"
+    },
+    "CHASSIS/USER/app_serial_internal.h": {
+      "bytes": 1927,
+      "sha256": "d96a1f9a06987dd6968cafa9af6fad99225988808c85a55d0f49289e6256e8fb"
+    },
+    "CHASSIS/USER/app_serial_runtime.c": {
+      "bytes": 59736,
+      "sha256": "afa6cb83131d6901cb09b1ad87a4365ca40afa76a14336e69fc8914626717324"
+    },
+    "CHASSIS/USER/turn_brake.h": {
+      "bytes": 5154,
+      "sha256": "2109f0e3a6999a97b581287acfd3cbb563c511f132415eab23be0507534ff3b7"
+    },
+    "CHASSIS/USER/app_heading_runtime.c": {
+      "bytes": 22588,
+      "sha256": "0b31a8d4eb5a6683d09544e6a5e1ceebef052c23c996e566880af3439c79faca"
+    }
+  },
+  "builds": {
+    "Vehicle_Integrated": {
+      "errors": 0,
+      "warnings": 4,
+      "axf_sha256": "0b97435949b636758de6a06d032aca6e8fec1b7e9999d71f5e46dc4a7bf7c84a",
+      "axf_bytes": 1573400,
+      "log": "keil_integrated_d0_full_rebuild_20261129.log",
+      "log_sha256": "781c4d71a294b61032ea2dc747a9f36d338437f056826c078f0863c205f1b675",
+      "full_rebuild": true
+    },
+    "Vehicle_Offline": {
+      "errors": 0,
+      "warnings": 3,
+      "axf_sha256": "0a5365d15655c5612de48937940d1a58ae7f5e6cc8403fc9d021d89b8d645336",
+      "axf_bytes": 1513104,
+      "log": "keil_offline_d0_full_rebuild_20261129.log",
+      "log_sha256": "8b1c021e62bd027fec216010d39dd48f50c6e46130a8308ff26c9f15eeba85ac",
+      "full_rebuild": true
+    }
+  },
+  "verification": {
+    "source_contract_checks": "15/15 D0, bounded wireless P/D, PC13 and CXL1 checks passed against build_candidate_keydiag_20261129",
+    "monitor_parser": "TURN1 CRC/tick-wrap tests passed; captured CXL1 CRC 9D5D valid and raw frame retained",
+    "matlab": "R2020a existing D=0 P-first sweep reused; 18 modeled cases, 6 terminal passes; first arrival 1.79-2.04 s; none meet 0.75 s",
+    "serial_or_download": "One passive COM17 capture: 2237 valid frames, sent_commands=0; fixed candidate not downloaded",
+    "host_fake_transport_tests": "34/34 passed; includes D=0, duplicate/discontinuous TMQ abort, failure STOP confirmation with phases 3/4/5 bound to this ARM token and newer TMQ watermark, KeyboardInterrupt STOP, target-miss exclusion and one-live-run guard",
+    "keil_full_rebuild": "Vehicle_Integrated 0 errors/4 existing #111-D unreachable warnings; Vehicle_Offline 0 errors/3 existing #111-D unreachable warnings",
+    "patch_apply_check": "git apply --check passed against the documented build_candidate base"
+  },
+  "runtime_semantics": {
+    "plan": "TURN90PD2 / CW90 plan 21 / one action",
+    "P_milli": 2000,
+    "D_milli": 0,
+    "wireless_TUNE_numeric_writes": "bounded P/D writes enabled only in idle or validated terminal state; D=0 accepted; TUNE? readback includes staged and locked values",
+    "pc13": "first accepted event starts once; event while running cancels via existing safe stop; successful done holds VM/session; next event only clears VM request and calls Power_Disable; no rearm or session clear",
+    "measurement": "TMQ HWT yaw onset threshold 0.5 degrees; elapsed to first sample with abs(error)<=1 degree and abs(rate)<=3 degrees/s; three-sample stable and software terminal times reported separately; 750 ms is field-only",
+    "cancel_diagnostic": "first cause=1 cancellation snapshot latches before request/state cleanup; CombinedTestStep and HeadingRuntimeStep preserve their local request values. First-snapshot pending prevents overwrite. Snapshot copies 13 uint32 fields only; existing diagnostic window formats CXL1 and computes CRC outside stop path, retries until USART accepts the frame.",
+    "cancel_source_tags": {
+      "0": "UNKNOWN",
+      "1": "PC13_ABORT",
+      "2": "RC1_SERIAL_STOP",
+      "3": "MotionStop"
+    },
+    "cxl1_fields": [
+      "device_tick",
+      "trip_cause",
+      "turn_local_state",
+      "combined_state",
+      "combined_request_at_trigger",
+      "heading_request_at_trigger",
+      "key_event_count",
+      "key_raw_level",
+      "key_raw_edge_tick",
+      "key_press_tick",
+      "key_release_tick",
+      "serial_motion_state",
+      "cancel_source_tag"
+    ],
+    "terminal_stop": "completed terminal state returns before cancellation snapshot; no false CXL1 on post-completion STOP",
+    "root_cause": "The first HR_RUN in APP_TURN_TUNE_ACTIVE enters the generic RadarServo_OnDeparture gate because APP_BASELINE40_ACTIVE is false. RadarServo_Init has no call site in this project, so g_radar_servo_state remains 0 and OnDeparture returns 0; CombinedTestStop(3) then calls HeadingRuntimeTrip(1), masking the real stop cause as trip=1.",
+    "radar_departure_fix": "Skip the unrelated radar-servo departure gate only for APP_TURN_TUNE_ACTIVE; other paths retain the gate.",
+    "telemetry_integrity": "during active motion reject non-advancing, duplicate, out-of-order or discontinuous TMQ sequence/tick",
+    "failed_run_stop": "after failure or interruption, send best-effort STOP and wait up to 1 second for remote terminal phase 3/4/5, STOP mask 15, backend inactive, four zero RPM feedback, current ARM token match and a seq/tick newer than pre-STOP watermark; report confirmation separately from physical stop",
+    "recommendation": "only a candidate meeting the 750 ms motion target can be returned as a best candidate; slower terminal runs are target_missed"
+  },
+  "requirements": {
+    "R": [
+      "RUN-01",
+      "RUN-04",
+      "RUN-07",
+      "FIELD-06",
+      "PWR-01"
+    ],
+    "E": [
+      "MOT-02",
+      "RUN-06"
+    ],
+    "Q_pending": [
+      "FIELD-05",
+      "OBS-03",
+      "QR-04"
+    ]
+  },
+  "deployment": {
+    "fixed_candidate_downloaded": false,
+    "serial_port_opened": true,
+    "host_monitor_started": true,
+    "hardware_run_on_pre_fix_CXL1_candidate": true,
+    "monitor_sent_commands": 0,
+    "fixed_candidate_committed": true
+  },
+  "verification_artifacts": {
+    "source_contract_check.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\source_contract_check.py",
+      "bytes": 3368,
+      "sha256": "282caec185e505394f7fef7f4e382e4fed888ca3057ce45a1a26c0eef7c20b8a"
+    },
+    "source_contract_check.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\source_contract_check.log",
+      "bytes": 1205,
+      "sha256": "7289f841c4b9d834d7c9e6c0ef46d137bc369fa6ff64fe4406c70827ff6d3598"
+    },
+    "test_turn_monitor.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\test_turn_monitor.py",
+      "bytes": 1024,
+      "sha256": "dac1146bdcb33f05d8e08ee48b8018b607b9ef419d70890a25b86748742b179b"
+    },
+    "test_turn_monitor.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\test_turn_monitor.log",
+      "bytes": 52,
+      "sha256": "b6325a665e0fced75b06c3127e02990eb479e5b7b9a592701757a8654ab5ea0a"
+    },
+    "summarize_turn_monitor.py": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\summarize_turn_monitor.py",
+      "bytes": 1782,
+      "sha256": "33585440c4e6d6a6ce72c01eb90f0a5b9ad4323d550de96aa29fa9fc74eb45dc"
+    },
+    "REPORT.md": {
+      "path": "_speed_upgrade_work_20261125\\turn_cw_live_20261127\\software_check_20261129\\REPORT.md",
+      "bytes": 2535,
+      "sha256": "95f4f7d8487bc174fc1688d5a528bf274a3a583961df468fa12d5701b9ed3f23"
+    },
+    "keydiag_source_contract_check.py": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\keydiag_source_contract_check.py",
+      "bytes": 3600,
+      "sha256": "a37bbe778b566edfc82c554bf2f8b4f3f61176b0c43665a97373aa3e8b7989a3"
+    },
+    "cxl1_integrated_build.log": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\3.stm32f407工程\\\\cxl1_integrated_build.log",
+      "bytes": 360,
+      "sha256": "30f2815772d75f85b35eadb9d8998d88343c73d5261bb6aeec9bfddea827549a"
+    },
+    "cxl1_offline_build.log": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\3.stm32f407工程\\\\cxl1_offline_build.log",
+      "bytes": 351,
+      "sha256": "5aeaf26e82ae66363fa2bdc2475b61292caf7222bfb691755a0c4315b2420ce0"
+    },
+    "keydiag_pc13.patch": {
+      "path": "_speed_upgrade_work_20261125\\\\turn_tune_prepare_20261128\\\\build_candidate_keydiag_20261129\\\\keydiag_pc13.patch",
+      "bytes": 22834,
+      "sha256": "186317408659159e844fbff9194b6bbec8bec341cd4defb41975c91a661b6dbe"
+    },
+    "radar_guard_integrated_build.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate_keydiag_20261129\\3.stm32f407工程\\fix_radar_guard_integrated_build.log",
+      "bytes": 3582,
+      "sha256": "345de7054163dbd74986047f00142dba5d2c762e34e5688e20eda4277130a7ad"
+    },
+    "radar_guard_offline_build.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate_keydiag_20261129\\3.stm32f407工程\\fix_radar_guard_offline_build.log",
+      "bytes": 3391,
+      "sha256": "eaa856dd42e5d446b4cdef9d8b2feb04fe638c6b09200ca9737c7b0416ea5b97"
+    },
+    "radar_guard_source_contract.log": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate_keydiag_20261129\\3.stm32f407工程\\fix_radar_guard_source_contract.log",
+      "bytes": 582,
+      "sha256": "ef407e3fef832d5dbdc3dd504f6b42c70f2e483279466f2fa8b15b6948ee66d4"
+    },
+    "field_monitor_raw": {
+      "path": "_speed_upgrade_work_20261125\\turn_run_20261129\\live_monitor\\20261129_093834_378600.raw",
+      "bytes": 608155,
+      "sha256": "79c408b05ec238a0df86af0b40925569838d47c5830672440b9137ef63ab6933"
+    },
+    "field_monitor_summary": {
+      "path": "_speed_upgrade_work_20261125\\turn_run_20261129\\live_monitor\\20261129_093834_378600.summary.json",
+      "bytes": 10281,
+      "sha256": "1f816eb01354caf0ea8ea107210aa8a01a42c08d3973cab83de872603d27e8c2"
+    }
+  },
+  "candidate_source_path": "_speed_upgrade_work_20261125/turn_tune_prepare_20261128/build_candidate_keydiag_20261129/3.stm32f407工程",
+  "field_observation": {
+    "capture_prefix": "_speed_upgrade_work_20261125\\turn_run_20261129\\live_monitor\\20261129_093834_378600",
+    "monitor_valid_frames": 2237,
+    "monitor_sent_commands": 0,
+    "key1": "KEY1 event_count=1 at tick 78640",
+    "cxl1": "CXL1 tick=79747 cause=1 local_state=3 combined_state=4 combined_request=0 heading_request=0 key_event_count=1 source=UNKNOWN(0), CRC valid 9D5D",
+    "first_fault": "trip=1 phase=2; HWT ages 16/17 ms; UART error counters 0; backend state=1/cause=0",
+    "telemetry": "no nonzero RPM frames; terminal TMQ trip=3, backend cause=9; physical stop not verified"
+  },
+  "wireless_pd": {
+    "identity": "TURN90PD2",
+    "P_milli_range": [
+      2000,
+      3000
+    ],
+    "D_milli_range": [
+      0,
+      1000
+    ],
+    "default": {
+      "P_milli": 2000,
+      "D_milli": 0
+    },
+    "commands": {
+      "P": "TUNE2000..TUNE3000",
+      "D": "TUNED0000..TUNED1000",
+      "query": "TUNE?"
+    },
+    "start_locks_both_gains": true,
+    "motion_writes_rejected": true,
+    "live_invocation": "one direction and one candidate; user reviews log before next invocation",
+    "host_fake_transport_tests": 34
+  },
+  "host_tool": {
+    "path": "工创赛/scripts/p1_turn_pd_tune_dryrun.py",
+    "sha256": "da0bace3aac56564dd5a6e995d54f9f4437e6986b911873a8fee4d0db08bed3e"
+  },
+  "host_test": {
+    "path": "工创赛/scripts/p1_offline_tests/test_turn_pd_tune_dryrun.py",
+    "sha256": "a51c02efe8102640c3527388b606294389bbab0cde8a564244951473bd6c0bae",
+    "passed": 34
+  },
+  "patch_artifact": {
+    "path": "keydiag_pc13.patch",
+    "sha256": "548a2262099422b87d9385ef97887c9ab1c17ed1bee6b061b03328c2f7e6537e",
+    "applies_cleanly_to": "turn_tune_prepare_20261128/build_candidate/3.stm32f407工程"
+  },
+  "candidate_readme": {
+    "path": "README_PC13_DIAGNOSTIC.md",
+    "sha256": "a83f886c2a86e36aeceae24d765b53d5f952d70bab040a313a0f7237f9eb1fbd"
+  },
+  "field_guide": {
+    "path": "../FIELD_VALIDATION_GUIDE_PD075.md",
+    "sha256": "5e570499a5386f73079146b55c68a74296e9fd812b599e5bf5477b8ec75dc345"
+  }
+}

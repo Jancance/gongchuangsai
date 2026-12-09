@@ -1,0 +1,153 @@
+{
+  "hardware_accessed": false,
+  "matlab_result_sha256": "5fe42ce1c3440586fc431bcad8dfcc146fc61ce394a656b50d3a078494296073",
+  "matlab_traces_sha256": "ef04542adb8ddaaca32bbd34c1566e792916a0aaa7949e7a2d9c485bc3fd7930",
+  "main_axfs_before": {
+    "Objects\\DistanceCandidate\\Vehicle_Integrated.axf": "39b8cad84eb51e80f2dc76e7b7b2380c49b65ee76915ee793ff945f96646bce0",
+    "Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452",
+    "Objects\\Vehicle_Offline\\Vehicle_Offline.axf": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+  },
+  "matlab_model_sha256": "7f9baa58929c96f7ce8b1ea7dd607668ba8febadf42d72e14a0f6462f595d5bd",
+  "final_product_sources": {
+    "CHASSIS/SYSTEM/CAN/can.c": "a5b369ca96b6a6d7235ccd7753f95768ad93c4c23c529784ff24b10d801f04a1",
+    "CHASSIS/SYSTEM/CAN/can.h": "1982c5e57c7d5383198894d588288822d1e908abb2da5e08b9b79a6c8a34f346",
+    "CHASSIS/USER/app_chassis_service.c": "b47c88ab17c76e4ad8fe34bb6174182f51bd9638a1585cbbf626ebe6529a4b95",
+    "CHASSIS/USER/app_chassis_service.h": "c03d0e10759b80af2f0b033ff84c60f189b272780c7b720bf560e790c4831d66",
+    "CHASSIS/USER/app_config.h": "fa9f6b7b2fd385c7e176b66de09da25df2e7c6fd65871ec274e00541eb8ef5b4",
+    "CHASSIS/USER/app_input_runtime.c": "d051bcbded2f1748f39ce323539c904ace68791aaca1a251331fe4c889ba2ea7",
+    "CHASSIS/USER/app_speed_trial160.inc": "9b129ddba9fb5a6ca17f0e4491741a1c8528bf3c1397b107dadf48633ed4377e",
+    "CHASSIS/USER/heading_controller.c": "c1fb44073f38e838265c690b1f2737ca746a614ae21323433ad01057fc803305",
+    "CHASSIS/USER/main.c": "f004d4926fdc7ff53ef96f60383bff23c9b9181cefd9c965ed91c255bf17a912",
+    "CHASSIS/USER/turn_debug_link_support.c": "fa1acc5ecfc370929a4d71b45a498cc51a4c196b6dd000c99f906fe950191381"
+  },
+  "heading_source_sha256": "c1fb44073f38e838265c690b1f2737ca746a614ae21323433ad01057fc803305",
+  "replay": [
+    {
+      "macro": 0,
+      "slope": 10,
+      "traces": 12,
+      "vectors": 828,
+      "checks": 848,
+      "failures": 0,
+      "first_failure": 0,
+      "max_abs_error_internal_quantized_filtered": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "unit_axf_sha256": "3d6488b02138384a10e76a7c153bb96dcbab029f6d845428419e5df29feb1c19"
+    },
+    {
+      "macro": 1,
+      "slope": 10,
+      "traces": 12,
+      "vectors": 828,
+      "checks": 848,
+      "failures": 0,
+      "first_failure": 0,
+      "max_abs_error_internal_quantized_filtered": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "unit_axf_sha256": "3155da6e17f07b33f6f63930399b0b2493c211f8b401ca92fb5baf4293ebe0f9"
+    },
+    {
+      "macro": 2,
+      "slope": 20,
+      "traces": 12,
+      "vectors": 828,
+      "checks": 848,
+      "failures": 0,
+      "first_failure": 0,
+      "max_abs_error_internal_quantized_filtered": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "unit_axf_sha256": "95881753df8e32cc483a4e7a06ff398f0ff838e2dc5ec1b5219e9c6f6d174719"
+    }
+  ],
+  "builds": [
+    {
+      "name": "default_integrated",
+      "target": "Vehicle_Integrated",
+      "macro": 0,
+      "field2": false,
+      "axf": "default_integrated\\project\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+      "sha256": "e00e3ae44708f557073cfd1b54d75e4804bdec712f812bafb7ea57d58e79f15d",
+      "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=0,APP_FORWARD_RESPONSE_TRIAL=0",
+      "build_log": "default_integrated\\build.log",
+      "errors": 0,
+      "warnings": 1,
+      "warning_detail": [
+        "source_prepare.inc(229): existing unreachable path"
+      ]
+    },
+    {
+      "name": "default_offline",
+      "target": "Vehicle_Offline",
+      "macro": 0,
+      "field2": false,
+      "axf": "default_offline\\project\\Objects\\Vehicle_Offline\\Vehicle_Offline.axf",
+      "sha256": "ed0f50d1f3c4480152a34ffa230fd8870b8b4ccfcfacea704390cd9c39e3e023",
+      "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=1,APP_FORWARD_RESPONSE_TRIAL=0",
+      "build_log": "default_offline\\build.log",
+      "errors": 0,
+      "warnings": 0,
+      "warning_detail": []
+    },
+    {
+      "name": "reference10",
+      "target": "Vehicle_Integrated",
+      "macro": 1,
+      "field2": true,
+      "axf": "reference10\\project\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+      "sha256": "55a073ec12ef46fb226edeacc33441fca3eac66083a07b7f00ab14284ef28699",
+      "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=0,APP_FORWARD_RESPONSE_TRIAL=1",
+      "build_log": "reference10\\build.log",
+      "errors": 0,
+      "warnings": 4,
+      "warning_detail": [
+        "source_prepare.inc(229): existing unreachable path",
+        "lift_ruler_adapter.c(124): configuration-excluded unreachable path",
+        "lift_ruler_adapter.c(136): configuration-excluded unreachable path",
+        "lift_ruler_adapter.c(184): configuration-excluded unreachable path"
+      ],
+      "linked_trial_symbols": [
+        "s_trial_heading_hold",
+        "SpeedTrial_Step"
+      ],
+      "ctrl_identity_in_axf": true
+    },
+    {
+      "name": "candidate20",
+      "target": "Vehicle_Integrated",
+      "macro": 2,
+      "field2": true,
+      "axf": "candidate20\\project\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+      "sha256": "5bc9df20c9be86d0b164dc3c430932cd8721bdbd4f613fcd34739c94b466b90a",
+      "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=0,APP_FORWARD_RESPONSE_TRIAL=2",
+      "build_log": "candidate20\\build.log",
+      "errors": 0,
+      "warnings": 4,
+      "warning_detail": [
+        "source_prepare.inc(229): existing unreachable path",
+        "lift_ruler_adapter.c(124): configuration-excluded unreachable path",
+        "lift_ruler_adapter.c(136): configuration-excluded unreachable path",
+        "lift_ruler_adapter.c(184): configuration-excluded unreachable path"
+      ],
+      "linked_trial_symbols": [
+        "s_trial_heading_hold",
+        "SpeedTrial_Step"
+      ],
+      "ctrl_identity_in_axf": true
+    }
+  ],
+  "main_axfs_after": {
+    "Objects\\DistanceCandidate\\Vehicle_Integrated.axf": "39b8cad84eb51e80f2dc76e7b7b2380c49b65ee76915ee793ff945f96646bce0",
+    "Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452",
+    "Objects\\Vehicle_Offline\\Vehicle_Offline.axf": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+  },
+  "main_axfs_unchanged": true
+}

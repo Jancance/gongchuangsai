@@ -1,0 +1,69 @@
+{
+  "mode": "explicit_live_request",
+  "port": "COM17",
+  "results": [
+    {
+      "direction": "cw",
+      "runs_per_candidate": 1,
+      "candidate_limit": 1,
+      "results": [
+        {
+          "kp_milli": 2000,
+          "kd_milli": 1000,
+          "status": "target_missed",
+          "complete": true,
+          "parameter_locked": true,
+          "identity": "TURN90PD2",
+          "field_mode": 3,
+          "plan": 21,
+          "locked_milli": 2000,
+          "locked_d_milli": 1000,
+          "backend_state": 9,
+          "backend_result": 1,
+          "backend_active": 0,
+          "stop_mask": 15,
+          "feedback_rpm": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "trip": 0,
+          "cause": 0,
+          "duration_ms": 8735,
+          "final_error_mdeg": -318,
+          "motion_start_tick": 32943,
+          "motion_stable_tick": 37353,
+          "motion_start_delay_ms": 1913,
+          "motion_to_target_ms": 4209,
+          "motion_to_stable_ms": 4410,
+          "motion_to_terminal_ms": 6717,
+          "motion_target_ms": 750,
+          "motion_target_met": false,
+          "peak_abs_rate_dps": 133.117
+        }
+      ],
+      "best_in_this_batch_only": null
+    }
+  ],
+  "initial_profile": {
+    "identity": "TURN90PD2",
+    "field_mode": 3,
+    "integrated_enable": 0,
+    "stage1_enable": 0,
+    "test_mode": 3,
+    "turn90_active": 1,
+    "max_rpm": 172,
+    "rpm_to_raw": 1,
+    "plan": 21,
+    "staged_milli": 2250,
+    "locked_milli": 2250,
+    "staged_d_milli": 1000,
+    "locked_d_milli": 1000,
+    "tmq_seq": 304,
+    "tmq_tick": 30310,
+    "backend_session": 0,
+    "remote_state": 0,
+    "combined_state": 0
+  }
+}

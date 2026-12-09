@@ -1,0 +1,19 @@
+{
+  "status": "PASS: MATLAB preimplementation; not vehicle acceptance",
+  "source_head": "fb46fe0cb4c2f4055a61ff4b2cd54cb574beb575",
+  "matlab_version": "9.8.0.1323502 (R2020a)",
+  "checks": 234,
+  "historical_scenarios": 27,
+  "historical_batches": 675,
+  "model_sha256": "7f9baa58929c96f7ce8b1ea7dd607668ba8febadf42d72e14a0f6462f595d5bd",
+  "baseline_controller_sha256": "491bae2d7af65278a7e8928c6c67a57ef19b761848252653f89209413caff634",
+  "input_sha256": "75ee277ccf39ac7ccde6a2e0670cbef718ed1a7c135f062e5cb56246e12e1dfc",
+  "reviewer": "GPT-6.1-sol high independent read-only review; explicit implementation release",
+  "selected_slew_rpm_s": 20,
+  "unchanged": {
+    "kp": 2.75,
+    "kd": 0.25,
+    "rate_filter_tau_ms": 80
+  },
+  "hardware_accessed": false
+}

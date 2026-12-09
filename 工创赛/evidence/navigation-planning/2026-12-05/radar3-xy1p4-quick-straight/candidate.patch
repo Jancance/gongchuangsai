@@ -1,0 +1,596 @@
+--- a/CHASSIS/USER/app_chassis_service.c
++++ b/CHASSIS/USER/app_chassis_service.c
+@@ -28,9 +28,6 @@
+ #endif
+ 
+ extern volatile uint32_t g_vm_test_request;
+-#if APP_ZONE2_CHASSIS_ONLY && APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+-extern volatile uint32_t g_region_startup_reference_state;
+-#endif
+ 
+ 
+ #if !APP_VM_ONLY_ENABLE
+@@ -190,21 +187,14 @@
+     ChassisAuto_Zone2SafetyReport();
+     AppMotion_StepOdometry();
+     AppZone2_Step();
+-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+-#if APP_ZONE2_CHASSIS_ONLY
+-    /* Only the original startup lift-reference fallback can use this service. */
+-    if (!g_chassis_auto_active && g_region_startup_reference_state==1U) {
+-#else
++#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
+     RegionDispatch_MapService(slot_ms);
+     if ((!g_chassis_auto_active && RegionDispatch_WantsService()) ||
+         RegionDispatch_MotionAllowed() || RegionDispatch_StopServiceNeeded()) {
+-#endif
+         if(!g_chassis_auto_active)LiftRuler_DebugService();
+         Integration10_Service();
+     } else {
+-#if !APP_ZONE2_CHASSIS_ONLY
+         if (g_chassis_auto_active) RegionDispatch_AlignmentService();
+-#endif
+         if (g_startup_axes_state) {
+             StartupAxes_Service(g_safety_ready && g_can_test_result==1U &&
+                 !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched,
+@@ -217,7 +207,7 @@
+ 
+ void AppChassis_SafetyCheck(void)
+ {
+-#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
++#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
+     StartupAxes_Safety(!g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched);
+ #endif
+ #if APP_VM_ONLY_ENABLE
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -4,6 +4,7 @@
+ #include "app_zone2.h"
+ #include "app_can_diagnostics.h"
+ #include "app_odometry.h"
++#include "app_serial_internal.h"
+ #include "boot_ready_link.h"
+ #include "buzzer.h"
+ #include "can.h"
+@@ -103,13 +104,13 @@
+ #if APP_ZONE2_NAV_MOTION_ENABLE
+ static Zone2MotionReference s_trajectory;
+ static FusionMotionVector s_correction, s_proposed;
+-static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
++static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
+ static uint32_t s_line_zero_ack_ms, s_line_zero_pending;
+ #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+ enum { STATION_TRIM_ENTRY, STATION_TRIM_ZERO, STATION_TRIM_YAW, STATION_TRIM_XY };
+ static uint32_t s_station_trim_phase;
+ #endif
+-static uint8_t s_second_turn_released;
++static uint8_t s_second_turn_released;
+ static uint8_t s_rolling_turn_tail;
+ static uint32_t s_endpoint_recovery;
+ volatile uint32_t g_zone2_endpoint_recovery_count,g_zone2_endpoint_recovery_ms;
+@@ -208,7 +209,12 @@
+         g_boot_app_init_done=0U;s_boot_beeped=0U;
+         s_boot_last_sequence=0U;s_boot_rx_length=0U;
+     }
++#if APP_ZONE2_CHASSIS_ONLY
++    g_boot_app_init_done=(selected==1U || selected==2U) && g_safety_ready &&
++        g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;
++#else
+     BootReady_LinkPoll((uint32_t)xTaskGetTickCount());
++#endif
+     if(g_boot_app_init_done && !s_boot_beeped){Buzzer_Start(1U);s_boot_beeped=1U;}
+ }
+ volatile Zone2Phase g_zone2_phase;
+@@ -493,6 +499,62 @@
+     return (uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
+ }
+ 
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
++void AppZone2_StatusTelemetry(void)
++{
++    static uint32_t last_ms;
++    const uint32_t now=now_ms();
++    uint32_t phase,schedule,zone,leg,section=0U,fault,path,line,can_state,can_cause;
++    uint32_t sequence,start,goal,status,pose_valid=0U,sample_ms=0U;
++    int32_t x=0,y=0,yaw=0;
++    char frame[160];
++    int length;
++    if(now-last_ms<100U)return;
++    last_ms=now;
++
++    /* Task A reads a short snapshot. Formatting and TX run outside the critical section. */
++    taskENTER_CRITICAL();
++    phase=g_zone2_phase;
++    schedule=s_schedule.phase;
++    zone=s_zone_locked?s_zone_locked:s_schedule.start_id;
++    leg=s_schedule.leg;
++#if APP_ZONE2_NAV_MOTION_ENABLE
++    section=s_section;
++#endif
++    fault=g_zone2_fault;
++    path=fault?g_zone2_path_error:s_schedule.error;
++    line=g_zone2_reference_fault_line;
++    can_state=g_chassis_auto_state;
++    can_cause=g_chassis_auto_cause;
++    sequence=s_schedule.reply.path.request_sequence;
++    start=s_schedule.reply.path.start;
++    goal=s_schedule.reply.path.goal;
++    status=s_schedule.reply.path.status;
++#if APP_ZONE2_POSE_TRACE_ENABLE
++    if(g_zone2_pose_trace.count) {
++        const Zone2PoseTraceRecord record=g_zone2_pose_trace.records[g_zone2_pose_trace.count-1U];
++        sample_ms=record.source_ms;
++        if((record.meta&ZONE2_TRACE_VALID) && now_ms()-sample_ms<=ZONE2_POSE_MS) {
++            pose_valid=1U;
++            x=record.x_decimm;
++            y=record.y_decimm;
++            yaw=record.yaw_centideg;
++        }
++    }
++#endif
++    taskEXIT_CRITICAL();
++
++    length=snprintf(frame,sizeof(frame),
++        "Z2,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%ld,%ld,%ld\r\n",
++        (unsigned long)now,(unsigned long)zone,(unsigned long)phase,(unsigned long)schedule,
++        (unsigned long)leg,(unsigned long)section,(unsigned long)fault,(unsigned long)path,
++        (unsigned long)line,(unsigned long)can_state,(unsigned long)can_cause,
++        (unsigned long)sequence,(unsigned long)start,(unsigned long)goal,(unsigned long)status,
++        (unsigned long)pose_valid,(unsigned long)sample_ms,(long)x,(long)y,(long)yaw);
++    if(length>0 && (uint32_t)length<sizeof(frame))(void)App_DebugSendString(frame);
++}
++#endif
++
+ static uint32_t newer(uint32_t stamp,uint32_t anchor)
+ {
+     return (int32_t)(stamp-anchor)>0;
+@@ -818,7 +880,7 @@
+ #if APP_ZONE2_MISSION_ENABLE
+     /* Keep real wheel polling while the arm still owns the common VM.
+      * Active navigation must use the existing STOP path. */
+-    if (!g_chassis_auto_active && g_startup_axes_vm_request &&
++    if (!APP_ZONE2_CHASSIS_ONLY && !g_chassis_auto_active && g_startup_axes_vm_request &&
+         (g_chassis_auto_state==CHASSIS_AUTO_IDLE || g_chassis_auto_state==CHASSIS_AUTO_DONE) &&
+         !g_chassis_auto_cut_vm && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched)
+         return;
+@@ -2356,12 +2418,12 @@
+             s_radar_configured=RadarObserver_ConfigureCompetition((uint8_t)s_zone_locked);
+         radar_ready=s_radar_configured && RadarObserver_IsReadyForZone(s_zone_locked);
+ #endif
+-        if (s_startup_axes_started && g_startup_axes_state>=5U) {
++        if (!APP_ZONE2_CHASSIS_ONLY && s_startup_axes_started && g_startup_axes_state>=5U) {
+             fail(ZONE2_FAULT_HEALTH); return;
+         }
+         if (g_can_test_result==1U && g_safety_ready && s_zone_locked &&
+             !g_rtos_fault && !g_safety_fault && !g_can_ctrl_fault_latched) {
+-            /* Prime opens real wheel feedback while inactive; motion begins only after homing. */
++            /* Prime opens real wheel feedback while the chassis is inactive. */
+             if (!s_primed) {
+                 if (!ChassisAuto_Zone2Prime(ZONE2_RUN_ID)) {
+                     fail(ZONE2_FAULT_BACKEND);
+@@ -2369,24 +2431,26 @@
+                 }
+                 s_primed=1U;
+             }
+-            if (!s_startup_axes_started) {
+-                if (!StartupAxes_Begin()) { fail(ZONE2_FAULT_HEALTH); return; }
+-                s_startup_axes_started=1U;
++            if (!APP_ZONE2_CHASSIS_ONLY) {
++                if (!s_startup_axes_started) {
++                    if (!StartupAxes_Begin()) { fail(ZONE2_FAULT_HEALTH); return; }
++                    s_startup_axes_started=1U;
++                }
++                if (!StartupAxes_Holding()) return;
++#if APP_ZONE2_MISSION_ENABLE
++                {
++                    uint32_t ready=RegionDispatch_StartupReferencesReady();
++                    if(ready==2U){fail(ZONE2_FAULT_HEALTH);return;}
++                    if(ready!=1U)return;
++                }
++#endif
+             }
+-            if (!StartupAxes_Holding()) return;
+-#if APP_ZONE2_MISSION_ENABLE
+-            {
+-                uint32_t ready=RegionDispatch_StartupReferencesReady();
+-                if(ready==2U){fail(ZONE2_FAULT_HEALTH);return;}
+-                if(ready!=1U)return;
+-            }
+-#endif
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+             if(!radar_ready)return;
+ #endif
+             if (!Zone2NavSchedule_Start(&s_schedule,ZONE2_RUN_ID,(uint8_t)s_zone_locked,
+                 VEHICLE_MAP_VERSION,true,&s_config,2000.0f)) {
+-                StartupAxes_Cancel();
++                if(!APP_ZONE2_CHASSIS_ONLY)StartupAxes_Cancel();
+                 fail(ZONE2_FAULT_PATH);
+                 return;
+             }
+--- a/CHASSIS/USER/app_zone2.h
++++ b/CHASSIS/USER/app_zone2.h
+@@ -37,6 +37,9 @@
+ /* Scanner and screen tasks communicate with the CAN-owned navigation state. */
+ void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms);
+ void AppZone2_DisplayTaskCode(void);
++#if APP_ZONE2_RADAR_NAV_ENABLE
++void AppZone2_StatusTelemetry(void);
++#endif
+ uint32_t AppZone2_CopyTaskCode(char code[16]);
+ uint32_t AppZone2_StationRead(AppZone2Station *station);
+ uint32_t AppZone2_SourceHeadingReady(void);
+--- a/CHASSIS/USER/main.c
++++ b/CHASSIS/USER/main.c
+@@ -199,7 +199,7 @@
+ static void App_UartLinkTestTask(void *argument)
+ {
+     (void)argument;
+-    if (APP_IS_DEBUG) USART1_EnableReceive();
++    if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
+     HWT101_EnableReceive();
+ #if !APP_ZONE2_NAV_ENABLE
+     Buzzer_Start(APP_INIT_BEEP_COUNT);
+@@ -232,10 +232,11 @@
+ #endif
+     (void)argument;
+     /* FreeRTOS运行后才开启接收中断 */
+-    if (APP_IS_DEBUG) USART1_EnableReceive();
++    if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
+     /* 启动时只请求发送一次基础平台就绪信息 */
+-    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_EnableReceive();
+-#if APP_ZONE2_MISSION_ENABLE
++    if (!APP_ZONE2_CHASSIS_ONLY &&
++        (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_EnableReceive();
++#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+     USART6_VisionEnableReceive();
+ #endif
+     HWT101_EnableReceive();
+@@ -273,6 +274,9 @@
+ #endif
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+         RadarObserver_Service();
++#if APP_ZONE2_MISSION_ENABLE
++        AppZone2_StatusTelemetry();
++#endif
+ #endif
+         Buzzer_Update();
+         HWT101_Update();
+@@ -283,7 +287,8 @@
+         App_HeadingLiveStep();
+         #endif
+         /* 一轮最多处理64字节；只有任务A交接并更新屏幕 */
+-        if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Update();
++        if (!APP_ZONE2_CHASSIS_ONLY &&
++            (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Update();
+         if(APP_BASELINE40_ACTIVE || APP_ZONE2_NAV_ENABLE) { /* Dedicated chassis branch; no mission dispatch. */ }
+         else if(VEHICLE_INTEGRATED_ENABLE){AppMotion_MissionService();AppMotion_MissionTelemetry();}
+         else if(VEHICLE_STAGE1_ENABLE)
+@@ -324,7 +329,7 @@
+         /* 每500毫秒翻转一次，完整亮灭周期约1秒 */
+         LED_Turn();
+         /* 查询任务B自己的最小剩余栈 */
+-#if APP_ZONE2_MISSION_ENABLE
++#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+         {
+             const TickType_t period=pdMS_TO_TICKS(500U);
+             const TickType_t begin=xTaskGetTickCount();
+@@ -472,12 +477,12 @@
+     Buzzer_Init();
+     /* 初始化调试串口，本轮仅发送 */
+     USART1_Config();
+-#if APP_ZONE2_MISSION_ENABLE
++#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+     USART6_VisionConfig();
+ #endif
+     /* 调度前初始化启动按键 */
+     /* UART4仅初始化，实际发送放到任务A */
+-    Screen_Init();
++    if (!APP_ZONE2_CHASSIS_ONLY) Screen_Init();
+     Key_Init();
+     /* 初始化PE2，默认关闭VM允许请求 */
+     Power_Init();
+@@ -486,10 +491,11 @@
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+     (void)RadarServo_Init();
+ #endif
+-    if (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE) StartupPose_Init();
++    if (!APP_ZONE2_CHASSIS_ONLY && (!APP_ZONE2_NAV_ENABLE || APP_ZONE2_MISSION_ENABLE)) StartupPose_Init();
+ #endif
+     Safety_Init();
+-    if (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE)) SAOMA_Init();
++    if (!APP_ZONE2_CHASSIS_ONLY &&
++        (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_Init();
+     HWT101_Init();
+     g_watchdog_init_result = Watchdog_Init();
+     configASSERT(g_watchdog_init_result == 1U);
+--- a/CHASSIS/USER/zone2_motion_reference.c
++++ b/CHASSIS/USER/zone2_motion_reference.c
+@@ -7,6 +7,8 @@
+ #define REF_BATCH_MS FUSION_MOTION_FEEDBACK_PERIOD_MS
+ #define REF_BATCH_S 0.08f
+ #define REF_SPEED 1700.0f
++#define VEHICLE_STRAIGHT_LONGITUDINAL_MM_S 1600.0f
++#define VEHICLE_STRAIGHT_LATERAL_MM_S 1400.0f
+ #define REF_ACCEL 2500.0f
+ #define REF_JERK 12000.0f
+ #define LONG_LINE_SPEED 1700.0f
+@@ -45,8 +47,9 @@
+     float forward=fabsf(unit.x_mm*cosf(angle)+unit.y_mm*sinf(angle));
+     float lateral=fabsf(-unit.x_mm*sinf(angle)+unit.y_mm*cosf(angle));
+     float cap=1697.0563f;
+-    if(forward>1.0e-6f) cap=fminf(cap,1600.0f/forward);
+-    if(lateral>1.0e-6f) cap=fminf(cap,1200.0f/lateral);
++    if(forward>1.0e-6f) cap=fminf(cap,VEHICLE_STRAIGHT_LONGITUDINAL_MM_S/forward);
++    if(lateral>1.0e-6f)
++        cap=fminf(cap,(forward<.0001f?VEHICLE_STRAIGHT_LATERAL_MM_S:1200.0f)/lateral);
+     return cap;
+ }
+ 
+@@ -243,17 +246,37 @@
+     return (FusionPoint){radius,radius};
+ }
+ 
+-static float s_ramp_time(float change)
+-{
+-    const float limit=REF_ACCEL/REF_JERK;
+-    if(change<=REF_ACCEL*limit) return 2.0f*sqrtf(change/REF_JERK);
+-    return change/REF_ACCEL+limit;
+-}
+-
+-static float s_ramp_distance(float entry,float exit,float peak,float *rise,float *fall)
+-{
+-    *rise=s_ramp_time(peak-entry);
+-    *fall=s_ramp_time(peak-exit);
++typedef struct { float peak,rise_blend,fall_blend; } StraightProfile;
++typedef struct { float acceleration,blend; } RampLimits;
++
++static const StraightProfile *straight_profile(FusionPoint unit,float heading)
++{
++    static const StraightProfile profiles[]={
++        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.32f},
++        {VEHICLE_STRAIGHT_LONGITUDINAL_MM_S,.24f,.40f},
++        {VEHICLE_STRAIGHT_LATERAL_MM_S,.48f,.40f},
++        {VEHICLE_STRAIGHT_LATERAL_MM_S,.40f,.32f}
++    };
++    const float angle=heading*DEG_TO_RAD,c=cosf(angle),s=sinf(angle);
++    const float forward=unit.x_mm*c+unit.y_mm*s;
++    const float lateral=-unit.x_mm*s+unit.y_mm*c;
++    if(fabsf(lateral)<.0001f)return &profiles[forward<0.0f?1U:0U];
++    if(fabsf(forward)<.0001f)return &profiles[lateral<0.0f?3U:2U];
++    return 0;
++}
++
++static float s_ramp_time(float change,RampLimits limits)
++{
++    if(change<=limits.acceleration*limits.blend)
++        return 2.0f*sqrtf(change*limits.blend/limits.acceleration);
++    return change/limits.acceleration+limits.blend;
++}
++
++static float s_ramp_distance(float entry,float exit,float peak,
++    RampLimits rising,RampLimits falling,float *rise,float *fall)
++{
++    *rise=s_ramp_time(peak-entry,rising);
++    *fall=s_ramp_time(peak-exit,falling);
+     return .5f*((entry+peak)*(*rise)+(exit+peak)*(*fall));
+ }
+ 
+@@ -278,45 +301,55 @@
+     return 1U;
+ }
+ 
+-static void fit_long_line(FusionPoint d,float length,float cap,Zone2MotionSpan *span)
+-{
+-    const float entry=span->data.line.entry,exit=span->data.line.exit;
++static uint32_t fit_s_line(float length,float entry,float exit,float cap,
++    const StraightProfile *profile,Zone2MotionSpan *span)
++{
+     const float minimum=fmaxf(entry,exit);
++    RampLimits rising={REF_ACCEL,REF_ACCEL/REF_JERK},falling=rising;
+     float lo=minimum,hi=fminf(cap,LONG_LINE_SPEED),peak,rise,fall,dist,seconds;
+     uint32_t i,duration_ms;
+-    (void)d;
+-    if(length<LONG_LINE_MIN_MM ||
+-       hi<=minimum || s_ramp_distance(entry,exit,lo,&rise,&fall)>length) return;
++    if(profile) {
++        /* Retain the measured directional ramps for arbitrary cruise distances. */
++        rising=(RampLimits){profile->peak/(profile->rise_blend+.40f),profile->rise_blend};
++        falling=(RampLimits){profile->peak/(profile->fall_blend+.40f),profile->fall_blend};
++    }
++    if(hi<=minimum || s_ramp_distance(entry,exit,lo,rising,falling,&rise,&fall)>length)
++        return 0U;
+ 
+     /* Find the fastest feasible peak and fit its exact millisecond duration. */
+-    if(s_ramp_distance(entry,exit,hi,&rise,&fall)<=length) lo=hi;
++    if(s_ramp_distance(entry,exit,hi,rising,falling,&rise,&fall)<=length) lo=hi;
+     else for(i=0U;i<24U;i++) {
+         peak=.5f*(lo+hi);
+-        if(s_ramp_distance(entry,exit,peak,&rise,&fall)<=length) lo=peak;
++        if(s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall)<=length) lo=peak;
+         else hi=peak;
+     }
+-    dist=s_ramp_distance(entry,exit,lo,&rise,&fall);
+-    if(lo<=0.0f) return;
++    dist=s_ramp_distance(entry,exit,lo,rising,falling,&rise,&fall);
++    if(lo<=0.0f) return 0U;
+     seconds=rise+fall+(length-dist)/lo;
+     duration_ms=(uint32_t)ceilf(seconds*1000.0f);
+-    if(duration_ms>=span->duration_ms) return;
+     seconds=(float)duration_ms*.001f;
+     hi=lo;
+     lo=minimum;
+     for(i=0U;i<24U;i++) {
+         peak=.5f*(lo+hi);
+-        dist=s_ramp_distance(entry,exit,peak,&rise,&fall);
++        dist=s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall);
+         if(dist+peak*(seconds-rise-fall)<length) lo=peak;
+         else hi=peak;
+     }
+     peak=.5f*(lo+hi);
+-    dist=s_ramp_distance(entry,exit,peak,&rise,&fall);
+-    if(seconds<rise+fall || fabsf(dist+peak*(seconds-rise-fall)-length)>.005f) return;
++    dist=s_ramp_distance(entry,exit,peak,rising,falling,&rise,&fall);
++    if(seconds<rise+fall || fabsf(dist+peak*(seconds-rise-fall)-length)>.005f) return 0U;
+     span->kind=SPAN_S_LINE;
++    span->ramp_ms=0U;
+     span->duration_ms=duration_ms;
++    span->data.line.entry=entry;
++    span->data.line.exit=exit;
+     span->data.line.cruise=peak;
+     span->data.line.rise_s=rise;
+     span->data.line.fall_s=fall;
++    span->data.line.rise_blend_s=rising.blend;
++    span->data.line.fall_blend_s=falling.blend;
++    return 1U;
+ }
+ 
+ static void corner_controls(const FusionPlan *p,uint32_t node,float trim,FusionPoint control[6])
+@@ -485,12 +518,13 @@
+             FusionPoint u=direction(p,i);
+             FusionPoint a=add_scaled(in->points[i],u,corners[i].trim);
+             FusionPoint b=add_scaled(in->points[i+1U],u,-corners[i+1U].trim);
+-            FusionPoint d=delta(a,b);
+             float heading=edge_heading(p,i,hold,goal);
+-            float length=norm(d),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading));
+-            if(!fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
+-               !((i==qr_node || i+1U==qr_node) && qr_node &&
+-                 fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
++            float length=norm(delta(a,b)),cap=fminf(in->speed_mm_s[i],edge_speed_cap(u,heading));
++            const uint32_t qr_edge=qr_node && (i==qr_node || i+1U==qr_node);
++            const StraightProfile *profile=qr_edge?0:straight_profile(u,heading);
++            if(!(profile && fit_s_line(length,corners[i].speed,corners[i+1U].speed,cap,profile,&span)) &&
++               !fit_line(length,corners[i].speed,corners[i+1U].speed,cap,&span) &&
++               !(qr_edge && fit_qr_line(length,corners[i].speed,corners[i+1U].speed,&span))) {
+                 drop=corners[i+1U].duration_ms?i+1U:i;
+                 if(turn_node2 && (drop==turn_node || drop==turn_node2) && drop==i+1U)
+                     drop=i;
+@@ -500,7 +534,11 @@
+                 }
+                 break;
+             }
+-            if(span.ramp_ms || span.kind!=SPAN_LINE)fit_long_line(d,length,cap,&span);
++            if(!profile && !qr_edge && length>=LONG_LINE_MIN_MM) {
++                Zone2MotionSpan faster={0};
++                if(fit_s_line(length,corners[i].speed,corners[i+1U].speed,cap,0,&faster) &&
++                   faster.duration_ms<span.duration_ms) span=faster;
++            }
+             span.data.line.from=a;
+             span.data.line.to=b;
+             span.data.line.heading_rad=heading*DEG_TO_RAD;
+@@ -740,13 +778,13 @@
+     return u*u*u*(1.0f-.5f*u);
+ }
+ 
+-static float s_ramp_area(float time,float duration,float from,float to)
++static float s_ramp_area(float time,float duration,float blend,float from,float to)
+ {
+     const float t=fminf(fmaxf(time,0.0f),duration);
+-    const float b=fminf(REF_ACCEL/REF_JERK,.5f*duration);
++    const float b=fminf(blend,.5f*duration);
+     const float x=fmaxf(0.0f,t-b),y=fmaxf(0.0f,t-(duration-b));
+-    const float jerk=copysignf(REF_JERK,to-from);
+-    return from*t+jerk*(t*t*t-x*x*x-y*y*y)/6.0f;
++    if(b<=0.0f)return from*t;
++    return from*t+(to-from)*(t*t*t-x*x*x-y*y*y)/(6.0f*b*(duration-b));
+ }
+ 
+ static FusionPoint sample_span(const Zone2MotionSpan *span,float t,float *heading)
+@@ -784,8 +822,9 @@
+         const float rise=span->data.line.rise_s,fall=span->data.line.fall_s;
+         const float cruise_s=end-rise-fall;
+         FusionPoint d=delta(span->data.line.from,span->data.line.to);
+-        float s=s_ramp_area(t,rise,entry,cruise)+cruise*fminf(cruise_s,fmaxf(0.0f,t-rise))
+-            +s_ramp_area(t-rise-cruise_s,fall,cruise,exit);
++        float s=s_ramp_area(t,rise,span->data.line.rise_blend_s,entry,cruise)
++            +cruise*fminf(cruise_s,fmaxf(0.0f,t-rise))
++            +s_ramp_area(t-rise-cruise_s,fall,span->data.line.fall_blend_s,cruise,exit);
+         return add_scaled(span->data.line.from,d,s/norm(d));
+     }
+     {
+--- a/CHASSIS/USER/zone2_motion_reference.h
++++ b/CHASSIS/USER/zone2_motion_reference.h
+@@ -7,17 +7,17 @@
+ 
+ enum { SPAN_LINE, SPAN_BLEND, SPAN_TURN, SPAN_S_LINE };
+ 
+-#define ZONE2_ROLLING_EXIT_ERROR_DEG 3.0f
+-#define ZONE2_ROLLING_EXIT_RATE_DPS 8.0f
+-#define ZONE2_RADAR_STATIONARY_TURN 3U
+-
++#define ZONE2_ROLLING_EXIT_ERROR_DEG 3.0f
++#define ZONE2_ROLLING_EXIT_RATE_DPS 8.0f
++#define ZONE2_RADAR_STATIONARY_TURN 3U
++
+ #define ZONE2_MOTION_SPAN_COUNT (2U*FUSION_POINTS-1U)
+ #define ZONE2_MOTION_SECTION_COUNT (FUSION_POINTS+1U)
+ 
+ typedef struct {
+     uint32_t duration_ms;
+     uint32_t first_span,span_count,terminal;
+-    float hold_rad; /* Per-section heading, including checked coarse exit prefix. */
++    float hold_rad; /* Per-section heading, including checked coarse exit prefix. */
+     uint32_t rolling_turn_exit; /* Rolling certificate or radar stationary turn marker. */
+ } Zone2MotionSection;
+ 
+@@ -30,6 +30,7 @@
+             float entry,cruise,exit;
+             float rise_s,fall_s;
+             float heading_rad;
++            float rise_blend_s,fall_blend_s;
+         } line;
+         struct { FusionPoint center; float start_rad,delta_rad; } turn;
+     } data;
+@@ -42,17 +43,17 @@
+     Zone2MotionSpan spans[ZONE2_MOTION_SPAN_COUNT];
+ } Zone2MotionReference;
+ 
+-#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+-/* Add a checked station-departure yaw correction to the prepared route. */
+-uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2MotionReference *reference,
+-    FusionPoint position,float live_deg,float aligned_deg);
+-#endif
+-
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
++/* Add a checked station-departure yaw correction to the prepared route. */
++uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2MotionReference *reference,
++    FusionPoint position,float live_deg,float aligned_deg);
++#endif
++
+ /* Use distinct objects. The caller supplies a valid immutable FusionPlan and
+  * static reference storage. On failure section_count is zero. The modeled
+  * time includes 160 ms at interior translation stops; real stops are separate. */
+-uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
+-uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
++uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
++uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
+     Zone2NavRoute *route);
+ /* Explicit configured raw-parking return only (node 1, route path 3 or 6).
+  * Uses the ordinary real section-end stop/quiet handshake, with no fixed dwell. */
+@@ -62,8 +63,8 @@
+  * caller waits for real stop evidence before selecting the next section. */
+ /* Finds the certified turn overlapping this batch or its completed turn in the
+  * same section. Returns 1 while in the turn and 2 on its certified trailing line. */
+-uint32_t Zone2MotionReference_CanRollFromTurn(const Zone2MotionReference *reference,
+-    uint32_t section,FusionPoint position,float live_deg,float odom_deg,float rate_dps);
++uint32_t Zone2MotionReference_CanRollFromTurn(const Zone2MotionReference *reference,
++    uint32_t section,FusionPoint position,float live_deg,float odom_deg,float rate_dps);
+ uint32_t Zone2MotionReference_TurnTarget(const Zone2MotionReference *reference,
+     uint32_t section,int32_t batch_ms,float *target_rad);
+ /* Previous is the current target until a second moving turn begins in this section. */
+--- a/CHASSIS/SYSTEM/USART/usart.c
++++ b/CHASSIS/SYSTEM/USART/usart.c
+@@ -5,7 +5,13 @@
+ #include "queue.h"
+ 
+ /* 当前只允许任务A提交请求，中断负责逐字节发送 */
+-static uint8_t g_tx_buffer[APP_SERIAL_MOTION_CONTROL ? 768U : 64U];
++#if APP_SERIAL_MOTION_CONTROL
++static uint8_t g_tx_buffer[768U];
++#elif APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
++static uint8_t g_tx_buffer[160U];
++#else
++static uint8_t g_tx_buffer[64U];
++#endif
+ static volatile uint16_t g_tx_length = 0U;
+ static volatile uint16_t g_tx_position = 0U;
+ /* 接收中断写入，任务A读取 */

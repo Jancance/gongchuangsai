@@ -1,0 +1,268 @@
+{
+  "tests": 60,
+  "image_sha256": "35d43750e126c839e024a947b8fe6cea411092cc44f20bda094f6715d6b67ec0",
+  "spans": [
+    {
+      "section": 0,
+      "duration_ms": 1675,
+      "line_kind": 3,
+      "peak_mm_s": 1147.454345703125,
+      "fall_s": 0.9737272262573242,
+      "fall_blend_s": 0.4000000059604645,
+      "geometry": [
+        2119.36669921875,
+        1201.4493408203125,
+        2160.0,
+        240.0
+      ],
+      "deviation_deg": 2.420023102933442
+    },
+    {
+      "section": 2,
+      "duration_ms": 2172,
+      "line_kind": 3,
+      "peak_mm_s": 1597.095703125,
+      "fall_s": 1.1985478401184082,
+      "fall_blend_s": 0.4000000059604645,
+      "geometry": [
+        2160.0,
+        240.0,
+        350.0,
+        240.0
+      ],
+      "deviation_deg": 0.0
+    },
+    {
+      "section": 4,
+      "duration_ms": 1674,
+      "line_kind": 3,
+      "peak_mm_s": 1144.990234375,
+      "fall_s": 0.9724950790405273,
+      "fall_blend_s": 0.4000000059604645,
+      "geometry": [
+        350.0,
+        240.0,
+        376.5,
+        1200.0
+      ],
+      "deviation_deg": 1.5811982043545072
+    }
+  ],
+  "commands": [
+    {
+      "section": 0,
+      "offset_ms": 837,
+      "rpm": [
+        -258,
+        -263,
+        -257,
+        -242
+      ],
+      "base": [
+        -257.8848515569886,
+        -262.8498301388967,
+        -257.39894023565523,
+        -242.13846756325268
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 0,
+      "offset_ms": 1575,
+      "rpm": [
+        -2,
+        -1,
+        0,
+        0
+      ],
+      "base": [
+        -1.845238945493653,
+        -0.9026742566695837,
+        -0.3289726182332886,
+        -0.06828677455283211
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 0,
+      "offset_ms": 1637,
+      "rpm": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "base": [
+        -0.055071991657195556,
+        -0.0006013026206928241,
+        0.0,
+        0.0
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 2,
+      "offset_ms": 1086,
+      "rpm": [
+        -355,
+        -398,
+        -392,
+        -342
+      ],
+      "base": [
+        -355.54827131151734,
+        -397.34159610229347,
+        -392.2830373007426,
+        -342.1226763188564
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 2,
+      "offset_ms": 2072,
+      "rpm": [
+        -2,
+        -1,
+        0,
+        0
+      ],
+      "base": [
+        -1.7626524135127377,
+        -0.938433010098314,
+        -0.3419407764262545,
+        -0.06525715172763455
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 2,
+      "offset_ms": 2134,
+      "rpm": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "base": [
+        -0.05319876499535426,
+        -0.0016034737464302672,
+        0.0,
+        0.0
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 4,
+      "offset_ms": 837,
+      "rpm": [
+        -238,
+        -279,
+        -273,
+        -224
+      ],
+      "base": [
+        -238.0644789041842,
+        -279.2728077045653,
+        -273.4755200184093,
+        -223.51259957349336
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 4,
+      "offset_ms": 1574,
+      "rpm": [
+        -2,
+        -1,
+        0,
+        0
+      ],
+      "base": [
+        -1.7070241872066925,
+        -0.9609075844496958,
+        -0.34987437164752533,
+        -0.06325281200210481
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    },
+    {
+      "section": 4,
+      "offset_ms": 1636,
+      "rpm": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "base": [
+        -0.0508859763587597,
+        -0.0008017368501371406,
+        0.0,
+        0.0
+      ],
+      "raw_yaw_trim": -0.20000000298023224
+    }
+  ],
+  "checks": [
+    "frozen four-point path 3",
+    "linked PrepareRoute accepted frozen plan",
+    "three lines and two in-place turns",
+    "frozen reverse geometric deviation in 5 degree band",
+    "same endpoint, zero exit",
+    "reverse through start, middle, brake, and endpoint",
+    "exact reverse ramp blends from real compiled image",
+    "frozen reverse geometric deviation in 5 degree band",
+    "same endpoint, zero exit",
+    "reverse through start, middle, brake, and endpoint",
+    "exact reverse ramp blends from real compiled image",
+    "frozen reverse geometric deviation in 5 degree band",
+    "same endpoint, zero exit",
+    "reverse through start, middle, brake, and endpoint",
+    "exact reverse ramp blends from real compiled image",
+    "section 0 at 837 ms uses actual four-wheel submitted batch",
+    "section 0 at 837 ms uses actual route gains",
+    "section 0 at 837 ms heading PD uses live heading and reverse gain",
+    "section 0 at 837 ms live heading fed into one commanded body projection",
+    "section 0 at 837 ms output matches one map transform and slowest-wheel clamp",
+    "section 0 at 1575 ms uses actual four-wheel submitted batch",
+    "section 0 at 1575 ms uses actual route gains",
+    "section 0 at 1575 ms heading PD uses live heading and reverse gain",
+    "section 0 at 1575 ms live heading fed into one commanded body projection",
+    "section 0 at 1575 ms output matches one map transform and slowest-wheel clamp",
+    "section 0 at 1637 ms uses actual four-wheel submitted batch",
+    "section 0 at 1637 ms uses actual route gains",
+    "section 0 at 1637 ms heading PD uses live heading and reverse gain",
+    "section 0 at 1637 ms live heading fed into one commanded body projection",
+    "section 0 at 1637 ms output matches one map transform and slowest-wheel clamp",
+    "section 2 at 1086 ms uses actual four-wheel submitted batch",
+    "section 2 at 1086 ms uses actual route gains",
+    "section 2 at 1086 ms heading PD uses live heading and reverse gain",
+    "section 2 at 1086 ms live heading fed into one commanded body projection",
+    "section 2 at 1086 ms output matches one map transform and slowest-wheel clamp",
+    "section 2 at 2072 ms uses actual four-wheel submitted batch",
+    "section 2 at 2072 ms uses actual route gains",
+    "section 2 at 2072 ms heading PD uses live heading and reverse gain",
+    "section 2 at 2072 ms live heading fed into one commanded body projection",
+    "section 2 at 2072 ms output matches one map transform and slowest-wheel clamp",
+    "section 2 at 2134 ms uses actual four-wheel submitted batch",
+    "section 2 at 2134 ms uses actual route gains",
+    "section 2 at 2134 ms heading PD uses live heading and reverse gain",
+    "section 2 at 2134 ms live heading fed into one commanded body projection",
+    "section 2 at 2134 ms output matches one map transform and slowest-wheel clamp",
+    "section 4 at 837 ms uses actual four-wheel submitted batch",
+    "section 4 at 837 ms uses actual route gains",
+    "section 4 at 837 ms heading PD uses live heading and reverse gain",
+    "section 4 at 837 ms live heading fed into one commanded body projection",
+    "section 4 at 837 ms output matches one map transform and slowest-wheel clamp",
+    "section 4 at 1574 ms uses actual four-wheel submitted batch",
+    "section 4 at 1574 ms uses actual route gains",
+    "section 4 at 1574 ms heading PD uses live heading and reverse gain",
+    "section 4 at 1574 ms live heading fed into one commanded body projection",
+    "section 4 at 1574 ms output matches one map transform and slowest-wheel clamp",
+    "section 4 at 1636 ms uses actual four-wheel submitted batch",
+    "section 4 at 1636 ms uses actual route gains",
+    "section 4 at 1636 ms heading PD uses live heading and reverse gain",
+    "section 4 at 1636 ms live heading fed into one commanded body projection",
+    "section 4 at 1636 ms output matches one map transform and slowest-wheel clamp"
+  ]
+}

@@ -45,7 +45,11 @@ static uint32_t Low_XYAllowed(void)
 {return Low_Busy() && (g_low_phase==1U ||
  (g_low_phase==8U && low_top_done_sequence && low_top_done_piece==g_low_accepted_sequence));}
 static float Low_CommandPickDepth(uint32_t region)
-{return (float)SOURCE_PICK_PULSES-(region<2U?10.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);}
+{
+ const float side_depth=(float)SOURCE_PICK_PULSES-10.0f*SOURCE_LIFT_PULSES_PER_MM;
+ return (region<2U?side_depth:(float)SOURCE_PICK_PULSES)+
+  (low_mission_piece?10.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+}
 static uint32_t Low_ReadDepth(float *depth)
 {
 #if APP_MOTOR_OFFLINE_ONLY
@@ -244,6 +248,8 @@ static uint32_t Low_Group(uint32_t phase,uint32_t axes,float yaw,float extension
  command.sequence=++g_it_sequence;command.kind=phase==2U || phase==4U?SPF_CMD_PICK:SPF_CMD_TRANSFER;
  command.axes_mask=axes;command.goal.dm_deg=yaw;command.goal.extension_mm=extension;
  command.carrier_yaw_arrival=phase==5U;
+ if(low_mission_piece && (phase==4U || phase==5U))
+  command.lift_limit_pulses=SPF_SOURCE_TASK_MAX_LIFT_PULSES;
  command.goal.lift_pulses=depth;command.dm_deg_s=SPF_DM_DEG_S;
  command.extension_rpm=SPF_EXT_RPM;command.lift_rpm=VEHICLE_SOURCE_LIFT_RPM;
  command.stepper_accel_rpm_s=SPF_STEPPER_ACCEL;command.keep_vm_on=1U;
@@ -358,7 +364,7 @@ static void Low_PregripService(uint32_t now)
  stroke=x->goal-x->before;
  progress=fabsf(stroke)>.0001f?(x->current-x->before)/stroke:1.0f;
  if(progress<SOURCE_PREGRIP_PROGRESS_FRACTION)return;
- if(jiazhua(SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
+ if(jiazhua(low_mission_piece?145.0f:SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
  g_low_pregrip_progress=progress;g_low_pregrip_ms=(uint32_t)xTaskGetTickCount()-low_begin;
  g_low_pregrip_done=1U;
 #else
@@ -367,6 +373,12 @@ static void Low_PregripService(uint32_t now)
 }
 
 #if !APP_MOTOR_OFFLINE_ONLY
+static uint32_t Low_CompetitionPickActive(void)
+{
+ return APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && Low_Busy() && low_mission_piece &&
+  g_low_phase==4U && vsp_group.command.sequence==low_group_sequence;
+}
+
 static uint32_t Low_PickAxisStopped(const VSP_Axis *axis,uint32_t now)
 {
 return axis->position_cycle && (axis->flags&0x0dU)==1U &&
@@ -378,17 +390,25 @@ return axis->position_cycle && (axis->flags&0x0dU)==1U &&
 static uint32_t Low_PickReadyForReturn(uint32_t now)
 {
  const uint32_t axes=vsp_group.command.axes_mask;
- if(!g_it_lead5_grip_done ||
+ const uint32_t direct_return=VSP_PickZAcceptHeight(&vsp_group);
+ const VSP_Axis *z=&vsp_axis[1];
+ if((z->overshoot_active && !direct_return) || !g_it_lead5_grip_done ||
     now-low_begin-g_low_grip_command_ms<VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)return 0U;
  if(!VehicleSourceParallel_Owns())
   return g_source_parallel_state==3U && g_source_parallel_done_mask==axes;
  if(vsp_group.state!=2U || vsp_group.command.kind!=SPF_CMD_PICK ||
-    (vsp_group.started&axes)!=axes || !Low_PickAxisStopped(&vsp_axis[1],now) ||
+    (vsp_group.started&axes)!=axes ||
+    (direct_return?!(z->position_cycle && (z->flags&0x0dU)==1U &&
+                     (uint32_t)(now-z->position_tick)<=150U && VSP_PickZReachedHeight(z)):
+                   !Low_PickAxisStopped(z,now)) ||
     ((axes&SPF_EXT) && !Low_PickAxisStopped(&vsp_axis[0],now)) ||
     ((axes&SPF_DM) && (g_dm_can2_motor_state!=1U || g_dm_jog_first_fault || !it_dm_fresh() ||
       fabsf(g_dm_can2_logical_position_deg-low_yaw)>1.0f)))return 0U;
- /* All participating axes have fresh completion evidence. Publish completion
-  * before releasing the group so the transfer can be admitted immediately. */
+ /* A fresh, healthy Z at pickup height can hand off to the loaded return. */
+ if(direct_return && z->overshoot_active){
+  VSP_PickZConfirmEnd(z,VSP_PICK_Z_TRANSFER);
+  vsp_axis[1].overshoot_active=0U;
+ }
  vsp_group.done=g_source_parallel_done_mask=axes;
  vsp_group.state=g_source_parallel_state=3U;
  VSP_ReleaseStoppedGroup();
@@ -408,6 +428,11 @@ static void Low_Service(uint32_t now)
  if(!it_platform() || g_lift_ruler_cause || g_startup_axes_cause || g_dm_jog_first_fault ||
   g_it_cause || g_it_rejected){Low_Fail(g_it_cause?g_it_cause:12U);return;}
 #if !APP_MOTOR_OFFLINE_ONLY
+ /* Leave the pickup group active until the Z STOP is verified. */
+ if(g_low_phase==4U && vsp_axis[1].overshoot_active){
+  if(g_source_parallel_state==4U)Low_Fail(8U);
+  return;
+ }
  Low_PregripService(now);if(!Low_Busy())return;
  Low_ReleaseLoadedTransfer(now);
 #if APP_ZONE2_MISSION_ENABLE
@@ -438,8 +463,12 @@ static void Low_Service(uint32_t now)
     vsp_group.command.sequence==low_group_sequence &&
     (vsp_group.command.axes_mask&SPF_LIFT) && (vsp_group.started&SPF_LIFT) &&
     vsp_axis[1].position_cycle && (uint32_t)(now-vsp_axis[1].position_tick)<=150U &&
-    (vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM){
-  if(jiazhua(140.0f)!=1U){Low_Fail(7U);return;}
+    (VSP_PickZAcceptHeight(&vsp_group)?
+      ((vsp_group.done&SPF_LIFT) && (vsp_axis[1].flags&0x0dU)==1U &&
+       VSP_PickZReachedHeight(&vsp_axis[1])):
+      ((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=
+       low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM))){
+  if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
   g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
  }
 #endif
@@ -480,7 +509,11 @@ static void Low_Service(uint32_t now)
  case 4U:
   if(!g_low_pregrip_done)return;
   if(!g_it_lead5_grip_done){
-   if(jiazhua(140.0f)!=1U){Low_Fail(7U);return;}
+   if(VSP_PickZAcceptHeight(&vsp_group) &&
+      (!(vsp_group.done&SPF_LIFT) || !vsp_axis[1].position_cycle ||
+       (uint32_t)(now-vsp_axis[1].position_tick)>150U ||
+       (vsp_axis[1].flags&0x0dU)!=1U || !VSP_PickZReachedHeight(&vsp_axis[1])))return;
+   if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
    g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
   }
   now=(uint32_t)xTaskGetTickCount();
@@ -500,7 +533,7 @@ static void Low_Service(uint32_t now)
  case 5U:
   Low_PublishLift(1U);
   /* v1.14 carrier settles concurrently; no timer gate. */
-  if(jiazhua(160.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(low_mission_piece?150.0f:160.0f)!=1U){Low_Fail(7U);return;}
   g_low_release_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;
   low_release_applied=0U;g_low_phase=6U;low_phase_tick=(uint32_t)xTaskGetTickCount();break;
  case 7U:

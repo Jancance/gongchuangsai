@@ -1,0 +1,174 @@
+{
+  "created_date": "2026-11-29",
+  "candidate": "isolated TURN90PD2 field trial",
+  "curve": {
+    "angle_deg": 90,
+    "V_dps": 190,
+    "A_dps2": 1000,
+    "J_dps3": 12000,
+    "ideal_reference_duration_s": 0.74702,
+    "max_wheel_command_rpm": 172,
+    "feedback_rpm_limit": 220,
+    "rate_guard_dps": 240
+  },
+  "wireless_pd": {
+    "identity": "TURN90PD2",
+    "P_range_milli": [
+      2000,
+      3000
+    ],
+    "D_range_milli": [
+      100,
+      1000
+    ],
+    "commands": {
+      "P": "TUNE2000..TUNE3000",
+      "D": "TUNED0100..TUNED1000",
+      "query": "TUNE?"
+    },
+    "readback": "TQ1 appends staged/locked D fields",
+    "start_locks_both": true,
+    "host_tool": {
+      "path": "工创赛\\scripts\\p1_turn_pd_tune_dryrun.py",
+      "bytes": 26059,
+      "sha256": "99df69d11ae6dfc2c10ed9815fab53c601012b1eefe9d3d4e4fa1cb6789d1eed"
+    },
+    "host_test": {
+      "path": "工创赛\\scripts\\p1_offline_tests\\test_turn_pd_tune_dryrun.py",
+      "bytes": 19247,
+      "sha256": "926e746a596b1d59eb1fcb84034e974e4464c32955ef58751812cb4ffa541b45"
+    },
+      "fake_transport_test_count": 25,
+    "first_run": {
+      "direction": "cw",
+      "plan": 21,
+      "P_milli": 2000,
+      "D_milli": 300
+    }
+  },
+  "matlab": {
+    "version": "R2020a",
+    "script": {
+      "path": "_speed_upgrade_work_20261125\\heading_turn_analysis_20261128\\turn_target075_envelope_sweep.m",
+      "bytes": 8735,
+      "sha256": "f833c8c912c02a99e4c6e34487de7cb9a89576d7b940fa024eb9b75b167e7382"
+    },
+    "results": {
+      "cases": 90,
+      "settle_pass": 62,
+      "guard_stop": 28,
+      "hardware_fitted": false
+    }
+  },
+  "builds": {
+    "integrated": {
+      "axf": {
+        "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+        "bytes": 1577528,
+        "sha256": "00045c79ed2eb3a60cf5b60d63f2c547828ee75313caec7c071313a08a791324"
+      },
+      "build_log": {
+        "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\turn_pd_candidate_integrated.log",
+        "bytes": 359,
+        "sha256": "240a4f9491b4d2140dbac0bffe84aecd0b127daa2596018a8815fbd8da060f98"
+      },
+      "zero_errors": true,
+      "zero_warnings": true
+    },
+    "offline": {
+      "axf": {
+        "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\Objects\\Vehicle_Offline\\Vehicle_Offline.axf",
+        "bytes": 1495588,
+        "sha256": "be87d1291b588eeb641835e35cd8f61f7491890d4af461d88734ca2a3cd6555f"
+      },
+      "build_log": {
+        "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\turn_pd_candidate_offline.log",
+        "bytes": 350,
+        "sha256": "e0bb8058077c20a662521bdb61d22f9329010b4764ff24d247a1062f66b98ae5"
+      },
+      "zero_errors": true,
+      "zero_warnings": true
+    }
+  },
+  "candidate_project": {
+    "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\gongxun-f407.uvprojx",
+    "bytes": 114792,
+    "sha256": "92e87e65712859cc9ea18368f94801298a0ead236959a3560a038b52e1045897"
+  },
+  "candidate_sources": {
+    "CHASSIS/USER/app_config.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\app_config.h",
+      "bytes": 20209,
+      "sha256": "015af2cdd21311fee700406fd39eabc49e2e52fe8af34ddcfe0077e09efa4c4f"
+    },
+    "CHASSIS/USER/app_entry.c": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\app_entry.c",
+      "bytes": 8502,
+      "sha256": "c77058e5576656d3cbfd57f97de64d249077e5866d96a87088223d9683c6663d"
+    },
+    "CHASSIS/USER/app_heading_runtime.c": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\app_heading_runtime.c",
+      "bytes": 22367,
+      "sha256": "77bfbce2a1b37315124bd5eede69acf432a09712000a00de5c26bd6d9f761143"
+    },
+    "CHASSIS/USER/app_serial_internal.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\app_serial_internal.h",
+      "bytes": 1141,
+      "sha256": "1db9f61f93b20a9895a0464115bf949b0c779c85729dee5ef7e498e77b962965"
+    },
+    "CHASSIS/USER/app_serial_runtime.c": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\app_serial_runtime.c",
+      "bytes": 53085,
+      "sha256": "17d4a761b84924f443bfdc53e4708941e92d5bdf97faef6eecf2722a4a837ef5"
+    },
+    "CHASSIS/USER/heading_session.c": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\heading_session.c",
+      "bytes": 9519,
+      "sha256": "d2affa1a2819cab88489e5181a32d52253eeeace0211bfc48aa8c52a7a2782dc"
+    },
+    "CHASSIS/USER/heading_session.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\heading_session.h",
+      "bytes": 2512,
+      "sha256": "51cf26b551a097627826ce5d50dbe23c43424b17cfb54de1448a1b42bcd86adf"
+    },
+    "CHASSIS/USER/route_plan.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\route_plan.h",
+      "bytes": 5503,
+      "sha256": "36004f82ff70e0efc1a213292797e99daa0af2c6171ab043b85dd3404f7b082d"
+    },
+    "CHASSIS/USER/turn_brake.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\CHASSIS\\USER\\turn_brake.h",
+      "bytes": 5177,
+      "sha256": "de34c36142cb170fab31aed51c1488fb3ebef994d69b18d98085998894ad80e8"
+    },
+    "USER/vehicle_parameters.h": {
+      "path": "_speed_upgrade_work_20261125\\turn_tune_prepare_20261128\\build_candidate\\3.stm32f407工程\\USER\\vehicle_parameters.h",
+      "bytes": 20949,
+      "sha256": "581a50b7d2dc33e2d0affe6313ea2182668ec63f6ab707b68c5c2a1a128e1b30"
+    }
+  },
+  "main_tree_axf_unchanged": {
+    "Vehicle_Integrated": {
+      "path": "3.stm32f407工程\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+      "bytes": 1903132,
+      "sha256": "51258e0563809331525083306fbd2205dfebb56924808199bb9472a7f1dbe452"
+    },
+    "Vehicle_Offline": {
+      "path": "3.stm32f407工程\\Objects\\Vehicle_Offline\\Vehicle_Offline.axf",
+      "bytes": 1434040,
+      "sha256": "b8dc37812b90c15271db39588a0118c2189c56ddc6a5341a77fe8e76947896bb"
+    }
+  },
+  "hardware": {
+    "downloaded": false,
+    "reset": false,
+    "serial_commands_sent": false,
+    "vehicle_runs": 0
+  },
+  "notes": [
+    "Isolated copy only. Main project AXFs retain their pre-existing hashes.",
+    "MATLAB plant is assumed and not fitted to the vehicle.",
+    "0.74702s is reference-profile duration. Closed-loop motion/full turn take longer in the assumed plant.",
+    "Host tool defaults to dry-run; live requires explicit --execute and --port."
+  ]
+}

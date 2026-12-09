@@ -1,0 +1,6 @@
+case 1 trim 80 mm, clearance 31.09 mm, 1.44 s, min 89.3 mm/s, max 221.5 RPM
+case 2 trim 80 mm, clearance 31.13 mm, 1.44 s, min 89.3 mm/s, max 221.5 RPM
+case 3 trim 160 mm, clearance 43.82 mm, 1.44 s, min 176.9 mm/s, max 244.4 RPM
+case 4 trim 160 mm, clearance 37.10 mm, 1.44 s, min 176.2 mm/s, max 245.7 RPM
+case 5 trim 160 mm, clearance 37.05 mm, 1.44 s, min 177.5 mm/s, max 243.8 RPM
+PASS: direct yaw takes the final heading at bend entry, speed remains nonzero, both bays require STOP

@@ -1,0 +1,15 @@
+{
+  "name": "default_integrated",
+  "target": "Vehicle_Integrated",
+  "macro": 0,
+  "field2": false,
+  "axf": "default_integrated\\project\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "sha256": "e00e3ae44708f557073cfd1b54d75e4804bdec712f812bafb7ea57d58e79f15d",
+  "definitions": "ICM45686_SAMPLE_ONLY=0,APP_CONTINUOUS_MAP_ENABLE=1,APP_MAP_NAV_RESIDUAL_ENABLE=1,APP_ZONE2_NAV_ENABLE=1,APP_ZONE2_NAV_MOTION_ENABLE=1,APP_ZONE2_MISSION_ENABLE=1,STARTUP_EXTENSION_HOME_TEST_ONLY=0,APP_ZONE2_POSE_TRACE_ENABLE=1,STM32F40_41xxx,USE_STDPERIPH_DRIVER,HSE_VALUE=8000000,APP_MOTOR_OFFLINE_ONLY=0,APP_FORWARD_RESPONSE_TRIAL=0",
+  "build_log": "default_integrated\\build.log",
+  "errors": 0,
+  "warnings": 1,
+  "warning_detail": [
+    "source_prepare.inc(229): existing unreachable path"
+  ]
+}

@@ -19,25 +19,41 @@ volatile uint32_t g_reset_flags = 0U;
 #if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
 /* Distinct format from the earlier chassis watchdog experiment. */
 #define WATCHDOG_STATION_MAGIC 0x53545732U
+#define WATCHDOG_NAV_HEALTH_MAGIC 0x4E484C31U
+#define WATCHDOG_WHEEL_VERIFY_MAGIC 0x57564C31U
 typedef struct {
     WatchdogStationRecord rolling[2];
     WatchdogStationRecord first_fault;
+    struct {
+        uint32_t magic, checksum;
+        uint32_t values[WATCHDOG_NAV_HEALTH_WORDS];
+    } nav_health;
+    struct {
+        uint32_t magic, checksum;
+        WatchdogWheelVerify sample;
+    } wheel_verify;
 } WatchdogStationStorage;
 
 static volatile WatchdogStationStorage *const s_station_log =
     (volatile WatchdogStationStorage *)BKPSRAM_BASE;
 static uint32_t s_station_sequence;
 volatile WatchdogStationResetEvidence g_watchdog_station_reset;
+volatile uint32_t g_watchdog_nav_health_before_reset[WATCHDOG_NAV_HEALTH_WORDS];
+volatile WatchdogWheelVerify g_watchdog_wheel_verify_before_reset;
+
+static uint32_t watchdog_checksum(const volatile uint8_t *bytes,size_t size)
+{
+    uint32_t hash=2166136261U;
+    size_t i;
+    for(i=0U;i<size;i++)hash=(hash^bytes[i])*16777619U;
+    return hash;
+}
 
 static uint32_t station_checksum(const volatile WatchdogStationRecord *record)
 {
     const volatile uint8_t *bytes=(const volatile uint8_t *)record;
-    uint32_t hash=2166136261U;
-    size_t i;
-    for(i=offsetof(WatchdogStationRecord,sequence);
-        i<offsetof(WatchdogStationRecord,checksum);i++)
-        hash=(hash^bytes[i])*16777619U;
-    return hash;
+    return watchdog_checksum(bytes+offsetof(WatchdogStationRecord,sequence),
+        offsetof(WatchdogStationRecord,checksum)-offsetof(WatchdogStationRecord,sequence));
 }
 
 static uint32_t station_valid(const volatile WatchdogStationRecord *record)
@@ -54,6 +70,31 @@ static void station_store(volatile WatchdogStationRecord *dest,const WatchdogSta
     dest->checksum=src->checksum;
     __DMB();
     dest->magic=WATCHDOG_STATION_MAGIC;
+    __DSB();
+}
+
+void Watchdog_RecordNavHealth(const volatile uint32_t values[WATCHDOG_NAV_HEALTH_WORDS])
+{
+    uint32_t i;
+    if(g_watchdog_started!=1U || s_station_log->nav_health.magic==WATCHDOG_NAV_HEALTH_MAGIC)return;
+    s_station_log->nav_health.magic=0U;
+    __DMB();
+    for(i=0U;i<WATCHDOG_NAV_HEALTH_WORDS;i++)s_station_log->nav_health.values[i]=values[i];
+    s_station_log->nav_health.checksum=watchdog_checksum(
+        (const volatile uint8_t *)s_station_log->nav_health.values,sizeof(s_station_log->nav_health.values));
+    __DMB();
+    s_station_log->nav_health.magic=WATCHDOG_NAV_HEALTH_MAGIC;
+    __DSB();
+}
+
+void Watchdog_RecordWheelVerify(const WatchdogWheelVerify *sample)
+{
+    if(g_watchdog_started!=1U || s_station_log->wheel_verify.magic==WATCHDOG_WHEEL_VERIFY_MAGIC)return;
+    s_station_log->wheel_verify.sample=*sample;
+    s_station_log->wheel_verify.checksum=watchdog_checksum(
+        (const volatile uint8_t *)&s_station_log->wheel_verify.sample,sizeof(*sample));
+    __DMB();
+    s_station_log->wheel_verify.magic=WATCHDOG_WHEEL_VERIFY_MAGIC;
     __DSB();
 }
 
@@ -75,7 +116,20 @@ static void station_log_init(void)
         if(station_valid(a))g_watchdog_station_reset.before_reset=*a;
         if(station_valid(&s_station_log->first_fault))
             g_watchdog_station_reset.first_fault=s_station_log->first_fault;
+        if(s_station_log->nav_health.magic==WATCHDOG_NAV_HEALTH_MAGIC &&
+           s_station_log->nav_health.checksum==watchdog_checksum(
+               (const volatile uint8_t *)s_station_log->nav_health.values,sizeof(s_station_log->nav_health.values))) {
+            uint32_t i;
+            for(i=0U;i<WATCHDOG_NAV_HEALTH_WORDS;i++)
+                g_watchdog_nav_health_before_reset[i]=s_station_log->nav_health.values[i];
+        }
+        if(s_station_log->wheel_verify.magic==WATCHDOG_WHEEL_VERIFY_MAGIC &&
+           s_station_log->wheel_verify.checksum==watchdog_checksum(
+               (const volatile uint8_t *)&s_station_log->wheel_verify.sample,sizeof(WatchdogWheelVerify)))
+            g_watchdog_wheel_verify_before_reset=s_station_log->wheel_verify.sample;
     }
+    s_station_log->wheel_verify.magic=0U;
+    s_station_log->nav_health.magic=0U;
     s_station_log->rolling[0].magic=0U;
     s_station_log->rolling[1].magic=0U;
     s_station_log->first_fault.magic=0U;

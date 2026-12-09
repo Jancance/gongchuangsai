@@ -12,6 +12,7 @@
 #include "power.h"
 #if APP_ZONE2_NAV_ENABLE
 #include "fusion_motion.h"
+#include "watchdog.h"
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
 #include "region_dispatch.h"
 #endif
@@ -811,6 +812,7 @@ typedef struct {
     uint32_t pending, stop_failure, stop_failure_io, stop_failure_address;
     uint32_t requested_stop; /* Explicit STOP is not a missing navigation zero batch. */
     uint32_t feedback_cursor, status_cursor, quiet_seen, quiet_ms[4];
+    uint32_t continued_after_stop, station_departure;
     uint32_t wheel_renewed_mask, wheel_retry;
     uint32_t quiet_count[4], quiet_sign[4];
     uint32_t committed_zero, batch_start_ms, batch_due_ms, next_phase, can_normal;
@@ -1976,13 +1978,17 @@ uint32_t ChassisAuto_Zone2Disarm(void)
     return idle;
 }
 
-uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
+static uint32_t Auto_Zone2Begin(uint32_t run_id,uint32_t expected_session,uint32_t station_departure)
 {
-    uint32_t accepted=0U;
+    uint32_t accepted=0U,continued_after_stop=0U;
     PowerCommandStatus power;
     taskENTER_CRITICAL();
+#if APP_TEST_MODE == 3U
+    continued_after_stop=s_sequence_continue;
+#endif
     Power_ReadCommandStatus(&power);
-    if (run_id && run_id==s_nav.report.run_id && expected_session==g_chassis_auto_session &&
+    if ((!station_departure || continued_after_stop) &&
+        run_id && run_id==s_nav.report.run_id && expected_session==g_chassis_auto_session &&
         power.active && s_nav.report.power_epoch==power.enable_count &&
 #if APP_SPEED_TRIAL160
         s_nav.report.options_mask==ZONE2_FULL_MASK &&
@@ -1990,6 +1996,8 @@ uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
         Auto_NavFeedbackReady(Auto_NavNow()) && CAN1_EmmSettingsConfirmed() &&
         Auto_BeginPreparedBasicLocked(0U,NULL)) {
         s_nav.report.session=g_chassis_auto_session;
+        s_nav.continued_after_stop=continued_after_stop;
+        s_nav.station_departure=station_departure;
 #if defined(ZONE2_CONFIRM_STALL)
         s_nav.stall_confirmed=0U;
 #endif
@@ -2002,6 +2010,16 @@ uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
     }
     taskEXIT_CRITICAL();
     return accepted;
+}
+
+uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
+{
+    return Auto_Zone2Begin(run_id,expected_session,0U);
+}
+
+uint32_t ChassisAuto_Zone2BeginStationDeparture(uint32_t run_id,uint32_t expected_session)
+{
+    return Auto_Zone2Begin(run_id,expected_session,1U);
 }
 
 uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session)
@@ -2044,7 +2062,8 @@ static uint32_t Auto_NavSubmit(uint32_t run_id,uint32_t session,uint32_t generat
         (!exact_time || (batch_ms==s_nav.report.next_batch_ms && delay>0U && delay<=8U*ZONE2_SLOT_MS)) &&
         power.active && power.enable_count==s_nav.report.power_epoch && !s_nav.pending &&
         (g_chassis_auto_state==CHASSIS_AUTO_START || g_chassis_auto_state==CHASSIS_AUTO_RUN) &&
-        generation==s_nav.report.ack_generation+1U && (s_nav.report.ack_generation || zero)) {
+        generation==s_nav.report.ack_generation+1U &&
+        (s_nav.report.ack_generation || zero || s_nav.station_departure)) {
         for (i=0U;i<4U;i++) s_nav.commands[i]=commands[i];
         s_nav.report.attempt_generation=generation;
 #if APP_SPEED_TRIAL160
@@ -2221,6 +2240,33 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
     taskEXIT_CRITICAL();
 }
 
+static void Auto_NavCutOnWheelVerifyLocked(uint32_t check,uint32_t address,uint32_t io)
+{
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+    WatchdogWheelVerify sample;
+    uint32_t i;
+
+    sample.tick_ms=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;
+    sample.session=g_chassis_auto_session;
+    sample.state=g_chassis_auto_state;
+    sample.check=check;
+    sample.address=address;
+    sample.io_result=io;
+    sample.status_mask=s_status_valid;
+    sample.speed_mask=s_speed_valid;
+    for(i=0U;i<4U;i++) {
+        sample.status[i]=s_status[i];
+        sample.rpm[i]=g_chassis_auto_driver_rpm[i];
+    }
+    Watchdog_RecordWheelVerify(&sample);
+#else
+    (void)check;
+    (void)address;
+    (void)io;
+#endif
+    Auto_CutLocked(1U);
+}
+
 /* Preparation can use the old enable/disable transaction and its pre-enable check.
  * No normal movement is in progress; a missed absolute slot is still discarded. */
 static void Auto_NavPrepare(uint32_t state,uint32_t session,uint32_t epoch)
@@ -2237,7 +2283,7 @@ static void Auto_NavPrepare(uint32_t state,uint32_t session,uint32_t epoch)
         g_chassis_auto_active && state==g_chassis_auto_state) {
         now=xTaskGetTickCount();
         g_chassis_auto_last_address=i+1U; g_chassis_auto_io_result=result;
-        if (result!=1U) Auto_CutLocked(1U);
+        if (result!=1U) Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_COMMAND,i+1U,result);
         else if (++s_motor_index==4U)
             Auto_EnterLocked(state==CHASSIS_AUTO_ENABLE ? CHASSIS_AUTO_VERIFY_ON : CHASSIS_AUTO_VERIFY_OFF,now);
     }
@@ -2421,8 +2467,13 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
         uint32_t on=(state==CHASSIS_AUTO_VERIFY_ON);
         if (Auto_AllStatusSinceLocked(now) && (!on || Auto_AllSpeedSinceLocked(now))) {
             for (i=0U;i<4U;i++) if ((s_status[i]&0x0DU)!=on) break;
-            if (i<4U || (on && !Auto_ZeroSpeedLocked())) Auto_CutLocked(1U);
-            else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);
+            if (i<4U)
+                Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_STATUS,i+1U,0U);
+            /* A continued session already passed STOP and encoder hold. */
+            else if (on && !s_nav.continued_after_stop && !Auto_ZeroSpeedLocked()) {
+                for (i=0U;i<4U;i++) if (g_chassis_auto_driver_rpm[i]!=0.0f) break;
+                Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_ZERO_SPEED,i+1U,0U);
+            } else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);
         }
     }
     if (g_chassis_auto_cut_vm) { taskEXIT_CRITICAL(); return; }

@@ -111,7 +111,13 @@ uint32_t SPF_GroupBegin(SPF_Group *g,const SPF_Command *c,const SPF_GroupIO *io,
   c->carrier_yaw_arrival>1U || c->storage_return>1U ||
   (c->carrier_yaw_arrival && (c->storage_return || !(c->axes_mask&SPF_DM))) ||
   (c->storage_return && c->kind!=SPF_CMD_STAGE3_STORAGE_EXIT) ||
-  (c->lift_limit_pulses && c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES) ||
+  (c->lift_limit_pulses && c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES &&
+   !(c->lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES &&
+     ((c->kind==SPF_CMD_PICK && (c->axes_mask&(SPF_EXT|SPF_LIFT))==(SPF_EXT|SPF_LIFT) &&
+       (c->goal.lift_pulses==29700.0f || c->goal.lift_pulses==33700.0f)) ||
+      (c->kind==SPF_CMD_TRANSFER && (c->axes_mask&(SPF_DM|SPF_LIFT))==(SPF_DM|SPF_LIFT) &&
+       c->carrier_yaw_arrival && c->goal.extension_mm==0.0f &&
+       c->goal.lift_pulses==(float)SOURCE_RETURN_PULSES)))) ||
   !pose_valid_limit(&c->goal,c->lift_limit_pulses?c->lift_limit_pulses:SPF_MAX_LIFT_PULSES) ||
   (c->dm_deg_s!=SPF_DM_DEG_S &&
    !(c->kind==SPF_CMD_STAGE3_STORAGE_EXIT && c->dm_deg_s==SPF_STORAGE_RETURN_DM_DEG_S) &&

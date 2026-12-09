@@ -1,0 +1,300 @@
+--- a/CHASSIS/USER/app_zone2.c
++++ b/CHASSIS/USER/app_zone2.c
+@@ -48,6 +48,7 @@
+ #define ZONE2_SECTION_PROGRESS_MS 2000U
+ #define ZONE2_SECTION_PROGRESS_STEP 0.2f
+ #define ZONE2_SECTION_POSITION_MM 2.5f
++#define ZONE2_LINE_ZERO_WHEEL_AGE_MS 130U
+ #define ZONE2_NEXT_TURN_CARRY_DEG 2.0f
+ #define ZONE2_RADAR_STATION_HEADING_DEG 1.0f
+ #define ZONE2_SECTION_HEADING_DEG (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)
+@@ -103,6 +104,7 @@
+ static Zone2MotionReference s_trajectory;
+ static FusionMotionVector s_correction, s_proposed;
+ static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
++static uint32_t s_line_zero_ack_ms, s_line_zero_pending;
+ static uint8_t s_second_turn_released;
+ static uint8_t s_rolling_turn_tail;
+ static uint32_t s_endpoint_recovery;
+@@ -1016,6 +1018,29 @@
+         s_trajectory.sections[section].rolling_turn_exit==ZONE2_RADAR_STATIONARY_TURN;
+ }
+ 
++static uint32_t line_before_stationary_radar_turn(void)
++{
++    const Zone2MotionSection *line=&s_trajectory.sections[s_section];
++    uint32_t kind;
++    if(!s_schedule.route.visited_mask || s_endpoint_recovery || line->terminal ||
++       !line->span_count || !stationary_radar_turn(s_section+1U) ||
++       s_trajectory.sections[s_section+1U].terminal) return 0U;
++    kind=s_trajectory.spans[line->first_span+line->span_count-1U].kind;
++    return kind==SPAN_LINE || kind==SPAN_S_LINE;
++}
++
++static uint32_t line_zero_wheels_observed(const ChassisZone2CanStatus *can,uint32_t now)
++{
++    uint32_t i;
++    if(can->position_mask!=0x0FU) return 0U;
++    /* Command 4 completes in phase 6. Genuine wheel reads use phases 1/3/5
++     * and complete within their own slots. */
++    for(i=0U;i<4U;i++)
++        if(can->wheel_decirpm[i] || !newer(can->wheel_ms[i],s_line_zero_ack_ms) ||
++           now-can->wheel_ms[i]>ZONE2_LINE_ZERO_WHEEL_AGE_MS) return 0U;
++    return 1U;
++}
++
+ static uint32_t return_pose_inside(const FusionObservation *pose)
+ {
+     const float budget=s_config.position_budget_mm;
+@@ -1083,7 +1108,7 @@
+     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
+     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
+     float turn_target,previous_turn;
+-    uint32_t i,turn,return_capture,roll,waiting_first_turn=0U;
++    uint32_t i,turn,return_capture,roll,xy_only,waiting_first_turn=0U;
+     uint32_t stationary=stationary_radar_turn(s_section);
+     const uint32_t fresh_turn=newer(s_live_heading_angle_ms,s_section_ms) &&
+         newer(s_live_heading_rate_ms,s_section_ms);
+@@ -1125,7 +1150,28 @@
+     }
+     in.measured=(FusionMotionVector){pose->position.x_mm,pose->position.y_mm,pose->heading_deg*ZONE2_DEG_TO_RAD};
+     in.committed=s_correction;
+-    turn=Zone2MotionReference_TurnTargets(&s_trajectory,s_section,next,&turn_target,&previous_turn);
++    xy_only=sample>=end && (int32_t)(pose->now_ms-s_section_ms)>=end &&
++        line_before_stationary_radar_turn();
++    if(xy_only) {
++        if(hypotf(in.reference.x-in.measured.x,in.reference.y-in.measured.y)<=
++           s_config.position_budget_mm) {
++            if(!submit_zero(can)) {
++                fail(ZONE2_FAULT_BACKEND);
++                return;
++            }
++            s_generation=can->ack_generation+1U;
++            s_proposed=(FusionMotionVector){0};
++            s_line_zero_pending=1U;
++            g_zone2_reference_status=FUSION_FOLLOW;
++            g_zone2_phase=ZONE2_SECTION_ZERO;
++            return;
++        }
++        /* Keep bounded position feedback while dropping the old yaw target. */
++        in.direct_yaw_enabled=1U;
++        in.direct_measured_yaw_rad=s_live_map_heading_deg*ZONE2_DEG_TO_RAD;
++        next=end;
++    }
++    turn=xy_only?0U:Zone2MotionReference_TurnTargets(&s_trajectory,s_section,next,&turn_target,&previous_turn);
+     if(turn && turn_target!=previous_turn && !s_second_turn_released) {
+         /* Both moving blends and their tails have full turning clearance.
+          * Carry a small residual into the second target on schedule. */
+@@ -1136,7 +1182,7 @@
+         } else s_second_turn_released=1U;
+     }
+     if(s_endpoint_recovery) {turn=1U;turn_target=in.reference.yaw;}
+-    if(s_rolling_turn_tail) {
++    if(!xy_only && s_rolling_turn_tail) {
+         const Zone2MotionSpan *line=&s_trajectory.spans[s_trajectory.sections[s_section].first_span];
+         const float target=line->data.line.heading_rad;
+         if(turn_tail_pending(target/ZONE2_DEG_TO_RAD)) {
+@@ -1198,6 +1244,7 @@
+     if(radar_station() &&
+        fabsf(remainderf(in.reference.yaw/ZONE2_DEG_TO_RAD-s_live_map_heading_deg,360.0f))>
+             ZONE2_RADAR_STATION_HEADING_DEG) in.reference_complete=0U;
++    if(xy_only) in.reference_complete=0U;
+     if(return_terminal_section() && in.reference_complete &&
+        (!return_pose_inside(pose) || !measured_quiet(pose)))
+         in.reference_complete=0U;
+@@ -2470,7 +2517,7 @@
+     if (can.ready && (g_zone2_phase==ZONE2_ZERO || g_zone2_phase==ZONE2_TRACK ||
+         g_zone2_phase==ZONE2_SECTION_ZERO)) {
+         float endpoint_error=0.0f;
+-        uint32_t endpoint_ready=0U,station_ready=0U;
++        uint32_t endpoint_ready=0U,station_ready=0U,fast_line=0U;
+ #if !APP_ZONE2_MISSION_ENABLE
+         uint32_t stalled=0U;
+ #endif
+@@ -2494,8 +2541,20 @@
+                  s_trajectory.sections[s_section].span_count==1U &&
+                  s_trajectory.spans[s_trajectory.sections[s_section].first_span].kind==2U)) {
+                 FusionMotionVector endpoint;
+-                if (!Zone2MotionReference_Sample(&s_trajectory,s_section,duration,&endpoint) ||
+-                    !section_error(&pose,&endpoint,&endpoint_error)) {
++                if (!Zone2MotionReference_Sample(&s_trajectory,s_section,duration,&endpoint)) {
++                    reference_fault(__LINE__);
++                    return;
++                }
++                fast_line=(int32_t)(now-s_section_ms)>=duration &&
++                    line_before_stationary_radar_turn();
++                if(fast_line) {
++                    endpoint_error=hypotf(pose.position.x_mm-endpoint.x,pose.position.y_mm-endpoint.y)/
++                        s_config.position_budget_mm;
++                    if(!(endpoint_error<=FLT_MAX)) {
++                        reference_fault(__LINE__);
++                        return;
++                    }
++                } else if(!section_error(&pose,&endpoint,&endpoint_error)) {
+                     reference_fault(__LINE__);
+                     return;
+                 }
+@@ -2513,8 +2572,26 @@
+ #endif
+             }
+         }
++        if(fast_line && g_zone2_phase==ZONE2_SECTION_ZERO) {
++            if(can.ack_generation!=s_generation || can.ack_mask!=0x0FU ||
++               can.tx_complete_mask!=0x0FU) {
++                fail(ZONE2_FAULT_BACKEND);
++                return;
++            }
++            if(s_line_zero_pending) {
++                s_line_zero_ack_ms=can.reply_ms[3];
++                s_line_zero_pending=0U;
++            }
++            if(endpoint_error>1.0f) {
++                g_zone2_phase=ZONE2_TRACK;
++            } else if(line_zero_wheels_observed(&can,now) &&
++                      quiet_since(&pose,&heading,s_line_zero_ack_ms)) {
++                s_section++;
++                start_section(can.next_batch_ms);
++            }
++        }
+         /* A station STOP has its own measured standstill check after the STOP ACK. */
+-        if ((g_zone2_phase==ZONE2_ZERO || endpoint_ready) && g_zone2_phase!=ZONE2_TRACK &&
++        if (!fast_line && (g_zone2_phase==ZONE2_ZERO || endpoint_ready) && g_zone2_phase!=ZONE2_TRACK &&
+              can.ack_generation && can.ack_mask==0x0FU && can.tx_complete_mask==0x0FU &&
+              (station_ready || (can.zero_confirmed && quiet_since(&pose,&heading,can.zero_ack_ms)))) {
+             if (g_zone2_phase==ZONE2_SECTION_ZERO) {
+--- a/CHASSIS/USER/chassis_auto_test.c
++++ b/CHASSIS/USER/chassis_auto_test.c
+@@ -796,6 +796,9 @@
+ #define ZONE2_STATUS_ONE_MISS_MS 650U
+ #define ZONE2_SLOT_MS 10U
+ #define ZONE2_FULL_MASK 15U
++#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
++#define ZONE2_CONFIRM_STALL 1U
++#endif
+ #if APP_ZONE2_NAV_MOTION_ENABLE
+ #define ZONE2_STOP_QUIET_MS 300U
+ #define ZONE2_WHEEL_QUIET_COUNTS 64U
+@@ -811,8 +814,35 @@
+     uint32_t wheel_renewed_mask, wheel_retry;
+     uint32_t quiet_count[4], quiet_sign[4];
+     uint32_t committed_zero, batch_start_ms, batch_due_ms, next_phase, can_normal;
++#if defined(ZONE2_CONFIRM_STALL)
++    uint32_t stall_confirmed;
++#endif
+ } AutoZone2;
+ static AutoZone2 s_nav;
++
++#if defined(ZONE2_CONFIRM_STALL)
++static uint32_t Auto_NavConfirmStall(void)
++{
++    const uint32_t state=g_chassis_auto_state;
++    return s_nav.report.run_id && s_nav.report.session==g_chassis_auto_session &&
++        ((state>=CHASSIS_AUTO_START && state<=CHASSIS_AUTO_DONE)
++#if APP_TEST_MODE == 3U
++         || (state==CHASSIS_AUTO_IDLE && s_sequence_continue)
++#endif
++        );
++}
++#endif
++
++static uint32_t Auto_NavProtection(uint32_t wheel)
++{
++    const uint32_t flags=s_status[wheel];
++#if defined(ZONE2_CONFIRM_STALL)
++    if(Auto_NavConfirmStall())
++        return !(flags&0x01U) || (flags&0x08U) ||
++            ((flags&0x04U) && (s_nav.stall_confirmed&(1UL<<wheel)));
++#endif
++    return flags&0x0CU;
++}
+ #endif
+ 
+ static void Auto_CheckLocked(TickType_t now)
+@@ -846,6 +876,11 @@
+             ((TickType_t)(now - s_status_tick[i]) > pdMS_TO_TICKS(CHASSIS_AUTO_FRESH_MS)) ||
+             ((TickType_t)(now - s_speed_tick[i]) > pdMS_TO_TICKS(CHASSIS_AUTO_FRESH_MS)))
+         { Auto_CutDetailLocked(3U,2U,0U,i+1U); return; }
++#if defined(ZONE2_CONFIRM_STALL)
++        if (Auto_NavConfirmStall()) {
++            if (Auto_NavProtection(i)) { Auto_CutDetailLocked(2U,0U,0U,i+1U); return; }
++        } else
++#endif
+         if ((s_status[i] & 0x0DU) != 1U) { Auto_CutLocked(2U); return; }
+     }
+     /* v1.12.3: settlement has no total wait deadline. */
+@@ -1819,7 +1854,7 @@
+         uint32_t status_limit=missed==1U ? ZONE2_STATUS_ONE_MISS_MS : ZONE2_STATUS_AGE_MS;
+         if (now-s_nav.report.wheel_ms[i]>wheel_age ||
+             missed>1U || now-s_nav.report.status_ms[i]>status_limit ||
+-            (s_status[i]&0x0CU)) return 0U;
++            Auto_NavProtection(i)) return 0U;
+     }
+     return 1U;
+ }
+@@ -1955,6 +1990,9 @@
+         Auto_NavFeedbackReady(Auto_NavNow()) && CAN1_EmmSettingsConfirmed() &&
+         Auto_BeginPreparedBasicLocked(0U,NULL)) {
+         s_nav.report.session=g_chassis_auto_session;
++#if defined(ZONE2_CONFIRM_STALL)
++        s_nav.stall_confirmed=0U;
++#endif
+         g_chassis_auto_segment=2U;
+         s_nav.report.ack_generation=s_nav.report.attempt_generation=0U;
+         s_nav.report.possible_mask=s_nav.report.ack_mask=s_nav.report.tx_complete_mask=0U;
+@@ -2115,6 +2153,11 @@
+             (is_status ? at : feedback.reply_ms)-slot>CAN1_NAV_COMPLETION_MS))
+             result=CAN1_TIMING_WINDOW;
+         if (result!=1U ||
++#if defined(ZONE2_CONFIRM_STALL)
++            (is_status && Auto_NavConfirmStall() && (s_status_valid&bit) &&
++                (s_nav.report.status_mask&bit) &&
++                !Auto_NavNewer(at,s_nav.report.status_ms[i])) ||
++#endif
+             (!is_status && (!feedback.valid || feedback.address!=i+1U ||
+                 feedback.request_ms-slot>CAN1_NAV_ADMISSION_MS ||
+                 (int32_t)(feedback.reply_ms-feedback.request_ms)<0 ||
+@@ -2136,6 +2179,15 @@
+                 if (!s_nav.wheel_retry) s_nav.feedback_cursor=(i+1U)%4U;
+             }
+         } else if (is_status) {
++#if defined(ZONE2_CONFIRM_STALL)
++            /* Only consecutive, fresh status replies from this wheel confirm a stall. */
++            s_nav.stall_confirmed&=~bit;
++            if (Auto_NavConfirmStall() && (s_status_valid&bit) &&
++                (s_nav.report.status_mask&bit) &&
++                (reply.Data[1]&s_status[i]&0x04U) &&
++                at-s_nav.report.status_ms[i]<=ZONE2_STATUS_ONE_MISS_MS)
++                s_nav.stall_confirmed|=bit;
++#endif
+             s_nav.status_cursor=(i+1U)%4U;
+             s_nav.report.status_miss_streak[i]=0U;
+             s_nav.report.status_mask|=bit;
+@@ -2145,7 +2197,13 @@
+             s_status_tick[i]=at/portTICK_PERIOD_MS;
+             g_can_poll_result[i]=1U; g_can_poll_flags[i]=reply.Data[1];
+             g_can_poll_tick[i]=s_status_tick[i]; g_can_poll_count[i]++;
+-            if (g_chassis_auto_active && (s_status[i]&0x0CU)) Auto_CutLocked(2U);
++            if (g_chassis_auto_active && Auto_NavProtection(i)) {
++#if defined(ZONE2_CONFIRM_STALL)
++                if (Auto_NavConfirmStall()) Auto_CutDetailLocked(2U,0U,result,i+1U);
++                else
++#endif
++                Auto_CutLocked(2U);
++            }
+         } else {
+             s_nav.feedback_cursor=(i+1U)%4U;
+             s_nav.wheel_renewed_mask|=bit;
+@@ -2399,7 +2457,12 @@
+     for (i=0U;i<4U;i++) {
+         status_tick[i]=s_nav.report.status_ms[i]/portTICK_PERIOD_MS;
+         speed_tick[i]=s_nav.report.wheel_ms[i]/portTICK_PERIOD_MS;
+-        if (s_status[i]&0x0CU) protect|=1UL<<i;
++#if defined(ZONE2_CONFIRM_STALL)
++        /* The arming check owns fresh replies after Begin reset s_status_valid. */
++        if ((g_chassis_auto_state!=CHASSIS_AUTO_VERIFY_OFF &&
++             g_chassis_auto_state!=CHASSIS_AUTO_VERIFY_ON) || (s_status_valid&(1UL<<i)))
++#endif
++        if (Auto_NavProtection(i)) protect|=1UL<<i;
+         if (now-s_nav.report.status_ms[i]>CHASSIS_AUTO_FRESH_MS) status&=~(1UL<<i);
+         if (now-s_nav.report.wheel_ms[i]>CHASSIS_AUTO_FRESH_MS) position&=~(1UL<<i);
+     }

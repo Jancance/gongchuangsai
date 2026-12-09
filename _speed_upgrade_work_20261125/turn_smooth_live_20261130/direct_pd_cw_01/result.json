@@ -1,0 +1,71 @@
+{
+  "mode": "explicit_live_request",
+  "port": "COM17",
+  "results": [
+    {
+      "direction": "cw",
+      "runs_per_candidate": 1,
+      "candidate_limit": 1,
+      "results": [
+        {
+          "kp_milli": 2250,
+          "kd_milli": 1000,
+          "status": "lock_or_terminal_evidence_missing",
+          "evidence": {
+            "complete": false,
+            "parameter_locked": false,
+            "identity": "TURN90PD2",
+            "field_mode": 3,
+            "plan": 21,
+            "locked_milli": null,
+            "locked_d_milli": null,
+            "backend_state": 10,
+            "backend_result": 2,
+            "backend_active": 0,
+            "stop_mask": 0,
+            "feedback_rpm": [
+              42.0,
+              46.0,
+              52.0,
+              0.0
+            ],
+            "trip": 5,
+            "cause": 2,
+            "stop_confirmed": false,
+            "motion_start_tick": 63743,
+            "motion_stable_tick": null,
+            "motion_start_delay_ms": 1913,
+            "motion_to_target_ms": null,
+            "motion_to_stable_ms": null,
+            "motion_to_terminal_ms": 2613,
+            "motion_target_ms": 750,
+            "motion_target_met": false,
+            "peak_abs_rate_dps": 129.821,
+            "error": "telemetry fault or stale heading"
+          }
+        }
+      ],
+      "best_in_this_batch_only": null
+    }
+  ],
+  "initial_profile": {
+    "identity": "TURN90PD2",
+    "field_mode": 3,
+    "integrated_enable": 0,
+    "stage1_enable": 0,
+    "test_mode": 3,
+    "turn90_active": 1,
+    "max_rpm": 172,
+    "rpm_to_raw": 1,
+    "plan": 21,
+    "staged_milli": 2250,
+    "locked_milli": 2250,
+    "staged_d_milli": 1000,
+    "locked_d_milli": 1000,
+    "tmq_seq": 612,
+    "tmq_tick": 61110,
+    "backend_session": 0,
+    "remote_state": 0,
+    "combined_state": 0
+  }
+}

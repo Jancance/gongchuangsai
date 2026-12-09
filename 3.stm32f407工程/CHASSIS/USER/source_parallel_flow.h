@@ -7,6 +7,7 @@
  * One batch means parallel axes, not a list of single-axis rows. */
 /* Aligned to the already measured source commissioning target. */
 #define SPF_MAX_LIFT_PULSES 29700U
+#define SPF_SOURCE_TASK_MAX_LIFT_PULSES 33700U
 #define SPF_STAGE3_MAX_LIFT_PULSES 82000U
 #define SPF_CARRIER_EXTRA_DOWN_PULSES 4000U /* User carrier release: 10mm at 400p/mm. */
 #define SPF_STAGE3_EXT_RPM VEHICLE_EXTENSION_RPM

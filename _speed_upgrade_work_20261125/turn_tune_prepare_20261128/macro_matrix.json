@@ -1,0 +1,58 @@
+{
+  "kind": "static macro expression evaluation; no compile/preprocess/build",
+  "head": "31fa7832c771ce358ce097274a5bc61fa3f4ae59",
+  "default_current_and_head_mapping_same": true,
+  "head_field_selection": "VEHICLE_FIELD_MODE_NO_RADAR",
+  "current_field_selection": "VEHICLE_FIELD_MODE_NO_RADAR",
+  "head_turn_brake_macro": "(APP_TURN_BRAKE_TRIAL_ENABLE && APP_ROUTE_USE_CUSTOM && APP_IS_DEBUG && (APP_TEST_MODE == 3U))",
+  "current_turn_brake_macro": "(APP_TURN_BRAKE_TRIAL_ENABLE && APP_ROUTE_USE_CUSTOM && APP_IS_DEBUG && (APP_TEST_MODE == 3U))",
+  "perimeter_trial_macro": "(APP_TURN_TUNE_ACTIVE ? 0U : 1U)",
+  "current_vehicle_stage1_default": 1,
+  "default_no_radar_mode": {
+    "field_mode": 0,
+    "turn_tune_enable": 0,
+    "integrated_enable": 1,
+    "stage1_enable": 1,
+    "baseline40_active": false,
+    "turn_tune_active": false,
+    "turn90_active": false,
+    "turn_brake_trial_active": true,
+    "perimeter_trial_active": true
+  },
+  "isolated_candidate_override_only": {
+    "field_mode": 3,
+    "turn_tune_enable": 1,
+    "integrated_enable": 0,
+    "stage1_enable": 0,
+    "baseline40_active": false,
+    "turn_tune_active": true,
+    "turn90_active": true,
+    "turn_brake_trial_active": true,
+    "perimeter_trial_active": false
+  },
+  "candidate_overrides": {
+    "VEHICLE_FIELD_MODE": 3,
+    "VEHICLE_TURN_TUNE_ENABLE": 1,
+    "VEHICLE_INTEGRATED_ENABLE": 0,
+    "VEHICLE_STAGE1_ENABLE": 0,
+    "APP_ENTRY_DEBUG": 1,
+    "APP_DEBUG_MODE": 3,
+    "APP_ROUTE_USE_CUSTOM": 1
+  },
+  "source_sha256": {
+    "3.stm32f407\u5de5\u7a0b/USER/vehicle_parameters.h": "71ce963185df8e1940ba4961734dc05e7efd6ec62b2fcf56645873b0f0e3d413",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/vehicle_tuning.h": "bc692eb0bf6d3c7f55c45e3b28ec0e81eb1e41f77db9120a7ce1549c16dcbb37",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/app_config.h": "915f3e875038fa9d62ee9438f326c5f6513a49bc538fe7250dfc811876ca26d4",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/route_config.h": "16dee874e83e51394042eb60f4b6ce357a55eea6efc68c3249f81e07eaf3e9ba",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/app_entry_config.h": "49796035f3243ffd40320244c7e1ef3c63fa6fc81d46c4e57bdfd71243b7fcca",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/app_entry.c": "4df6ad7f9f4f3eb2230a639076a3c67cffc90d1aeaa1f5f531286f54f881444c",
+    "3.stm32f407\u5de5\u7a0b/CHASSIS/USER/app_entry.h": "8781d347e5b594b104e329fc934d792cd666b2aee4e8c60995648374680cc249",
+    "3.stm32f407\u5de5\u7a0b/gongxun-f407.uvprojx": "2c87f7f70878230b933c91db347b60b4a8fbf0a836fd25045280859594ca8587"
+  },
+  "limitations": [
+    "Candidate values are an isolated build override scenario, not the active IDE target or a built AXF.",
+    "Candidate must be built from an isolated project copy with the listed overrides.",
+    "APP_PERIMETER_TRIAL_ACTIVE must evaluate to 0 only in tune candidate; 1 in field0.",
+    "No board, serial port, or build was accessed."
+  ]
+}

@@ -54,8 +54,16 @@ uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2Motio
  * static reference storage. On failure section_count is zero. The modeled
  * time includes 160 ms at interior translation stops; real stops are separate. */
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
-uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
+uint32_t Zone2MotionReference_PrepareRoute(FusionPlan *plan,Zone2MotionReference *reference,
     Zone2NavRoute *route);
+enum {
+    ZONE2_ASTAR_SWEEP_LINE=1U, ZONE2_ASTAR_SWEEP_TURN=2U,
+    ZONE2_ASTAR_SWEEP_YAW_TAIL=4U, ZONE2_ASTAR_SWEEP_ENTRY=8U
+};
+/* Last successful A* reference prepared with a sweep rejection. */
+extern volatile uint32_t g_zone2_astar_sweep_fallback_run_id;
+extern volatile uint32_t g_zone2_astar_sweep_fallback_path_id;
+extern volatile uint32_t g_zone2_astar_sweep_fallback_mask;
 /* Explicit configured raw-parking return only (node 1, route path 3 or 6).
  * Uses the ordinary real section-end stop/quiet handshake, with no fixed dwell. */
 uint32_t Zone2MotionReference_PrepareWithStop(const FusionPlan *plan,

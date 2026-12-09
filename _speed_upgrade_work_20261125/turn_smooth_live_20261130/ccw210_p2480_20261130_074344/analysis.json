@@ -1,0 +1,25 @@
+{
+  "completed": true,
+  "source_start_yaw_mdeg": 179895,
+  "target_mdeg": -90104,
+  "final_yaw_mdeg": -90906,
+  "final_remaining_deg": 0.802,
+  "nearest_remaining_deg": 0.242,
+  "host_start_to_motion_s": 1.953,
+  "motion_to_target_ms": 1204,
+  "first_window_to_stop_ms": 500,
+  "zero_to_done_ms": 1500,
+  "peak_body_dps": 233.52,
+  "peak_wheel_rpm": [
+    133.0,
+    204.0,
+    172.0,
+    57.0
+  ],
+  "last_idle": true,
+  "first_done_remaining_deg": 0.258,
+  "post_completion_retreat_deg": 0.544,
+  "peak_post_completion_reverse_dps": -2.685,
+  "vm_at_completion": 0,
+  "pe2_at_completion": 0
+}

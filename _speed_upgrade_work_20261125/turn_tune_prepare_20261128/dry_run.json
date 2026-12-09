@@ -1,0 +1,33 @@
+{
+  "mode": "dry_run_only",
+  "port_opened": false,
+  "commands_written": false,
+  "directions": [
+    {
+      "direction": "cw",
+      "plan": 21,
+      "candidates_milli": [
+        2000,
+        2250,
+        2500,
+        2750,
+        3000
+      ],
+      "runs_per_candidate": 1
+    },
+    {
+      "direction": "ccw",
+      "plan": 20,
+      "candidates_milli": [
+        2000,
+        2250,
+        2500,
+        2750,
+        3000
+      ],
+      "runs_per_candidate": 1
+    }
+  ],
+  "stop_on_first_set_readback_run_or_rearm_failure": true,
+  "ranking": "best in this tested batch only; no global optimum claim"
+}

@@ -262,6 +262,7 @@ uint32_t ChassisAuto_SpeedTrialPermit(uint8_t address,uint16_t rpm);
 uint32_t ChassisAuto_Zone2Prime(uint32_t run_id);
 uint32_t ChassisAuto_Zone2Disarm(void);
 uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session);
+uint32_t ChassisAuto_Zone2BeginStationDeparture(uint32_t run_id,uint32_t expected_session);
 uint32_t ChassisAuto_Zone2Submit(uint32_t run_id,uint32_t session,uint32_t generation,
     const ChassisMotorCommand commands[4]);
 /* batch_ms must still name the owner's next future phase-zero slot. */

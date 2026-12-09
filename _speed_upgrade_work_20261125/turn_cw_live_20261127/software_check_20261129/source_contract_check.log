@@ -1,0 +1,37 @@
+PASS d0_staged_locked
+PASS d0_default_runtime
+PASS d0_turn_brake_accepts_zero
+PASS d0_reaches_turn_brake
+PASS wireless_pd_numeric_rejected
+PASS pc13_requests_single_start
+PASS key_event_records_post_action_request
+PASS pc13_running_cancel
+PASS normal_done_keeps_vm
+PASS second_press_disable_only
+PASS normal_completion_tick_frame
+PASS key_event_retry_queue
+PASS serial_keepalive_watchdog_not_armed
+PASS done_hold_fault_disables_vm
+PASS fault_path_uses_existing_abort
+PASS wrap-safe elapsed tick arithmetic
+PASS 15/15 source contracts
+{
+  "checks": {
+    "d0_staged_locked": true,
+    "d0_default_runtime": true,
+    "d0_turn_brake_accepts_zero": true,
+    "d0_reaches_turn_brake": true,
+    "wireless_pd_numeric_rejected": true,
+    "pc13_requests_single_start": true,
+    "key_event_records_post_action_request": true,
+    "pc13_running_cancel": true,
+    "normal_done_keeps_vm": true,
+    "second_press_disable_only": true,
+    "normal_completion_tick_frame": true,
+    "key_event_retry_queue": true,
+    "serial_keepalive_watchdog_not_armed": true,
+    "done_hold_fault_disables_vm": true,
+    "fault_path_uses_existing_abort": true
+  },
+  "wrap_elapsed_ms": 750
+}

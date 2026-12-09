@@ -52,6 +52,8 @@
 #define ZONE2_LINE_ZERO_WHEEL_AGE_MS 130U
 #define ZONE2_NEXT_TURN_CARRY_DEG 2.0f
 #define ZONE2_RADAR_STATION_HEADING_DEG 1.0f
+#define ZONE2_STATION_HANDOFF (APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_LOCAL_ASTAR && \
+    APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY)
 #define ZONE2_SECTION_HEADING_DEG (FUSION_MOTION_HEADING_TOLERANCE_DEG+FUSION_MOTION_HEADING_ROUNDOFF_DEG)
 #if APP_ZONE2_MISSION_ENABLE
 #define ZONE2_TASK_DISPLAY_ATTEMPTS 2U
@@ -106,7 +108,7 @@ static FusionMotionVector s_correction, s_proposed;
 static uint32_t s_section, s_section_ms, s_generation, s_station_stop;
 static uint32_t s_line_zero_ack_ms, s_line_zero_pending;
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_LOCAL_ASTAR && !APP_MOTOR_OFFLINE_ONLY
-enum { STATION_TRIM_ENTRY, STATION_TRIM_ZERO, STATION_TRIM_YAW, STATION_TRIM_XY };
+enum { STATION_TRIM_ENTRY, STATION_TRIM_ZERO, STATION_TRIM_YAW, STATION_TRIM_SETTLED };
 static uint32_t s_station_trim_phase;
 #endif
 static uint8_t s_second_turn_released;
@@ -238,6 +240,7 @@ volatile struct {
 } g_zone2_mission_trace;
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static uint8_t s_qr_retried;
+static uint32_t s_qr_window_open,s_qr_window_ms;
 volatile uint32_t g_zone2_qr_cross_ms[2];
 volatile float g_zone2_qr_cross_y_mm[2],g_zone2_qr_cross_speed_mm_s[2];
 #endif
@@ -264,15 +267,25 @@ static struct {
     uint32_t restoring,started_ms,stop_ms,ready_ms,zero_generation;
     uint32_t stream,closing,observed_ms;
     int16_t last_raw[4];
-    volatile uint32_t source_heading_ready;
+    volatile uint32_t heading_ready;
     uint32_t source_yaw_correction;
 } s_station_body;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+static struct {
+    uint32_t tick,session,ticket,yaw_only,vision_ms;
+    int32_t right_decimm,forward_decimm,yaw_centideg;
+    int16_t command_raw[4],measured_decirpm[4];
+} s_station_sample;
+#endif
 static struct {
  uint32_t ticket,vision_run,vision_pose,vision_sequence,observation_ms,translation_epoch;
  uint32_t anchor_sequence,request_ms;FusionPoint aligned;
 } s_station_fixed;
 static uint32_t s_station_translation_epoch;
 static uint32_t s_station_incoming;
+#if APP_ZONE2_NAV_MOTION_ENABLE
+static uint32_t s_station_departure_pending;
+#endif
 volatile uint32_t g_zone2_preparation_ms;
 volatile float g_zone2_station_remaining_mm;
 volatile uint32_t g_zone2_approach_ms,g_zone2_vision_handoff_ms,g_zone2_vision_handoff_session;
@@ -334,6 +347,12 @@ static void station_vision_fault(uint32_t reason,const ChassisZone2CanStatus *ca
 
 static uint32_t now_ms(void);
 
+static uint32_t station_observation_fresh(uint32_t observed_ms,uint32_t now)
+{
+    return (int32_t)(observed_ms-s_station_body.ready_ms)>0 &&
+        (int32_t)(now-observed_ms)>=0 && now-observed_ms<=ZONE2_POSE_MS;
+}
+
 static uint32_t station_vision_stream(uint32_t ticket,uint32_t pose,uint32_t frame,
     uint32_t observed_ms,uint32_t request,uint32_t direction,float amount,float right_mm)
 {
@@ -341,16 +360,13 @@ static uint32_t station_vision_stream(uint32_t ticket,uint32_t pose,uint32_t fra
     taskENTER_CRITICAL();
     if (ticket && ticket==s_mission.station.ticket &&
         (g_zone2_phase==ZONE2_STATION_WAIT && !s_station_incoming) &&
-        !s_mission.station_result && pose && frame &&
-        (s_mission.station.kind!=APP_ZONE2_SOURCE ||
-         ((int32_t)(now-observed_ms)>=0 && now-observed_ms<=ZONE2_POSE_MS)) &&
+        !s_mission.station_result && s_station_body.heading_ready && pose && frame &&
+        station_observation_fresh(observed_ms,now) &&
         (!s_station_body.closing || s_station_body.phase==STATION_BODY_TRACK) &&
         /* The source vision protocol supplies a circular target, with no yaw cue. */
         (request==2U || request==STATION_VISION_XY || request==7U) &&
         (pose!=s_station_vision_last_pose || (int32_t)(frame-s_station_vision_last_frame)>0)) {
-        const uint32_t idle_close=request==7U && s_station_body.phase==STATION_BODY_IDLE &&
-            (s_mission.station.kind!=APP_ZONE2_SOURCE || s_station_body.source_heading_ready) &&
-            !s_station_incoming && (int32_t)(observed_ms-s_station_body.ready_ms)>0;
+        const uint32_t idle_close=request==7U && s_station_body.phase==STATION_BODY_IDLE;
         const uint32_t same_pose=pose==s_station_vision_last_pose;
         s_station_vision_last_pose=pose;
         s_station_vision_last_frame=frame;
@@ -540,6 +556,37 @@ void AppZone2_StatusTelemetry(void)
 #endif
     taskEXIT_CRITICAL();
 
+    {
+        static uint32_t sent_tick,sent_ms;
+        uint32_t tick,session,ticket,yaw_only,vision_ms;
+        int32_t right,forward,error;
+        int16_t command[4],feedback[4];
+        taskENTER_CRITICAL();
+        tick=s_station_sample.tick;
+        session=s_station_sample.session;
+        ticket=s_station_sample.ticket;
+        yaw_only=s_station_sample.yaw_only;
+        vision_ms=s_station_sample.vision_ms;
+        right=s_station_sample.right_decimm;
+        forward=s_station_sample.forward_decimm;
+        error=s_station_sample.yaw_centideg;
+        memcpy(command,s_station_sample.command_raw,sizeof(command));
+        memcpy(feedback,s_station_sample.measured_decirpm,sizeof(feedback));
+        taskEXIT_CRITICAL();
+        if(tick && tick!=sent_tick && now-sent_ms>=200U) {
+            length=snprintf(frame,sizeof(frame),
+                "SA1,%lu,%lu,%lu,%lu,%lu,%ld,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d\r\n",
+                (unsigned long)tick,(unsigned long)session,(unsigned long)ticket,
+                (unsigned long)yaw_only,(unsigned long)vision_ms,
+                (long)right,(long)forward,(long)error,
+                command[0],command[1],command[2],command[3],
+                feedback[0],feedback[1],feedback[2],feedback[3]);
+            if(length>0 && (uint32_t)length<sizeof(frame) && App_DebugSendString(frame)) {
+                sent_tick=tick;sent_ms=now;return;
+            }
+        }
+    }
+
     length=snprintf(frame,sizeof(frame),
         "Z2,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%lu,%ld,%ld,%ld\r\n",
         (unsigned long)now,(unsigned long)zone,(unsigned long)phase,(unsigned long)schedule,
@@ -560,13 +607,18 @@ static uint32_t newer(uint32_t stamp,uint32_t anchor)
 #if APP_ZONE2_MISSION_ENABLE
 extern TaskHandle_t g_zone2_display_task;
 
-/* The caller holds the mission critical section. */
 void AppZone2_OfferTaskCode(const char *code,uint32_t first_ms,uint32_t last_ms)
 {
     uint32_t queued=0U;
     if (!FieldMap_TaskCodeValid(code) || (int32_t)(last_ms-first_ms)<0) return;
     taskENTER_CRITICAL();
-    /* The first valid scanner frame belongs to this boot. */
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    /* Use the first received byte so a queued pre-window frame cannot qualify. */
+    if (!s_qr_window_open || (int32_t)(first_ms-s_qr_window_ms)<0) {
+        taskEXIT_CRITICAL();
+        return;
+    }
+#endif
     if (!s_mission.task_code[0]) {
         memcpy(s_mission.task_code,code,sizeof(s_mission.task_code));
 #if APP_ZONE2_RADAR_NAV_ENABLE
@@ -668,7 +720,7 @@ uint32_t AppZone2_StationApproaching(void)
 uint32_t AppZone2_SourceHeadingReady(void)
 {
     return s_mission.station.kind==APP_ZONE2_SOURCE &&
-        s_station_body.source_heading_ready;
+        s_station_body.heading_ready;
 }
 
 static uint8_t station_receipts(uint8_t kind)
@@ -759,19 +811,24 @@ uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action act
 uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  uint32_t vision_pose,uint32_t vision_sequence,uint32_t observation_ms)
 {
- AppMapPose map;uint32_t accepted=0U,now=now_ms();
+ AppMapPose map;AppHeadingSource heading;
+ uint32_t accepted=0U,now;
  AppOdometry_ReadMap(&map);
+ if(!App_HeadingSourceRead(&heading))return 0U;
+ now=now_ms();
  taskENTER_CRITICAL();
  if(g_zone2_phase==ZONE2_STATION_WAIT && ticket && ticket==s_mission.station.ticket &&
     !s_mission.station_result &&
-    (s_mission.station.kind!=APP_ZONE2_SOURCE || s_station_body.source_heading_ready) &&
+    s_station_body.heading_ready &&
     !s_station_incoming && vision_run && vision_pose && vision_sequence &&
-    (int32_t)(now-observation_ms)>=0 && (int32_t)(observation_ms-s_station_body.ready_ms)>0 &&
+    station_observation_fresh(observation_ms,now) &&
     !SourceBodyStep_Busy() && !g_source_body_step_request &&
     map.run_id==s_schedule.run_id && map.start_id==s_schedule.start_id &&
     map.state==APP_MAP_TRACKING && map.based && map.pose.valid && !map.pose.local_origin &&
     !map.pose.continuity_lost && !map.pose.reasons && now-map.pose.sample_ms<=ZONE2_POSE_MS &&
-    fabsf(remainderf(map.pose.heading_deg-s_station_body.nominal_yaw,360.0f))<=2.0f) {
+    fabsf(heading.rate_dps)<=s_config.stop_omega_deg_s &&
+    fabsf(remainderf(heading.yaw_deg+map.heading_offset_deg-s_station_body.nominal_yaw,360.0f))
+        <=ZONE2_RADAR_STATION_HEADING_DEG) {
   s_station_fixed.ticket=ticket;s_station_fixed.vision_run=vision_run;
   s_station_fixed.vision_pose=vision_pose;s_station_fixed.vision_sequence=vision_sequence;
   s_station_fixed.observation_ms=observation_ms;s_station_fixed.translation_epoch=s_station_translation_epoch;
@@ -859,6 +916,9 @@ static uint32_t healthy(uint32_t caller)
   g_zone2_health_first[30]=s_station_incoming;
   g_zone2_health_first[31]=g_startup_axes_state;
   g_zone2_health_first[0]=1U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+  Watchdog_RecordNavHealth(g_zone2_health_first);
+#endif
  }
  taskEXIT_CRITICAL();
  return mask==0U;
@@ -900,6 +960,9 @@ static void fail_at(Zone2Fault reason,uint32_t reference_line)
     }
     if (!APP_ZONE2_CHASSIS_ONLY) (void)RegionDispatch_StopActive();
     g_zone2_mission_trace.failure_ms=now_ms();
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    s_qr_window_open=0U;
+#endif
     g_zone2_phase=ZONE2_FAILED;
     taskEXIT_CRITICAL();
 #endif
@@ -1044,6 +1107,24 @@ static void start_section(uint32_t batch_ms)
     g_zone2_phase=ZONE2_TRACK;
 }
 
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+static uint32_t qr_stop_waits_for_code(void)
+{
+    const Zone2NavRoute *route=&s_schedule.route;
+    const Zone2MotionSection *section=&s_trajectory.sections[s_section];
+    const Zone2MotionSpan *last;
+    FusionPoint scan;
+    if(s_schedule.qr_returning) return section->terminal && !scan_has_code();
+    if(!route->qr_stop || !route->qr_edge || route->qr_edge>=route->reference.count ||
+       !section->span_count) return 0U;
+    last=&s_trajectory.spans[section->first_span+section->span_count-1U];
+    scan=route->reference.points[route->qr_edge];
+    return (last->kind==SPAN_LINE || last->kind==SPAN_S_LINE) &&
+        last->data.line.to.x_mm==scan.x_mm && last->data.line.to.y_mm==scan.y_mm &&
+        !scan_has_code();
+}
+#endif
+
 static uint32_t turn_heading_in_band(float target_deg,float tolerance_deg)
 {
     return fabsf(remainderf(target_deg-s_live_map_heading_deg,360.0f))<=tolerance_deg &&
@@ -1066,6 +1147,27 @@ static uint32_t radar_station(void)
     return s_schedule.route.visited_mask && s_trajectory.sections[s_section].terminal &&
         !return_terminal_section();
 }
+
+#if ZONE2_STATION_HANDOFF
+static uint32_t station_uses_visual_handoff(void)
+{
+    const uint32_t finished=s_schedule.leg+s_schedule.route.completed_legs;
+    return radar_station() && !s_schedule.qr_returning && finished>=2U && finished<=7U;
+}
+
+static uint32_t station_step_clear(FusionPoint from,FusionPoint target,
+    float from_yaw,float target_yaw,float travel_reserve_mm);
+
+static uint32_t station_terminal_clear(const FusionObservation *pose,
+    const FusionMotionVector *endpoint)
+{
+    /* Reuse the single visual-step cap as a conservative handoff distance.
+     * Check the complete yaw sweep at the actual center without chasing map XY. */
+    return hypotf(pose->position.x_mm-endpoint->x,pose->position.y_mm-endpoint->y)<=STATION_STEP_MM &&
+        current_map() && station_step_clear(pose->position,pose->position,
+            s_live_map_heading_deg,endpoint->yaw/ZONE2_DEG_TO_RAD,STATION_SWEEP_RESERVE_MM);
+}
+#endif
 
 static uint32_t stationary_radar_turn(uint32_t section)
 {
@@ -1128,13 +1230,19 @@ static float section_position_tolerance(void)
 {return ZONE2_SECTION_POSITION_MM;}
 static uint32_t section_error(const FusionObservation *pose,const FusionMotionVector *endpoint,float *error)
 {
-    float position=hypotf(pose->position.x_mm-endpoint->x,pose->position.y_mm-endpoint->y);
+    const float position=hypotf(pose->position.x_mm-endpoint->x,pose->position.y_mm-endpoint->y);
     const uint32_t station=radar_station();
-    float heading=(station?s_live_map_heading_deg:pose->heading_deg)-endpoint->yaw/ZONE2_DEG_TO_RAD;
+    const float heading=(station?s_live_map_heading_deg:pose->heading_deg)-endpoint->yaw/ZONE2_DEG_TO_RAD;
     float yaw;
     if (!(position<=FLT_MAX && heading>=-FLT_MAX && heading<=FLT_MAX)) return 0U;
-    yaw=fabsf(remainderf(heading,360.0f));
-    *error=fmaxf(position/section_position_tolerance(),yaw/(station?ZONE2_RADAR_STATION_HEADING_DEG:ZONE2_SECTION_HEADING_DEG));
+    yaw=fabsf(remainderf(heading,360.0f))/(station?ZONE2_RADAR_STATION_HEADING_DEG:ZONE2_SECTION_HEADING_DEG);
+#if ZONE2_STATION_HANDOFF
+    if(station_uses_visual_handoff()) {
+        *error=yaw;
+        return 1U;
+    }
+#endif
+    *error=fmaxf(position/section_position_tolerance(),yaw);
     return 1U;
 }
 
@@ -1168,7 +1276,10 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     int32_t next=(int32_t)(can->next_batch_ms-s_section_ms);
     int32_t end=(int32_t)s_trajectory.sections[s_section].duration_ms;
     float turn_target,previous_turn;
-    uint32_t i,turn,return_capture,roll,xy_only,waiting_first_turn=0U;
+    uint32_t i,turn,return_capture,roll,xy_only,waiting_first_turn=0U,handoff_finish=0U;
+#if ZONE2_STATION_HANDOFF
+    uint32_t visual_handoff;
+#endif
     uint32_t stationary=stationary_radar_turn(s_section);
     const uint32_t fresh_turn=newer(s_live_heading_angle_ms,s_section_ms) &&
         newer(s_live_heading_rate_ms,s_section_ms);
@@ -1300,8 +1411,14 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             ZONE2_SECTION_HEADING_DEG))) in.reference_complete=0U;
     in.capture_complete=sample>=end;
     if(s_endpoint_recovery)in.reference_complete=in.capture_complete=1U;
+#if ZONE2_STATION_HANDOFF
+    visual_handoff=station_uses_visual_handoff();
+#endif
 #if APP_ZONE2_MISSION_ENABLE
     if(!stationary && !in.capture_complete && sample>=end/2 &&
+#if ZONE2_STATION_HANDOFF
+       !visual_handoff &&
+#endif
        (!s_trajectory.sections[s_section].rolling_turn_exit || measured_quiet(pose)) &&
        s_trajectory.sections[s_section].span_count==1U &&
        s_trajectory.spans[s_trajectory.sections[s_section].first_span].kind==2U) {
@@ -1334,9 +1451,14 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         const uint32_t heading_ready=yaw_error<=ZONE2_RADAR_STATION_HEADING_DEG &&
             fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s;
 
+#if ZONE2_STATION_HANDOFF
+        const uint32_t clear=!visual_handoff || station_terminal_clear(pose,&in.reference);
+#else
+        const uint32_t clear=1U;
+#endif
         if(s_station_trim_phase==STATION_TRIM_ENTRY ||
-           (s_station_trim_phase==STATION_TRIM_YAW && (heading_ready || !fresh_turn)) ||
-           (s_station_trim_phase==STATION_TRIM_XY && (!heading_ready || !fresh_turn))) {
+           (s_station_trim_phase==STATION_TRIM_YAW && (heading_ready || !fresh_turn || !clear)) ||
+           (s_station_trim_phase==STATION_TRIM_SETTLED && (!heading_ready || !fresh_turn || !clear))) {
             s_station_trim_phase=STATION_TRIM_ZERO;
             s_line_zero_pending=1U;
         } else if(s_station_trim_phase==STATION_TRIM_ZERO && !s_line_zero_pending &&
@@ -1345,10 +1467,23 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
                   newer(pose->sample_ms,s_line_zero_ack_ms) &&
                   newer(s_live_heading_angle_ms,s_line_zero_ack_ms) &&
                   newer(s_live_heading_rate_ms,s_line_zero_ack_ms) && measured_quiet(pose)) {
-            s_station_trim_phase=heading_ready?STATION_TRIM_XY:STATION_TRIM_YAW;
+            if(!clear) {
+                reference_fault(__LINE__);
+                return;
+            }
+            s_station_trim_phase=heading_ready?STATION_TRIM_SETTLED:STATION_TRIM_YAW;
         }
-        in.stationary_turn=s_station_trim_phase!=STATION_TRIM_XY;
+        in.stationary_turn=s_station_trim_phase!=STATION_TRIM_SETTLED;
         in.station_xy_trim=!in.stationary_turn;
+#if ZONE2_STATION_HANDOFF
+        if(visual_handoff) {
+            /* Once the normal reference ends, only HWT may command a correction. */
+            in.stationary_turn=1U;
+            in.station_xy_trim=0U;
+            handoff_finish=s_station_trim_phase==STATION_TRIM_SETTLED;
+            if(yaw_error<=ZONE2_RADAR_STATION_HEADING_DEG) in.direct_yaw_rad_s=0.0f;
+        }
+#endif
         if(in.stationary_turn) in.reference_complete=0U;
         if(s_station_trim_phase!=STATION_TRIM_YAW) in.direct_yaw_rad_s=0.0f;
     }
@@ -1385,17 +1520,18 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             in.measured.yaw=observed_deg*ZONE2_DEG_TO_RAD;
             in.straight_heading_pd=1U;
         }
-        if(s_schedule.route.visited_mask && (axis==1 || axis==2)) {
+        if(s_schedule.route.visited_mask && axis==2) {
             const float c=cosf(angle),s=sinf(angle);
-            /* Half of the first vehicle trial's residual feedforward. */
+            /* Increase left-strafe forward feedforward only at higher speeds. */
             for(i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
                 const float x=in.slot_to[i].x-in.slot_from[i].x;
                 const float y=in.slot_to[i].y-in.slot_from[i].y;
-                const float forward=x*c+y*s;
-                const float lateral=-x*s+y*c;
-                const float correction=.00125f*fabsf(axis==1?forward:lateral);
-                in.slot_to[i].x+=correction*(axis==1?-s:c);
-                in.slot_to[i].y+=correction*(axis==1?c:s);
+                const float distance=fabsf(-x*s+y*c);
+                const float speed=distance/.08f;
+                const float blend=fminf(1.0f,fmaxf(0.0f,(speed-1000.0f)/400.0f));
+                const float correction=(.00125f+.00075f*blend)*distance;
+                in.slot_to[i].x+=correction*c;
+                in.slot_to[i].y+=correction*s;
             }
         }
         if(fabsf(remainderf(target_deg-observed_deg,360.0f))<=10.0f) {
@@ -1457,7 +1593,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     s_generation=can->ack_generation+1U;
     s_proposed=out.correction;
     g_zone2_reference_status=FUSION_FOLLOW;
-    if (out.finish_requested) g_zone2_phase=ZONE2_SECTION_ZERO;
+    if (out.finish_requested || handoff_finish) g_zone2_phase=ZONE2_SECTION_ZERO;
 }
 
 static void finish_navigation(void)
@@ -1494,17 +1630,27 @@ static void release_to_prepare(const ChassisZone2CanStatus *can)
 #if APP_ZONE2_RADAR_NAV_ENABLE
 static void observe_qr_edge(const FusionObservation *pose)
 {
+    const FusionInput *in=&s_schedule.route.reference;
+    const uint32_t edge=s_schedule.qr_returning?in->count-1U:s_schedule.route.qr_edge;
     FusionPoint before;
     float qr_y,scan_tolerance,in_x,in_y,dx,dyaw;
-    if(!s_schedule.route.qr_edge || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
+    if(!edge || edge>=in->count || s_schedule.phase!=ZONE2_SCHEDULE_ACTIVE ||
        (g_zone2_phase!=ZONE2_TRACK && g_zone2_phase!=ZONE2_SECTION_ZERO))return;
-    before=s_schedule.route.reference.points[s_schedule.route.qr_edge-1U];
-    qr_y=s_schedule.route.reference.points[s_schedule.route.qr_edge].y_mm;
+    before=in->points[edge-1U];
+    qr_y=in->points[edge].y_mm;
     in_x=FIELD_SCAN_X_MM-before.x_mm;
     in_y=qr_y-before.y_mm;
     scan_tolerance=(s_schedule.route.qr_stop || before.y_mm==qr_y || qr_y==FIELD_SCAN_Y_MM)
         ?ZONE2_SECTION_POSITION_MM:0.0f;
     dx=pose->position.x_mm-FIELD_SCAN_X_MM;
+    if(!s_qr_window_open && fabsf(dx)<0.5f*FIELD_GRID_SIZE_MM &&
+       pose->position.y_mm>=qr_y-100.0f && pose->position.y_mm<FIELD_GRID_SIZE_MM) {
+        /* Keep the window open through the leg for scanner decode latency. */
+        taskENTER_CRITICAL();
+        s_qr_window_ms=pose->sample_ms;
+        s_qr_window_open=1U;
+        taskEXIT_CRITICAL();
+    }
     dyaw=remainderf(pose->heading_deg-90.0f,360.0f);
     if(fabsf(dx)<0.5f*FIELD_GRID_SIZE_MM && pose->position.y_mm>=qr_y-scan_tolerance &&
        pose->position.y_mm<FIELD_GRID_SIZE_MM && fabsf(dyaw)<=2.0f) {
@@ -1690,12 +1836,7 @@ static uint32_t station_vision_target(const FusionObservation *pose,const Statio
     heading=pose->heading_deg*ZONE2_DEG_TO_RAD;c=cosf(heading);s=sinf(heading);
     s_station_body.target=(FusionPoint){pose->position.x_mm+forward*c+right*s,
         pose->position.y_mm+forward*s-right*c};
-    /* Camera owns XY only; chassis attitude owns yaw at every station. */
-    {
-        const float yaw_error=remainderf(s_station_body.nominal_yaw-pose->heading_deg,360.0f);
-        s_station_body.target_yaw=pose->heading_deg+
-            fmaxf(-SOURCE_YAW_STEP_DEG,fminf(SOURCE_YAW_STEP_DEG,yaw_error));
-    }
+    s_station_body.target_yaw=pose->heading_deg;
     return station_step_clear(pose->position,s_station_body.target,pose->heading_deg,
         s_station_body.target_yaw,STATION_SWEEP_RESERVE_MM);
 }
@@ -1731,7 +1872,10 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     const float dx=s_station_body.target.x_mm-pose->position.x_mm;
     const float dy=s_station_body.target.y_mm-pose->position.y_mm;
     const float distance=hypotf(dx,dy);
-    const float angle=remainderf(s_station_body.target_yaw-s_live_map_heading_deg,360.0f);
+    const uint32_t yaw_only=visual && s_station_body.source_yaw_correction;
+    const uint32_t xy_only=visual && !yaw_only;
+    const float target_yaw=xy_only?s_live_map_heading_deg:s_station_body.target_yaw;
+    const float angle=remainderf(target_yaw-s_live_map_heading_deg,360.0f);
     const float heading=pose->heading_deg*ZONE2_DEG_TO_RAD;
     const float c=cosf(heading),s=sinf(heading);
     const float mm_s_per_rpm=g_chassis_geometry.wheel_diameter_mm*(180.0f*ZONE2_DEG_TO_RAD/60.0f);
@@ -1744,8 +1888,8 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     const float turn_radius_mm=0.5f*(g_chassis_geometry.track_width_mm+g_chassis_geometry.wheelbase_mm);
     const float yaw_stop_deg=fmaxf(STATION_STOP_DEG,
         quantum_mm/(turn_radius_mm*ZONE2_DEG_TO_RAD));
-    const float gain=distance>position_stop_mm?
-        fminf(visual?2.5f:1.2f,fminf((float)limit*mm_s_per_rpm,brake)/distance):0.0f;
+    const float gain=!yaw_only && distance>position_stop_mm?
+        fminf(visual?(5.0f*0.6667f):1.2f,fminf((float)limit*mm_s_per_rpm,brake)/distance):0.0f;
     const uint32_t source_yaw=s_station_body.source_yaw_correction;
     const float yaw_cap=(source_yaw?SOURCE_YAW_MAX_DEG_S:10.0f)*ZONE2_DEG_TO_RAD;
     ChassisBodyVelocity body={gain*(dx*c+dy*s),gain*(dy*c-dx*s),
@@ -1754,8 +1898,8 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     ChassisWheelSpeeds wheels;
     if (!(distance<=STATION_STEP_MM+STATION_SWEEP_RESERVE_MM && fabsf(angle)<=2.0f*(source_yaw?SOURCE_YAW_STEP_DEG:STATION_STEP_DEG)) ||
         !station_step_clear(pose->position,s_station_body.target,
-            s_live_map_heading_deg,s_station_body.target_yaw,STATION_SWEEP_RESERVE_MM)) return 0U;
-    *at_target=distance<=position_stop_mm && fabsf(angle)<=yaw_stop_deg;
+            s_live_map_heading_deg,target_yaw,STATION_SWEEP_RESERVE_MM)) return 0U;
+    *at_target=(yaw_only || distance<=position_stop_mm) && fabsf(angle)<=yaw_stop_deg;
     if(!Chassis_Inverse(&g_chassis_geometry,&body,(float)limit,&wheels,0))return 0U;
     if(visual && !*at_target) {
         float peak=0.0f;
@@ -1788,7 +1932,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
     uint32_t request=g_source_body_step_request,at_target;
     uint32_t i;
     float amount;
-    StationVision vision;
+    StationVision vision={0};
     const uint32_t source=s_mission.station.kind==APP_ZONE2_SOURCE;
     const uint16_t limit=source?110U:90U,accel=source?70U:50U;
     const int32_t delta=source?6:4; /* Slew in encoded speed steps per 80 ms batch. */
@@ -1803,7 +1947,6 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
             uint32_t stamp;
             if(!RegionDispatch_ObservationReady(s_mission.station.ticket,&stamp))return;
         }
-        if(source) s_station_body.source_heading_ready=0U;
         if (!g_low_wheel_hold_ready) {
             if (g_low_wheel_hold_stage==99U) { fail(ZONE2_FAULT_BACKEND);return; }
             if (!observed || can->state!=CHASSIS_AUTO_IDLE ||
@@ -1821,32 +1964,35 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
                 if (can->wheel_decirpm[i] || !newer(can->wheel_ms[i],s_station_body.ready_ms)) return;
             }
             {
-                const float yaw_error=remainderf(s_station_body.nominal_yaw-pose->heading_deg,360.0f);
-                s_station_body.source_yaw_correction=1U;
-                if(source && fabsf(yaw_error)<=SOURCE_YAW_READY_DEG)
-                    s_station_body.source_heading_ready=1U;
-                vision=station_vision_take();
-                if (vision.pending && vision.request!=7U &&
-                    (int32_t)(vision.observed_ms-s_station_body.ready_ms)>0) {
-                    if (!station_vision_target(pose,&vision) ||
-                        !station_step_commands(pose,commands,&at_target,limit,accel,1U)) {
-                        g_source_align_rejected++;return;
-                    }
-                    if(at_target){g_zone2_vision_at_target_count++;return;}
-                } else if(fabsf(yaw_error)>(source?SOURCE_YAW_READY_DEG:2.0f)) {
+                const float yaw_error=remainderf(s_station_body.nominal_yaw-s_live_map_heading_deg,360.0f);
+                s_station_body.heading_ready=fabsf(yaw_error)<=ZONE2_RADAR_STATION_HEADING_DEG;
+                s_station_body.source_yaw_correction=!s_station_body.heading_ready;
+                if(s_station_body.source_yaw_correction) {
                     const float turn=fmaxf(-SOURCE_YAW_STEP_DEG,
                         fminf(SOURCE_YAW_STEP_DEG,yaw_error));
-                    if(!station_step_target(pose,3U,0U,turn,SOURCE_YAW_STEP_DEG) ||
+                    FusionObservation turn_pose=*pose;
+                    turn_pose.heading_deg=s_live_map_heading_deg;
+                    (void)station_vision_take();
+                    if(!station_step_target(&turn_pose,3U,0U,turn,SOURCE_YAW_STEP_DEG) ||
                        !station_step_commands(pose,commands,&at_target,limit,accel,1U)) {
                         g_source_align_rejected++;return;
                     }
-                } else return;
+                } else {
+                    vision=station_vision_take();
+                    if(!vision.pending || vision.request==7U ||
+                       !station_observation_fresh(vision.observed_ms,now)) return;
+                    if(!station_vision_target(pose,&vision) ||
+                       !station_step_commands(pose,commands,&at_target,limit,accel,1U)) {
+                        g_source_align_rejected++;return;
+                    }
+                    if(at_target){g_zone2_vision_at_target_count++;return;}
+                }
             }
             if(!station_step_begin(can,0U,now)){
                 g_source_align_rejected++;return;
             }
-            s_station_body.stream=1U;
-            s_station_body.source_yaw_correction=1U;
+            s_station_body.stream=vision.pending;
+            s_station_body.source_yaw_correction=!vision.pending;
             s_station_body.observed_ms=vision.observed_ms;
             g_zone2_vision_handoff_ms=now;g_zone2_vision_handoff_session=s_session;
             if (vision.pending && (vision.request==2U || vision.request==STATION_VISION_XY) &&
@@ -1882,6 +2028,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
         return;
     }
     if (s_station_body.phase==STATION_BODY_STOP) {
+        const uint32_t yaw_only=s_station_body.source_yaw_correction;
         if (can->state==CHASSIS_AUTO_DONE && can->result==1U &&
             can->wheel_quiet && observed && quiet_since(pose,heading,can->stop_ack_ms)) {
             if (!ChassisAuto_Zone2ReleaseCompleted(ZONE2_RUN_ID,can->session)) {
@@ -1905,12 +2052,13 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
             }
             s_station_body.source_yaw_correction=0U;
             s_station_body.closing=0U;
-            s_station_body.source_heading_ready=0U;
+            s_station_body.heading_ready=0U;
             s_station_body.ready_ms=now;
             s_station_body.phase=STATION_BODY_IDLE;
             g_source_body_step_state=3U;
             if (!s_station_body.restoring) g_source_align_command_seq++;
             taskEXIT_CRITICAL();
+            if(yaw_only)RegionDispatch_StationStopped(s_mission.station.ticket);
         } /* Otherwise keep waiting for actual stop evidence. */
         return;
     }
@@ -1956,7 +2104,8 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
     if (s_station_body.stream || s_station_body.source_yaw_correction) {
         if (s_station_body.stream) { /* Consume fresh corrections while braking. */
             vision=station_vision_take();
-            if (vision.pending && (int32_t)(vision.observed_ms-s_station_body.observed_ms)>0) {
+            if (vision.pending && station_observation_fresh(vision.observed_ms,now) &&
+                (int32_t)(vision.observed_ms-s_station_body.observed_ms)>0) {
                 s_station_body.observed_ms=vision.observed_ms;
                 if (vision.request==7U) {
                     if(fabsf(remainderf(s_station_body.nominal_yaw-pose->heading_deg,360.0f))
@@ -1996,8 +2145,34 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
             if (target) at_target=0U;
         }
         if (!ChassisAuto_Zone2SubmitAt(ZONE2_RUN_ID,s_session,can->ack_generation+1U,
-                                      can->next_batch_ms,commands)) fail(ZONE2_FAULT_BACKEND);
-        else if (s_station_body.closing && at_target) {
+                                      can->next_batch_ms,commands)) {
+            fail(ZONE2_FAULT_BACKEND);
+            return;
+        }
+#if APP_ZONE2_RADAR_NAV_ENABLE
+        {
+            const float heading=pose->heading_deg*ZONE2_DEG_TO_RAD;
+            const float dx=s_station_body.target.x_mm-pose->position.x_mm;
+            const float dy=s_station_body.target.y_mm-pose->position.y_mm;
+            const float c=cosf(heading),s=sinf(heading);
+            taskENTER_CRITICAL();
+            s_station_sample.tick=now;
+            s_station_sample.session=s_session;
+            s_station_sample.ticket=s_mission.station.ticket;
+            s_station_sample.yaw_only=s_station_body.source_yaw_correction;
+            s_station_sample.vision_ms=s_station_body.observed_ms;
+            s_station_sample.right_decimm=(int32_t)lroundf(10.0f*(dx*s-dy*c));
+            s_station_sample.forward_decimm=(int32_t)lroundf(10.0f*(dx*c+dy*s));
+            s_station_sample.yaw_centideg=(int32_t)lroundf(100.0f*
+                remainderf(s_station_body.nominal_yaw-s_live_map_heading_deg,360.0f));
+            for(i=0U;i<4U;i++) {
+                s_station_sample.command_raw[i]=s_station_body.last_raw[i];
+                s_station_sample.measured_decirpm[i]=can->wheel_decirpm[i];
+            }
+            taskEXIT_CRITICAL();
+        }
+#endif
+        if (s_station_body.closing && at_target) {
             s_station_body.zero_generation=can->ack_generation+1U;
             s_station_body.phase=STATION_BODY_FINAL_ZERO;
         } else g_source_body_step_submitted++;
@@ -2030,7 +2205,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
 static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObservation *pose,
     const AppHeadingSource *heading,uint32_t observed,uint32_t now)
 {
-    uint32_t result,stamp,i;
+    uint32_t result,stamp;
     taskENTER_CRITICAL();
     result=s_mission.station_result;
     stamp=s_station_body.ready_ms;
@@ -2052,21 +2227,11 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
            a.cell!=s_mission.station.cell || a.state==4U || now-s_station_fixed.request_ms>=2500U) {
             fail(ZONE2_FAULT_SOURCE);return;
         }
-        if(a.state!=3U || !observed || !quiet_since(pose,heading,a.applied_ms))return;
+        if(a.state!=3U || !observed || !newer(pose->sample_ms,a.applied_ms))return;
     }
-    if (!stamp || !observed || !quiet_since(pose,heading,stamp) || !can->feedback_ready ||
-        can->state!=CHASSIS_AUTO_IDLE) {
-        /* No total wait deadline; fresh standstill evidence is still required. */
-        return;
-    }
-    for (i=0U;i<4U;i++) {
-        if (can->wheel_decirpm[i] || !newer(can->wheel_ms[i],stamp)) {
-            /* No total wait deadline; fresh standstill evidence is still required. */
-            return;
-        }
-    }
+    if (!stamp || !observed || !can->feedback_ready ||
+        can->state!=CHASSIS_AUTO_IDLE) return;
     if(!s_station_fixed.anchor_sequence) {
-        uint32_t sequence;
         if(s_station_fixed.ticket!=s_mission.station.ticket || !s_station_fixed.vision_run ||
            !s_station_fixed.vision_pose || !s_station_fixed.vision_sequence ||
            s_station_fixed.translation_epoch!=s_station_translation_epoch ||
@@ -2074,13 +2239,19 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
                   pose->position.y_mm-s_station_fixed.aligned.y_mm)>s_config.position_tolerance_mm) {
             fail(ZONE2_FAULT_STATION);return;
         }
-        sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
-            VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
-        if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
-        s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;return;
+        /* Rough-station departure keeps the live map odometry after vision alignment. */
+        if(s_mission.station.kind!=APP_ZONE2_ROUGH) {
+            const uint32_t sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
+                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
+            if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
+            s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;return;
+        }
     }
     g_zone2_mission_trace.station[s_mission.station.leg-2U].end_ms=now;
     if(s_mission.station.kind==APP_ZONE2_SOURCE)g_region_source_departure_prepare_ms=now_ms();
+#if APP_ZONE2_NAV_MOTION_ENABLE
+    s_station_departure_pending=1U;
+#endif
     g_zone2_phase=ZONE2_PREPARE;
 }
 
@@ -2171,7 +2342,7 @@ static uint32_t offer_station(uint32_t now,const FusionObservation *pose,uint32_
     s_mission.station_result=0U;
     s_station_body.anchor=pose->position;
     s_station_body.nominal_yaw=leg.goal_heading_deg;
-    s_station_body.source_heading_ready=0U;
+    s_station_body.heading_ready=0U;
     s_station_body.ready_ms=pose->sample_ms;
     g_zone2_mission_trace.station[station.leg-2U].start_ms=now;
     s_station_incoming=early;
@@ -2229,6 +2400,14 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
         reference_fault(__LINE__);
         return;
     }
+#if ZONE2_STATION_HANDOFF
+    if(station_uses_visual_handoff()) {
+        if(!station_terminal_clear(pose,&endpoint)) {
+            reference_fault(__LINE__);
+            return;
+        }
+    } else
+#endif
     if(!(hypotf(pose->position.x_mm-endpoint.x,pose->position.y_mm-endpoint.y)<=
         s_config.position_tolerance_mm)) {
         reference_fault(__LINE__);return;
@@ -2241,12 +2420,18 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     pose->stopped=1U;
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
     const uint32_t arriving_leg=s_schedule.leg;
+    const uint32_t returning_qr=s_schedule.qr_returning;
 #endif
     if (!Zone2NavSchedule_Arrive(&s_schedule,s_session,true,pose,now)) {
         fail(ZONE2_FAULT_PATH);
         return;
     }
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE
+    if(returning_qr || (arriving_leg<=1U && s_schedule.leg==2U)) {
+        taskENTER_CRITICAL();
+        s_qr_window_open=0U;
+        taskEXIT_CRITICAL();
+    }
     if(!APP_ZONE2_CHASSIS_ONLY && s_schedule.leg==arriving_leg) {
         release_to_prepare(can);
         return;
@@ -2556,7 +2741,13 @@ void AppZone2_Step(void)
         }
 #endif
         if (!ChassisAuto_ReadStatus(&backend) || backend.active ||
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
+            !(s_station_departure_pending ?
+                ChassisAuto_Zone2BeginStationDeparture(ZONE2_RUN_ID,backend.session) :
+                ChassisAuto_Zone2Begin(ZONE2_RUN_ID,backend.session))) {
+#else
             !ChassisAuto_Zone2Begin(ZONE2_RUN_ID,backend.session)) {
+#endif
             fail(ZONE2_FAULT_BACKEND);
             return;
         }
@@ -2597,7 +2788,7 @@ void AppZone2_Step(void)
     if (can.ready && (g_zone2_phase==ZONE2_ZERO || g_zone2_phase==ZONE2_TRACK ||
         g_zone2_phase==ZONE2_SECTION_ZERO)) {
         float endpoint_error=0.0f;
-        uint32_t endpoint_ready=0U,station_ready=0U,fast_line=0U;
+        uint32_t endpoint_ready=0U,station_ready=0U,fast_line=0U,qr_wait=0U;
 #if !APP_ZONE2_MISSION_ENABLE
         uint32_t stalled=0U;
 #endif
@@ -2609,6 +2800,12 @@ void AppZone2_Step(void)
 #if APP_ZONE2_RADAR_NAV_ENABLE
         observe_qr_edge(&pose);
 #endif
+        if(g_zone2_phase==ZONE2_ZERO && s_station_departure_pending) {
+            s_station_departure_pending=0U;
+            start_section(can.next_batch_ms);
+            motion_batch(&can,&pose);
+            return;
+        }
         if(!APP_ZONE2_CHASSIS_ONLY && g_zone2_phase!=ZONE2_ZERO && approach_service(&pose,now)) {
             if(g_zone2_phase==ZONE2_STATION_WAIT)station_body_service(&can,&pose,&heading,observed,now);
             return;
@@ -2641,6 +2838,9 @@ void AppZone2_Step(void)
                 endpoint_ready=1U;
                 station_ready=g_zone2_phase==ZONE2_SECTION_ZERO &&
                     s_trajectory.sections[s_section].terminal && endpoint_error<=1.0f &&
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+                    !s_schedule.qr_returning &&
+#endif
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_LOCAL_ASTAR && !APP_MOTOR_OFFLINE_ONLY
                     (!radar_station() || fabsf(s_live_map_yaw_rate_dps)<=s_config.stop_omega_deg_s) &&
 #endif
@@ -2696,7 +2896,10 @@ void AppZone2_Step(void)
                     motion_batch(&can,&pose);
                     return;
                 }
-                if (s_trajectory.sections[s_section].terminal) {
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE
+                qr_wait=qr_stop_waits_for_code();
+#endif
+                if (s_trajectory.sections[s_section].terminal && !qr_wait) {
                     if (!ChassisAuto_RequestStop()) {
                         fail(ZONE2_FAULT_BACKEND);
                         return;
@@ -2706,9 +2909,9 @@ void AppZone2_Step(void)
                     g_zone2_phase=ZONE2_STOP;
                     return;
                 }
-                s_section++;
+                if(!qr_wait) s_section++;
             }
-            start_section(can.next_batch_ms);
+            if(!qr_wait) start_section(can.next_batch_ms);
 #if !APP_ZONE2_MISSION_ENABLE
             stalled=0U;
 #endif

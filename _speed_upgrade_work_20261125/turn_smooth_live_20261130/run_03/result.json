@@ -1,0 +1,20 @@
+{
+  "mode": "explicit_live_request",
+  "port": "COM17",
+  "results": [
+    {
+      "direction": "cw",
+      "runs_per_candidate": 1,
+      "candidate_limit": 1,
+      "results": [
+        {
+          "kp_milli": 2750,
+          "kd_milli": 0,
+          "status": "preflight_failed",
+          "error": "telemetry fault or stale heading"
+        }
+      ],
+      "best_in_this_batch_only": null
+    }
+  ]
+}

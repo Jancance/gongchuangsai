@@ -1,0 +1,60 @@
+{
+  "image": "C:\\Users\\lenovo\\.codex\\visualizations\\2026\\12\\03\\01a23c57-ae2f-73f1-a99b-71ec4a0e92e6\\radar3-xy1p4-terminal\\gongxun-f407\\Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+  "sha256": "696511b4032a28dda5e745b1aafaada7ecbef929557b7651514a6afe5a9e0a63",
+  "checks": [
+    "matching zero ACK and one new zero sample per wheel start pure spin at the next batch",
+    "live +88 deg turns clockwise directly to 0 deg at -5 mm by using a pure wheel pattern",
+    "an older already-zero ACK cannot qualify a wheel for the deliberate zero",
+    "repeated zero preserves the first deliberate ACK anchor and allows the next pure turn",
+    "fresh pose one millisecond before reference end cannot queue the next turn",
+    "a marked terminal successor retains the ordinary gate",
+    "5 mm is inclusive and the turn responds to HWT with the opposite old-yaw residual",
+    "end of line in the 5 mm budget asks for an explicit zero instead of old-heading correction",
+    "line beyond 5 mm sends only bounded XY correction with no old-yaw term",
+    "measured drift outside budget during the wait returns to XY-only correction",
+    "S-line endpoint admits the same direct turn",
+    "last wheel still moving keeps the line stopped",
+    "last wheel sample equal to ACK keeps the line stopped",
+    "last wheel sample older than ACK keeps the line stopped",
+    "wheel sample older than the 130 ms window keeps the line stopped",
+    "angular coast above the existing 1.5 deg/s limit keeps the line stopped",
+    "old map pose before reference end cannot start turn",
+    "partial ACK mask fails through the existing backend fault and never queues turn",
+    "partial TX complete mask fails through the existing backend fault and never queues turn",
+    "foreign generation fails through the existing backend fault and never queues turn",
+    "another session fails through the existing backend fault and never queues turn",
+    "uncommitted batch leaves no next command",
+    "missing wheel cannot enable turn",
+    "stale HWT cannot enable turn",
+    "angle_stamp equal to deliberate ACK is fresh but cannot release the fast turn",
+    "rate_stamp equal to deliberate ACK is fresh but cannot release the fast turn",
+    "unmarked successor retains ordinary two-sample confirmation",
+    "ordinary routes use the legacy gate",
+    "radar terminal station keeps its existing STOP path",
+    "actual marked final return section at the parking pose still requests STOP",
+    "legacy QR crossing remains closed below Y=350 mm and keeps TRACK",
+    "legacy QR crossing records Y=350 mm under live motion without a STOP"
+  ],
+  "scope": "Linked Cortex-M4 navigation, feedback calculation, and turn command. CAN and sensor snapshots stubbed.",
+  "hardware_accessed": false,
+  "signed_driver_commands": {
+    "wheel_order": [
+      "left rear",
+      "right rear",
+      "left front",
+      "right front"
+    ],
+    "+88_to_0": [
+      193,
+      -193,
+      193,
+      -193
+    ],
+    "+3_to_90": [
+      -191,
+      191,
+      -191,
+      191
+    ]
+  }
+}

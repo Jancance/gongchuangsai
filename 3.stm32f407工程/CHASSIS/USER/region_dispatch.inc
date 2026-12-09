@@ -189,7 +189,7 @@ static void RM_Start(uint32_t now)
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
   g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
-  if(jiazhua(210.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(S3_TASK_OPEN_DEG)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=3U;g_region_approach_turn_ms=now;
  }
 #endif

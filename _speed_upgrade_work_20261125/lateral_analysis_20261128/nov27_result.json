@@ -1,0 +1,830 @@
+[
+  {
+    "run_id": "left_20261127_134454_COM17",
+    "file": "left_20261127_134454_COM17.txt",
+    "file_sha256": "aacc76e5de52db093108fa50cdb1a71728a8963fe924ce10afe08368bfd7e4b0",
+    "begin": [
+      2,
+      0,
+      9,
+      0,
+      1,
+      66582,
+      0
+    ],
+    "end": [
+      176,
+      154,
+      404,
+      0,
+      0
+    ],
+    "ready_before_begin": true,
+    "normal": true,
+    "parsed_counts": [
+      176,
+      154,
+      404,
+      0
+    ],
+    "reported_counts": [
+      176,
+      154,
+      404,
+      0
+    ],
+    "counts_match": true,
+    "overflow": 0,
+    "unique_heading_frames": 203,
+    "first_profile_generation": 5,
+    "first_profile_slot_ms": 63361.0,
+    "target_yaw_proxy_deg": 176.36,
+    "target_proxy_decision_ms": 63342.0,
+    "target_is_inferred": true,
+    "yaw_min_deg": -0.0700000000000216,
+    "yaw_max_deg": 2.25,
+    "yaw_last_deg": 0.839999999999975,
+    "wz_last_dps": 0.0,
+    "generation_count": 44,
+    "command_peak_rpm_by_wheel": [
+      296,
+      295,
+      295,
+      294
+    ],
+    "trim_at_limit_fraction": 0.0,
+    "trim_peak_abs_rpm": 7.0,
+    "trim_max_spread": 0.0,
+    "common_window_ms": [
+      63370.0,
+      66910.0
+    ],
+    "body_forward_mm": 3.4370332627211537,
+    "body_left_mm": 1654.5233053047996,
+    "world_forward_mm": -12.781205815983538,
+    "world_left_mm": 1654.4156502802703,
+    "yaw_projection_forward_mm": -16.21831668283027,
+    "yaw_projection_left_mm": 0.014582561901193697,
+    "body_peak_forward_mm_s": 19.083430041305995,
+    "body_peak_left_mm_s": 1191.0680957646812,
+    "wheel_count_delta_mm": [
+      1672.898825306081,
+      -1671.8503197166833,
+      -1650.3855949984375,
+      1651.546163636818
+    ],
+    "count_body_forward_mm": 0.5522685569445684,
+    "count_body_left_mm": 1661.670225914505,
+    "max_wheel_sample_gap_ms": 140.0,
+    "malformed_lines": [],
+    "batches": [
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 5,
+        "slot_ms": 63361,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 1,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 6,
+        "slot_ms": 63441,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 5,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 7,
+        "slot_ms": 63521,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 13,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 8,
+        "slot_ms": 63601,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 9,
+        "slot_ms": 63681,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 10,
+        "slot_ms": 63761,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 11,
+        "slot_ms": 63841,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 12,
+        "slot_ms": 63921,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 13,
+        "slot_ms": 64001,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 14,
+        "slot_ms": 64081,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 15,
+        "slot_ms": 64161,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 16,
+        "slot_ms": 64241,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 17,
+        "slot_ms": 64321,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 18,
+        "slot_ms": 64401,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 19,
+        "slot_ms": 64481,
+        "trim_rpm": -3.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 20,
+        "slot_ms": 64561,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 21,
+        "slot_ms": 64641,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 22,
+        "slot_ms": 64721,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 23,
+        "slot_ms": 64801,
+        "trim_rpm": -2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 24,
+        "slot_ms": 64881,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 25,
+        "slot_ms": 64961,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 26,
+        "slot_ms": 65041,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 27,
+        "slot_ms": 65121,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 28,
+        "slot_ms": 65201,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 29,
+        "slot_ms": 65281,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 30,
+        "slot_ms": 65361,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 31,
+        "slot_ms": 65441,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 32,
+        "slot_ms": 65521,
+        "trim_rpm": -5.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 33,
+        "slot_ms": 65601,
+        "trim_rpm": -7.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 34,
+        "slot_ms": 65681,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 35,
+        "slot_ms": 65761,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 36,
+        "slot_ms": 65841,
+        "trim_rpm": -6.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 17,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 37,
+        "slot_ms": 65921,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 7,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 38,
+        "slot_ms": 66001,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 1,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 39,
+        "slot_ms": 66081,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 0,
+        "at_limit": false
+      },
+      {
+        "run_id": "left_20261127_134454_COM17",
+        "generation": 40,
+        "slot_ms": 66161,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 0,
+        "at_limit": false
+      }
+    ],
+    "peak_heading_row": [
+      65631,
+      65630,
+      17861,
+      -219,
+      3
+    ],
+    "peak_after_first_profile_ms": 2270.0,
+    "max_unique_heading_gap_ms": 20
+  },
+  {
+    "run_id": "right_20261127_134719_COM17",
+    "file": "right_20261127_134719_COM17.txt",
+    "file_sha256": "b066161376854784b055538586754d1722cbefce775a9becfe9de3abe3ddea18",
+    "begin": [
+      3,
+      0,
+      9,
+      0,
+      1,
+      57942,
+      0
+    ],
+    "end": [
+      172,
+      151,
+      396,
+      0,
+      0
+    ],
+    "ready_before_begin": false,
+    "normal": true,
+    "parsed_counts": [
+      172,
+      151,
+      396,
+      0
+    ],
+    "reported_counts": [
+      172,
+      151,
+      396,
+      0
+    ],
+    "counts_match": true,
+    "overflow": 0,
+    "unique_heading_frames": 198,
+    "first_profile_generation": 5,
+    "first_profile_slot_ms": 54801.0,
+    "target_yaw_proxy_deg": 176.78,
+    "target_proxy_decision_ms": 54782.0,
+    "target_is_inferred": true,
+    "yaw_min_deg": -1.460000000000008,
+    "yaw_max_deg": 0.3599999999999852,
+    "yaw_last_deg": -0.34000000000000336,
+    "wz_last_dps": 0.0,
+    "generation_count": 43,
+    "command_peak_rpm_by_wheel": [
+      295,
+      296,
+      294,
+      293
+    ],
+    "trim_at_limit_fraction": 0.029411764705882353,
+    "trim_peak_abs_rpm": 5.0,
+    "trim_max_spread": 0.0,
+    "common_window_ms": [
+      54810.0,
+      58270.0
+    ],
+    "body_forward_mm": 0.7861835615608186,
+    "body_left_mm": -1654.876079979859,
+    "world_forward_mm": -8.173941480563991,
+    "world_left_mm": -1654.7810719293766,
+    "yaw_projection_forward_mm": -8.960434319772483,
+    "yaw_projection_left_mm": 0.025599355869231132,
+    "body_peak_forward_mm_s": 13.489431622507665,
+    "body_peak_left_mm_s": 1193.5307989724763,
+    "wheel_count_delta_mm": [
+      -1672.5460506310217,
+      1670.7273268964402,
+      1651.9479812755628,
+      -1651.8496492721074
+    ],
+    "count_body_forward_mm": -0.4300979327815071,
+    "count_body_left_mm": -1661.767752018783,
+    "max_wheel_sample_gap_ms": 140.0,
+    "malformed_lines": [],
+    "batches": [
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 5,
+        "slot_ms": 54801,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 1,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 6,
+        "slot_ms": 54881,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 5,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 7,
+        "slot_ms": 54961,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 13,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 8,
+        "slot_ms": 55041,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 9,
+        "slot_ms": 55121,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 10,
+        "slot_ms": 55201,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 11,
+        "slot_ms": 55281,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 12,
+        "slot_ms": 55361,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 13,
+        "slot_ms": 55441,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 14,
+        "slot_ms": 55521,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 15,
+        "slot_ms": 55601,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 16,
+        "slot_ms": 55681,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 17,
+        "slot_ms": 55761,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 18,
+        "slot_ms": 55841,
+        "trim_rpm": -1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 19,
+        "slot_ms": 55921,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 20,
+        "slot_ms": 56001,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 21,
+        "slot_ms": 56081,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 22,
+        "slot_ms": 56161,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 23,
+        "slot_ms": 56241,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 24,
+        "slot_ms": 56321,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 25,
+        "slot_ms": 56401,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 26,
+        "slot_ms": 56481,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 27,
+        "slot_ms": 56561,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 28,
+        "slot_ms": 56641,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 29,
+        "slot_ms": 56721,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 30,
+        "slot_ms": 56801,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 31,
+        "slot_ms": 56881,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 32,
+        "slot_ms": 56961,
+        "trim_rpm": 5.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 33,
+        "slot_ms": 57041,
+        "trim_rpm": 4.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 34,
+        "slot_ms": 57121,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 35,
+        "slot_ms": 57201,
+        "trim_rpm": 2.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 20,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 36,
+        "slot_ms": 57281,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 17,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 37,
+        "slot_ms": 57361,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 7,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 38,
+        "slot_ms": 57441,
+        "trim_rpm": 1.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 1,
+        "at_limit": true
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 39,
+        "slot_ms": 57521,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 0,
+        "at_limit": false
+      },
+      {
+        "run_id": "right_20261127_134719_COM17",
+        "generation": 40,
+        "slot_ms": 57601,
+        "trim_rpm": 0.0,
+        "trim_spread": 0.0,
+        "limit_rpm": 0,
+        "at_limit": false
+      }
+    ],
+    "peak_heading_row": [
+      57029,
+      57028,
+      17532,
+      6,
+      3
+    ],
+    "peak_after_first_profile_ms": 2228.0,
+    "max_unique_heading_gap_ms": 20
+  }
+]

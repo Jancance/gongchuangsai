@@ -1,0 +1,49 @@
+{
+  "sha256": "e548542e33c55dfd218befee6ad09e590ecb6cf6ba8015864311f1e6f896db49",
+  "passed": 456,
+  "spans": [
+    [
+      1484,
+      3,
+      0
+    ],
+    [
+      2080,
+      1,
+      0
+    ],
+    [
+      1856,
+      3,
+      0
+    ],
+    [
+      2080,
+      1,
+      0
+    ],
+    [
+      1503,
+      3,
+      0
+    ]
+  ],
+  "section_count": 1,
+  "nominal_duration_ms": 9003,
+  "corners": [
+    {
+      "begin_ms": 1484,
+      "end_ms": 3564,
+      "min_translation_mm_s": 121.98806770129444,
+      "start_yaw_rate_deg_s": -0.603703345264502,
+      "mid_yaw_rate_deg_s": -80.81031765549534
+    },
+    {
+      "begin_ms": 5420,
+      "end_ms": 7500,
+      "min_translation_mm_s": 122.91560633924013,
+      "start_yaw_rate_deg_s": -0.6037180728598999,
+      "mid_yaw_rate_deg_s": -80.81031765549534
+    }
+  ]
+}

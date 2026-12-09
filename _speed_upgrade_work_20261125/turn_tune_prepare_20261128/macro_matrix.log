@@ -1,0 +1,7 @@
+PASS: HEAD and current field selection both resolve to VEHICLE_FIELD_MODE_NO_RADAR.
+PASS: existing APP_TURN_BRAKE_TRIAL_ACTIVE expression unchanged: (APP_TURN_BRAKE_TRIAL_ENABLE && APP_ROUTE_USE_CUSTOM && APP_IS_DEBUG && (APP_TEST_MODE == 3U))
+DEFAULT: {"baseline40_active": false, "field_mode": 0, "integrated_enable": 1, "perimeter_trial_active": true, "stage1_enable": 1, "turn90_active": false, "turn_brake_trial_active": true, "turn_tune_active": false, "turn_tune_enable": 0}
+ISOLATED CANDIDATE OVERRIDES: {"baseline40_active": false, "field_mode": 3, "integrated_enable": 0, "perimeter_trial_active": false, "stage1_enable": 0, "turn90_active": true, "turn_brake_trial_active": true, "turn_tune_active": true, "turn_tune_enable": 1}
+Current vehicle_tuning.h Stage1 default=1; candidate only overrides Stage1=0.
+Perimeter trial default=True; isolated candidate=False.
+Static macro expression check only; no preprocessor run, build, AXF, or hardware access.

@@ -1025,6 +1025,8 @@ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t length,uin
     {
         uint32_t speed=((uint32_t)q[6]<<8)|q[7];
         uint32_t limit=(uint32_t)(VEHICLE_EXTENSION_RPM*10.0f);
+        if(address==6U && VehicleArm_SourceParallelCanAllowed(address,q,length))
+            limit=(uint32_t)(VEHICLE_STATION_EXTENSION_RPM*10.0f);
         if(address==5U){
             uint32_t ascent=(q[12]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length))?
                 VehicleArm_SourceParallelAbsoluteAscent():q[1]==(VEHICLE_LIFT_DOWN_SIGN>0);

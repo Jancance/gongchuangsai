@@ -1,0 +1,238 @@
+{
+  "s_generation": [
+    41
+  ],
+  "s_begin_ms": [
+    31771
+  ],
+  "s_session": [
+    1
+  ],
+  "s_power_epoch": [
+    1
+  ],
+  "s_link_yaw0": 89.9945068359375,
+  "s_link_yaw1": 179.9945068359375,
+  "s_link_yaw_stamp": [
+    40349
+  ],
+  "s_link_yaw_high": [
+    1
+  ],
+  "s_link_wheel_stamp": [
+    40292,
+    40332,
+    40252,
+    40272
+  ],
+  "s_link_wheel_high": [
+    1,
+    0,
+    0,
+    0
+  ],
+  "g_chassis_auto_state": [
+    9
+  ],
+  "g_chassis_auto_result": [
+    1
+  ],
+  "g_chassis_auto_cause": [
+    0
+  ],
+  "g_chassis_auto_stop_mask": [
+    0,
+    0,
+    15
+  ],
+  "g_chassis_auto_fault_diagnostic": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "nav": {
+    "session": 1,
+    "power_epoch": 1,
+    "ack_generation": 40,
+    "attempt_generation": 41,
+    "ack_mask": 3,
+    "stop_ack_ms": 40392,
+    "tx_complete_mask": 3,
+    "pending": 1,
+    "stop_failure": 0,
+    "stop_failure_io": 0,
+    "stop_failure_address": 0,
+    "requested_stop": 1,
+    "batch_start_ms": 40321,
+    "batch_due_ms": 40321,
+    "next_phase": 2,
+    "tx_ms": [
+      40321,
+      40341,
+      0,
+      0
+    ],
+    "reply_ms": [
+      40322,
+      40342,
+      0,
+      0
+    ]
+  },
+  "trace": {
+    "records": 87,
+    "valid_pose_records": 42,
+    "periodic_overflow": false,
+    "terminal_phase": "FAILED",
+    "completed_legs": 0,
+    "fault": 4,
+    "elapsed_ms": 8581,
+    "terminal_source_ms": 40272,
+    "trace_sha256": "c28567e49d7a4dc3a10fc0d12cb2f021b1306e3af63d104bb4e5e6cdb9e81e39"
+  },
+  "last_pose_rows": [
+    [
+      7521,
+      39212,
+      "TRACK",
+      0,
+      1,
+      1163.7,
+      150.1,
+      90.66,
+      0
+    ],
+    [
+      7621,
+      39312,
+      "TRACK",
+      0,
+      1,
+      1162.2,
+      151.1,
+      90.42,
+      0
+    ],
+    [
+      7721,
+      39412,
+      "TRACK",
+      0,
+      1,
+      1160.0,
+      151.2,
+      90.26,
+      0
+    ],
+    [
+      7821,
+      39492,
+      "TRACK",
+      0,
+      1,
+      1158.4,
+      150.6,
+      90.24,
+      0
+    ],
+    [
+      7921,
+      39612,
+      "TRACK",
+      0,
+      1,
+      1155.3,
+      150.4,
+      90.07,
+      0
+    ],
+    [
+      8021,
+      39712,
+      "TRACK",
+      0,
+      1,
+      1153.8,
+      149.9,
+      90.08,
+      0
+    ],
+    [
+      8121,
+      39812,
+      "TRACK",
+      0,
+      1,
+      1152.6,
+      149.8,
+      90.1,
+      0
+    ],
+    [
+      8221,
+      39892,
+      "TRACK",
+      0,
+      1,
+      1151.8,
+      150.0,
+      90.12,
+      0
+    ],
+    [
+      8321,
+      40012,
+      "TRACK",
+      0,
+      1,
+      1151.6,
+      149.1,
+      90.13,
+      0
+    ],
+    [
+      8421,
+      40112,
+      "TRACK",
+      0,
+      1,
+      1152.7,
+      147.9,
+      90.97,
+      0
+    ],
+    [
+      8521,
+      40212,
+      "TRACK",
+      0,
+      1,
+      1162.1,
+      141.8,
+      100.93,
+      0
+    ],
+    [
+      8581,
+      40272,
+      "FAILED",
+      0,
+      1,
+      1170.4,
+      141.4,
+      112.49,
+      1
+    ]
+  ]
+}

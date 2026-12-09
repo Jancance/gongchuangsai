@@ -1,0 +1,62 @@
+{
+  "reset_flags": "0x24000000",
+  "iwdg": true,
+  "before_reset": {
+    "checkpoint": 2,
+    "tick": 17700,
+    "seen_mask": 7,
+    "app_tick": 17690,
+    "rx_tick": 17600,
+    "key_tick": 17699,
+    "bad_heartbeat": 0,
+    "safety_fault": 32,
+    "safety_ready": 0,
+    "rtos_fault": 0,
+    "can_test": 1,
+    "can_fault": 0,
+    "can_task_count": 1768,
+    "vm_request": 1,
+    "chassis_state": 10,
+    "chassis_cause": 2,
+    "zone2_phase": 7,
+    "link_stage": 2,
+    "zone2_fault": 4,
+    "feed_count": 781,
+    "sequence": 1772,
+    "heartbeat_age_ticks": {
+      "app": 10,
+      "rx": 100,
+      "key": 1
+    }
+  },
+  "first_iwdg": {
+    "checkpoint": 2,
+    "tick": 79860,
+    "seen_mask": 7,
+    "app_tick": 79850,
+    "rx_tick": 79800,
+    "key_tick": 79859,
+    "bad_heartbeat": 0,
+    "safety_fault": 32,
+    "safety_ready": 0,
+    "rtos_fault": 0,
+    "can_test": 1,
+    "can_fault": 0,
+    "can_task_count": 7984,
+    "vm_request": 1,
+    "chassis_state": 10,
+    "chassis_cause": 2,
+    "zone2_phase": 7,
+    "link_stage": 2,
+    "zone2_fault": 4,
+    "feed_count": 3889,
+    "sequence": 7988,
+    "heartbeat_age_ticks": {
+      "app": 10,
+      "rx": 60,
+      "key": 1
+    }
+  },
+  "flash_bytes_verified": 228304,
+  "matching_double_read": true
+}
