@@ -812,6 +812,7 @@ typedef struct {
     uint32_t pending, stop_failure, stop_failure_io, stop_failure_address;
     uint32_t requested_stop; /* Explicit STOP is not a missing navigation zero batch. */
     uint32_t feedback_cursor, status_cursor, quiet_seen, quiet_ms[4];
+    uint32_t continued_after_stop;
     uint32_t wheel_renewed_mask, wheel_retry;
     uint32_t quiet_count[4], quiet_sign[4];
     uint32_t committed_zero, batch_start_ms, batch_due_ms, next_phase, can_normal;
@@ -1979,9 +1980,12 @@ uint32_t ChassisAuto_Zone2Disarm(void)
 
 uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
 {
-    uint32_t accepted=0U;
+    uint32_t accepted=0U,continued_after_stop=0U;
     PowerCommandStatus power;
     taskENTER_CRITICAL();
+#if APP_TEST_MODE == 3U
+    continued_after_stop=s_sequence_continue;
+#endif
     Power_ReadCommandStatus(&power);
     if (run_id && run_id==s_nav.report.run_id && expected_session==g_chassis_auto_session &&
         power.active && s_nav.report.power_epoch==power.enable_count &&
@@ -1991,6 +1995,7 @@ uint32_t ChassisAuto_Zone2Begin(uint32_t run_id,uint32_t expected_session)
         Auto_NavFeedbackReady(Auto_NavNow()) && CAN1_EmmSettingsConfirmed() &&
         Auto_BeginPreparedBasicLocked(0U,NULL)) {
         s_nav.report.session=g_chassis_auto_session;
+        s_nav.continued_after_stop=continued_after_stop;
 #if defined(ZONE2_CONFIRM_STALL)
         s_nav.stall_confirmed=0U;
 #endif
@@ -2451,7 +2456,8 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
             for (i=0U;i<4U;i++) if ((s_status[i]&0x0DU)!=on) break;
             if (i<4U)
                 Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_STATUS,i+1U,0U);
-            else if (on && !Auto_ZeroSpeedLocked()) {
+            /* A continued session already passed STOP and encoder hold. */
+            else if (on && !s_nav.continued_after_stop && !Auto_ZeroSpeedLocked()) {
                 for (i=0U;i<4U;i++) if (g_chassis_auto_driver_rpm[i]!=0.0f) break;
                 Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_ZERO_SPEED,i+1U,0U);
             } else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);

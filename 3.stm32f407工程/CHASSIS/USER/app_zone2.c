@@ -276,6 +276,9 @@ static struct {
 } s_station_fixed;
 static uint32_t s_station_translation_epoch;
 static uint32_t s_station_incoming;
+#if APP_ZONE2_NAV_MOTION_ENABLE
+static uint32_t s_station_departure_pending;
+#endif
 volatile uint32_t g_zone2_preparation_ms;
 volatile float g_zone2_station_remaining_mm;
 volatile uint32_t g_zone2_approach_ms,g_zone2_vision_handoff_ms,g_zone2_vision_handoff_session;
@@ -2132,7 +2135,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
 static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObservation *pose,
     const AppHeadingSource *heading,uint32_t observed,uint32_t now)
 {
-    uint32_t result,stamp,i;
+    uint32_t result,stamp;
     taskENTER_CRITICAL();
     result=s_mission.station_result;
     stamp=s_station_body.ready_ms;
@@ -2154,19 +2157,10 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
            a.cell!=s_mission.station.cell || a.state==4U || now-s_station_fixed.request_ms>=2500U) {
             fail(ZONE2_FAULT_SOURCE);return;
         }
-        if(a.state!=3U || !observed || !quiet_since(pose,heading,a.applied_ms))return;
+        if(a.state!=3U || !observed || !newer(pose->sample_ms,a.applied_ms))return;
     }
-    if (!stamp || !observed || !quiet_since(pose,heading,stamp) || !can->feedback_ready ||
-        can->state!=CHASSIS_AUTO_IDLE) {
-        /* No total wait deadline; fresh standstill evidence is still required. */
-        return;
-    }
-    for (i=0U;i<4U;i++) {
-        if (can->wheel_decirpm[i] || !newer(can->wheel_ms[i],stamp)) {
-            /* No total wait deadline; fresh standstill evidence is still required. */
-            return;
-        }
-    }
+    if (!stamp || !observed || !can->feedback_ready ||
+        can->state!=CHASSIS_AUTO_IDLE) return;
     if(!s_station_fixed.anchor_sequence) {
         if(s_station_fixed.ticket!=s_mission.station.ticket || !s_station_fixed.vision_run ||
            !s_station_fixed.vision_pose || !s_station_fixed.vision_sequence ||
@@ -2185,6 +2179,9 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
     }
     g_zone2_mission_trace.station[s_mission.station.leg-2U].end_ms=now;
     if(s_mission.station.kind==APP_ZONE2_SOURCE)g_region_source_departure_prepare_ms=now_ms();
+#if APP_ZONE2_NAV_MOTION_ENABLE
+    s_station_departure_pending=1U;
+#endif
     g_zone2_phase=ZONE2_PREPARE;
 }
 
@@ -2727,6 +2724,12 @@ void AppZone2_Step(void)
 #if APP_ZONE2_RADAR_NAV_ENABLE
         observe_qr_edge(&pose);
 #endif
+        if(g_zone2_phase==ZONE2_ZERO && s_station_departure_pending) {
+            s_station_departure_pending=0U;
+            start_section(can.next_batch_ms);
+            motion_batch(&can,&pose);
+            return;
+        }
         if(!APP_ZONE2_CHASSIS_ONLY && g_zone2_phase!=ZONE2_ZERO && approach_service(&pose,now)) {
             if(g_zone2_phase==ZONE2_STATION_WAIT)station_body_service(&can,&pose,&heading,observed,now);
             return;
