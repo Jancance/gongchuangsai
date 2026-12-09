@@ -1005,7 +1005,67 @@ static uint32_t prepare_route(const FusionPlan *p,Zone2MotionReference *r,
     return 1U;
 }
 
-uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionReference *r,
+/* Drive directly to the scan point in the starting heading. The departing
+ * reference owns any required turn at the scanner. */
+static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2NavRoute *route)
+{
+    FusionInput *in=&parking_entry_input;
+    const uint32_t scan=route->qr_edge;
+    const float heading=p->input.config.start_heading_deg;
+    const FusionPoint start=route->entry_needed?route->entry_from:p->input.points[0];
+    uint32_t i;
+    if(!scan || scan+1U>=p->input.count || route->completed_legs!=2U) return 0U;
+
+    *in=p->input;
+    in->points[0]=start;
+    in->points[1]=p->input.points[scan];
+    in->count=2U;
+    in->config.goal_heading_deg=heading;
+    if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U) ||
+       !clear_line(&parking_entry_plan,0U,body_extent(&in->config,heading),APP_ZONE2_LOCAL_ASTAR) ||
+       !prepare_with_stop(&parking_entry_plan,&parking_entry_reference,0U,RADAR_QR_ROUTE,0U,0) ||
+       parking_entry_reference.section_count!=1U || parking_entry_reference.span_count!=1U) return 0U;
+
+    *in=p->input;
+    for(i=scan;i<p->input.count;i++) {
+        in->points[i-scan]=p->input.points[i];
+        if(i+1U<p->input.count)in->speed_mm_s[i-scan]=p->input.speed_mm_s[i];
+    }
+    in->count=p->input.count-scan;
+    if(fabsf(wraps_deg(in->config.goal_heading_deg-heading))>.001f &&
+       !clear_disk_hull(in,point_bounds(in->points,1U),turning_extent(&in->config).x_mm,
+                        EDGE_TRACK_MM,APP_ZONE2_LOCAL_ASTAR)) return 0U;
+    if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U) ||
+       !prepare_with_stop(&parking_entry_plan,r,0U,RADAR_QR_ROUTE,0U,0) ||
+       r->span_count>=ZONE2_MOTION_SPAN_COUNT || r->section_count>=ZONE2_MOTION_SECTION_COUNT)
+        return 0U;
+
+    memmove(in->points+1U,in->points,in->count*sizeof(in->points[0]));
+    memmove(in->speed_mm_s+1U,in->speed_mm_s,(in->count-1U)*sizeof(in->speed_mm_s[0]));
+    in->points[0]=start;
+    in->speed_mm_s[0]=p->input.speed_mm_s[0];
+    in->count++;
+    if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U))return 0U;
+    *p=parking_entry_plan;
+    route->reference=*in;
+    route->entry_needed=0U;
+    route->corner_mask=(route->corner_mask>>scan)<<1U;
+    route->qr_edge=1U;
+    route->qr_stop=1U;
+
+    memmove(r->spans+1U,r->spans,r->span_count*sizeof(r->spans[0]));
+    memmove(r->sections+1U,r->sections,r->section_count*sizeof(r->sections[0]));
+    r->spans[0]=parking_entry_reference.spans[0];
+    r->sections[0]=parking_entry_reference.sections[0];
+    r->sections[0].terminal=0U;
+    r->span_count++;
+    r->section_count++;
+    r->duration_ms+=parking_entry_reference.duration_ms;
+    for(i=1U;i<r->section_count;i++)r->sections[i].first_span++;
+    return 1U;
+}
+
+uint32_t Zone2MotionReference_PrepareRoute(FusionPlan *p,Zone2MotionReference *r,
     Zone2NavRoute *route)
 {
     uint32_t diagnostic=0U;
@@ -1013,7 +1073,7 @@ uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *p,Zone2MotionRefere
     r->section_count=0U;
     if(!route || !p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
        (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
-    if(prepare_route(p,r,route,0))return 1U;
+    if(prepare_direct_qr(p,r,route) || prepare_route(p,r,route,0))return 1U;
     /* Keep the A* waypoints and motion fit when only the sweep model rejects. */
     if(APP_ZONE2_LOCAL_ASTAR && route->visited_mask &&
        prepare_route(p,r,route,&diagnostic) && diagnostic) {

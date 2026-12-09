@@ -54,7 +54,7 @@ uint32_t Zone2MotionReference_PrepareDeparture(const FusionPlan *plan,Zone2Motio
  * static reference storage. On failure section_count is zero. The modeled
  * time includes 160 ms at interior translation stops; real stops are separate. */
 uint32_t Zone2MotionReference_Prepare(const FusionPlan *plan,Zone2MotionReference *reference);
-uint32_t Zone2MotionReference_PrepareRoute(const FusionPlan *plan,Zone2MotionReference *reference,
+uint32_t Zone2MotionReference_PrepareRoute(FusionPlan *plan,Zone2MotionReference *reference,
     Zone2NavRoute *route);
 enum {
     ZONE2_ASTAR_SWEEP_LINE=1U, ZONE2_ASTAR_SWEEP_TURN=2U,
