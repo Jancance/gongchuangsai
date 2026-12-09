@@ -1005,13 +1005,14 @@ static uint32_t prepare_route(const FusionPlan *p,Zone2MotionReference *r,
     return 1U;
 }
 
-/* Drive directly to the scan point in the starting heading. The departing
- * reference owns any required turn at the scanner. */
+/* Start a direct QR approach only after any required in-place turn passes clearance. */
 static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2NavRoute *route)
 {
     FusionInput *in=&parking_entry_input;
     const uint32_t scan=route->qr_edge;
-    const float heading=p->input.config.start_heading_deg;
+    const float heading=p->input.config.goal_heading_deg;
+    const uint32_t turn=fabsf(wraps_deg(heading-p->input.config.start_heading_deg))>.001f;
+    const uint32_t prefix=1U+turn;
     const FusionPoint start=route->entry_needed?route->entry_from:p->input.points[0];
     uint32_t i;
     if(!scan || scan+1U>=p->input.count || route->completed_legs!=2U) return 0U;
@@ -1020,11 +1021,12 @@ static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2Nav
     in->points[0]=start;
     in->points[1]=p->input.points[scan];
     in->count=2U;
-    in->config.goal_heading_deg=heading;
+    if(turn && !clear_disk_hull(in,point_bounds(&start,1U),turning_extent(&in->config).x_mm,
+                                EDGE_TRACK_MM,APP_ZONE2_LOCAL_ASTAR)) return 0U;
     if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U) ||
        !clear_line(&parking_entry_plan,0U,body_extent(&in->config,heading),APP_ZONE2_LOCAL_ASTAR) ||
        !prepare_with_stop(&parking_entry_plan,&parking_entry_reference,0U,RADAR_QR_ROUTE,0U,0) ||
-       parking_entry_reference.section_count!=1U || parking_entry_reference.span_count!=1U) return 0U;
+       parking_entry_reference.section_count!=prefix || parking_entry_reference.span_count!=prefix) return 0U;
 
     *in=p->input;
     for(i=scan;i<p->input.count;i++) {
@@ -1032,12 +1034,11 @@ static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2Nav
         if(i+1U<p->input.count)in->speed_mm_s[i-scan]=p->input.speed_mm_s[i];
     }
     in->count=p->input.count-scan;
-    if(fabsf(wraps_deg(in->config.goal_heading_deg-heading))>.001f &&
-       !clear_disk_hull(in,point_bounds(in->points,1U),turning_extent(&in->config).x_mm,
-                        EDGE_TRACK_MM,APP_ZONE2_LOCAL_ASTAR)) return 0U;
+    in->config.start_heading_deg=heading;
     if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U) ||
        !prepare_with_stop(&parking_entry_plan,r,0U,RADAR_QR_ROUTE,0U,0) ||
-       r->span_count>=ZONE2_MOTION_SPAN_COUNT || r->section_count>=ZONE2_MOTION_SECTION_COUNT)
+       r->span_count+prefix>ZONE2_MOTION_SPAN_COUNT ||
+       r->section_count+prefix>ZONE2_MOTION_SECTION_COUNT)
         return 0U;
 
     memmove(in->points+1U,in->points,in->count*sizeof(in->points[0]));
@@ -1045,6 +1046,7 @@ static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2Nav
     in->points[0]=start;
     in->speed_mm_s[0]=p->input.speed_mm_s[0];
     in->count++;
+    in->config.start_heading_deg=p->input.config.start_heading_deg;
     if(!FusionReference_PrepareRadar(&parking_entry_plan,in,0U,0U))return 0U;
     *p=parking_entry_plan;
     route->reference=*in;
@@ -1053,15 +1055,15 @@ static uint32_t prepare_direct_qr(FusionPlan *p,Zone2MotionReference *r,Zone2Nav
     route->qr_edge=1U;
     route->qr_stop=1U;
 
-    memmove(r->spans+1U,r->spans,r->span_count*sizeof(r->spans[0]));
-    memmove(r->sections+1U,r->sections,r->section_count*sizeof(r->sections[0]));
-    r->spans[0]=parking_entry_reference.spans[0];
-    r->sections[0]=parking_entry_reference.sections[0];
-    r->sections[0].terminal=0U;
-    r->span_count++;
-    r->section_count++;
+    memmove(r->spans+prefix,r->spans,r->span_count*sizeof(r->spans[0]));
+    memmove(r->sections+prefix,r->sections,r->section_count*sizeof(r->sections[0]));
+    memcpy(r->spans,parking_entry_reference.spans,prefix*sizeof(r->spans[0]));
+    memcpy(r->sections,parking_entry_reference.sections,prefix*sizeof(r->sections[0]));
+    r->sections[prefix-1U].terminal=0U;
+    r->span_count+=prefix;
+    r->section_count+=prefix;
     r->duration_ms+=parking_entry_reference.duration_ms;
-    for(i=1U;i<r->section_count;i++)r->sections[i].first_span++;
+    for(i=prefix;i<r->section_count;i++)r->sections[i].first_span+=prefix;
     return 1U;
 }
 
