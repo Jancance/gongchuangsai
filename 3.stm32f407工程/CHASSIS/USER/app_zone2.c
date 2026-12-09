@@ -2671,7 +2671,13 @@ void AppZone2_Step(void)
         }
 #endif
         if (!ChassisAuto_ReadStatus(&backend) || backend.active ||
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
+            !(s_station_departure_pending ?
+                ChassisAuto_Zone2BeginStationDeparture(ZONE2_RUN_ID,backend.session) :
+                ChassisAuto_Zone2Begin(ZONE2_RUN_ID,backend.session))) {
+#else
             !ChassisAuto_Zone2Begin(ZONE2_RUN_ID,backend.session)) {
+#endif
             fail(ZONE2_FAULT_BACKEND);
             return;
         }
