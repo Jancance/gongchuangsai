@@ -714,9 +714,10 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  if(bit==SPF_DM){
   if(g_dm_jog_first_fault)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_FIRSTFAULT,0,0U);
   if(g_dm_jog_state==8U)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_STATE8,0,0U);
-  if(Low_Busy() && g->command.lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES &&
-     g->command.carrier_yaw_arrival){
-   /* Poll yaw last so the carrier is still at the release pose when the group finishes. */
+  if(g->command.carrier_yaw_arrival &&
+     ((Low_Busy() && g->command.lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES) ||
+      (g->command.axes_mask==SPF_DM && S3_StationWorkOwned()))){
+   /* Confirm yaw at the carrier before releasing or lowering to pick. */
    const uint32_t other_axes=g->command.axes_mask&~SPF_DM;
    return (g->done&other_axes)==other_axes &&
     g_dm_point_latched_deg==g->command.goal.dm_deg &&
