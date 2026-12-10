@@ -537,6 +537,15 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             (!side_to_north && in_length>=ZONE2_QR_LONG_EDGE_MM)?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         in->speed_mm_s[join]=route->qr_stop ||
             out_length>=ZONE2_QR_LONG_EDGE_MM?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+        if(startup && map->context.start_id==1U) {
+            for(i=0U;i<join;i++) {
+                const float dx=in->points[i+1U].x_mm-in->points[i].x_mm;
+                const float dy=in->points[i+1U].y_mm-in->points[i].y_mm;
+                /* Match the forward line profile's five-degree tolerance. */
+                if(dy>=780.0f && fabsf(dx)<=.08748866f*dy)
+                    in->speed_mm_s[i]=fminf(in->speed_mm_s[i],1200.0f);
+            }
+        }
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
         if(attempt || (!direct_fold && !approach_splice && departure_index==1U &&
                        join==inbound_count-1U))
