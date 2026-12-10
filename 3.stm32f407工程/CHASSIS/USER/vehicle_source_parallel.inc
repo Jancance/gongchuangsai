@@ -580,6 +580,9 @@ static void VSP_RecordStationZ(const SPF_Group *g,const VSP_Axis *z)
  row->samples++;
 }
 
+static uint32_t VSP_SourceCenterPick(const SPF_Group *g)
+{return g==&vsp_group && g->command.axes_mask==(SPF_EXT|SPF_LIFT) && Low_CompetitionPickActive();}
+
 static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
 {
  VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z,station_descent_z;(void)context;
@@ -662,6 +665,7 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
   a->phase=2;
    if(VehicleArm_PositionChainActive() && (a->flags&0x0dU)==1U &&
       !station_descent_z && !(address==5U && VSP_PickZAcceptHeight(g)) &&
+      !(zero_return && VSP_SourceCenterPick(g)) &&
       fabsf(a->current-a->goal)<=(zero_return?SOURCE_EXTENSION_ZERO_DONE_DEG:
        (address==6U?SOURCE_EXTENSION_DONE_DEG:
         (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG)))){
@@ -709,7 +713,7 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
 static uint32_t VSP_Poll(void *context,uint32_t bit)
 {
  SPF_Group *g=bit==SPF_DM?&vsp_group:VSP_StepperGroup();
- if(!VSP_TimedMotion(g))return VSP_PollFeedback(context,bit);
+ if(!VSP_TimedMotion(g) || VSP_SourceCenterPick(g))return VSP_PollFeedback(context,bit);
  if(g==&vsp_carry_place && !vsp_carry_sent)return 0U;
  if(bit==SPF_DM){
   if(g_dm_jog_first_fault)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_FIRSTFAULT,0,0U);
