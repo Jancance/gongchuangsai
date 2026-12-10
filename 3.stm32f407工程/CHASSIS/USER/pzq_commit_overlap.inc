@@ -551,7 +551,8 @@ static void Low_Service(uint32_t now)
    g_low_group_done_ms[low_group_record_index]=now-low_begin;
   }
   g_low_lift_retract_axes=SPF_DM|SPF_LIFT|(low_extension>0.0f?SPF_EXT:0U);
-  if(!Low_Group(5U,g_low_lift_retract_axes,36.5f,
+  /* Source carrier placement: 5 degrees clockwise in the mission. */
+  if(!Low_Group(5U,g_low_lift_retract_axes,low_mission_piece?31.5f:36.5f,
      0.0f,(float)SOURCE_RETURN_PULSES))Low_Fail(8U);
   break;
  case 5U:
