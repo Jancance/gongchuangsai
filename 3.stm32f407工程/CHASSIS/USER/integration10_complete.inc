@@ -755,7 +755,7 @@ void Integration10_Service(void)
           g_it_lift_pulses!=S3_SafeTopPulses())) ||
        (stage3_recover && (g_it_extension_mm!=0.0f || g_it_dm_deg!=s3_carrier ||
                           g_it_lift_pulses!=S3_SafeTopPulses())) ||
-       (stage3_exit && (g_it_dm_deg!=(g_stage3_item+1U==s3_first+s3_count?0.0f:s3_carrier) ||
+       (stage3_exit && (g_it_dm_deg!=(g_stage3_item+1U==s3_first+s3_count?0.0f:S3_TrayPickupYaw()) ||
                         g_it_extension_mm!=0.0f ||
                         g_it_lift_pulses!=S3_SafeTopPulses())) ||
         (stage3_handoff && (g_it_extension_mm!=0.0f ||

@@ -567,6 +567,9 @@ static uint32_t S3_CarrierReleaseAllowed(void)
   s3_slot_lower_item==g_stage3_item+1U && s3_slot_lower_sequence==it_command.sequence &&
   S3_CarrierLowerConfirmed();
 }
+static float S3_TrayPickupYaw(void)
+{return s3_module_run && s3_round_trip?29.5f:s3_carrier;}
+
 /* Storage returns to the carrier between items, then stows after the final item. */
 static uint32_t S3_StorageExitScope(void)
 {
@@ -1035,7 +1038,7 @@ static void Stage3_Service(uint32_t now)
     if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:158.0f)!=1U){S3_Fail(7U);return;}
     s3_preclose_started=1U;s3_preclose_tick=now;
    }
-   S3_Axis(SPF_DM,s3_carrier);break;
+   S3_Axis(SPF_DM,S3_TrayPickupYaw());break;
   case 4U:
    if(s3_round_trip){
     /* Position arrival already releases this phase; no extra preclose dwell. */
@@ -1077,7 +1080,7 @@ static void Stage3_Service(uint32_t now)
   case S3_SYNC_RETURN_PHASE:
    if(S3_StorageExitScope()){
     g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;
-    g_it_dm_deg=g_stage3_item+1U==s3_first+s3_count?0.0f:s3_carrier;
+    g_it_dm_deg=g_stage3_item+1U==s3_first+s3_count?0.0f:S3_TrayPickupYaw();
     g_it_extension_mm=0.0f;
     g_it_lift_pulses=S3_SafeTopPulses();S3_Command(3U);break;
    }
