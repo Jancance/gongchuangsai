@@ -588,9 +588,8 @@ static void Low_Service(uint32_t now)
    Low_PublishLift(1U);
   }
   low_top_done_sequence=low_group_sequence;low_top_done_piece=g_low_accepted_sequence;
-  /* Release PWM+200ms already completed. Open during the empty return,
-   * rather than only after reaching the next observation pose. */
-  if(!low_last_piece && jiazhua(208.0f)!=1U){Low_Fail(7U);return;}
+  /* Open fully before the empty return or final competition departure. */
+  if((!low_last_piece || low_mission_piece) && jiazhua(208.0f)!=1U){Low_Fail(7U);return;}
   if(!Low_Group(8U,low_last_piece?SPF_DM:(SPF_DM|SPF_EXT),low_last_piece?0.0f:180.0f,
      low_last_piece?0.0f:65.0f,(float)SOURCE_OBSERVE_PULSES))Low_Fail(8U);
   break;
