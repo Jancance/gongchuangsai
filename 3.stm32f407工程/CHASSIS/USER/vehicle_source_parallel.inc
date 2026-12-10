@@ -115,7 +115,7 @@ static uint32_t VSP_MotionDue(uint32_t bit,uint32_t now)
 
 static uint32_t vsp_fast_lift;
 static uint32_t vsp_pick_lead_ms;
-static uint32_t vsp_pick_sync,vsp_pick_queued;
+static uint32_t vsp_pick_sync,vsp_pick_queued,vsp_observe_handoff;
 static uint32_t vsp_loaded_sync_sent,vsp_loaded_z_cycle,vsp_loaded_dm_stop;
 extern volatile uint32_t g_dm_stage3_empty_target_sent;
 volatile uint32_t g_arm_command_tick,g_arm_extension_speed_raw,g_arm_extension_accel_raw;
@@ -215,7 +215,12 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
  (void)context;
  if(bit==SPF_DM){
   if(VehicleArm_Stage3GroupStopPending())return 2U;
+  if(vsp_observe_handoff &&
+     ((uint32_t)xTaskGetTickCount()-vsp_group.begin_ms>=3000U ||
+      g_dm_jog_first_fault || (g_dm_jog_state==8U && g_dm_jog_result!=2U)))return 2U;
   if(!vsp_dm_posted){
+   /* Finish the carrier hold before posting the between-piece observation goal. */
+   if(vsp_observe_handoff && (DM_CAN2_JogIsBusy() || g_dm_jog_request))return 0U;
    if((c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_CARRY_RISE) &&
       !VSP_LoadedReturnHeightReady((uint32_t)xTaskGetTickCount()))return 0U;
    if(c->kind==SPF_CMD_STAGE3_STORAGE_EXIT &&
@@ -233,6 +238,8 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   if(g_dm_jog_first_fault || (g_dm_jog_state==8 && g_dm_jog_result!=2))return 2;
   /* 常使能直改目标：请求已被CAN任务消费并进入运动态即放行，不再等使能步骤。 */
   if(g_dm_jog_request)return 0;
+  /* A moving or enabled state can still belong to the previous point. */
+  if(vsp_observe_handoff && g_dm_point_latched_deg!=c->goal.dm_deg)return 0U;
   if(g_dm_jog_state==4U || g_dm_jog_state==5U)return 1;
   if(g_dm_jog_state==7U && g_dm_posvel_holding && g_dm_jog_result==1U &&
      fabsf(g_dm_can2_logical_position_deg-c->goal.dm_deg)<=3.0f)return 1;
@@ -1007,7 +1014,7 @@ uint32_t VehicleArm_BeginSourceParallel(const SPF_Command *command,uint32_t swee
  }
 #endif
  g_source_parallel_poll_first.valid=0U; /* Accepted new command only; STOP never overwrites the first failure. */
- vsp_pick_queued=g_source_parallel_sync_tick=g_dm_initial_observe=g_dm_stage2_sync=0U;
+ vsp_observe_handoff=vsp_pick_queued=g_source_parallel_sync_tick=g_dm_initial_observe=g_dm_stage2_sync=0U;
  vsp_pick_sync=command->kind==SPF_CMD_STAGE3_LOADED_RETURN;
  vsp_storage_exit_sequence=command->kind==SPF_CMD_STAGE3_STORAGE_EXIT?command->sequence:0U;
  vsp_loaded_sync_sent=vsp_loaded_z_cycle=vsp_loaded_dm_stop=0U;

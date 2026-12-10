@@ -263,6 +263,7 @@ static uint32_t Low_Group(uint32_t phase,uint32_t axes,float yaw,float extension
  vsp_fast_lift=(axes&SPF_LIFT)?1U:0U;
  if(phase==5U){vsp_group.delayed_mask=SPF_DM;vsp_group.release_mask=axes&~SPF_DM;}
  if(phase==8U && !low_last_piece){
+  vsp_observe_handoff=low_mission_piece;
   vsp_pick_sync=1U;g_dm_stage2_sync=1U;
  }
  /* Explicit Stage2 scope only: two steppers cache before one broadcast.
