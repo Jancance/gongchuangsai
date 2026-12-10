@@ -425,10 +425,10 @@ static uint32_t corner_controls(const FusionPlan *p,uint32_t node,float trim,
     const uint32_t clearance_guide=trusted_radar &&
         ((c.x_mm==335.0f && c.y_mm==1200.0f &&
           before.x_mm==300.0f && after.x_mm==300.0f &&
-          ((before.y_mm==300.0f && after.y_mm==2100.0f) ||
-           (before.y_mm==2100.0f && after.y_mm==300.0f))) ||
-         (c.x_mm==1200.0f && c.y_mm==2070.0f &&
-          before.y_mm==2100.0f && after.y_mm==2100.0f &&
+          ((before.y_mm==300.0f && (after.y_mm==2100.0f || after.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM)) ||
+           (after.y_mm==300.0f && (before.y_mm==2100.0f || before.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM)))) ||
+         (c.x_mm==1200.0f && c.y_mm==ZONE2_NORTH_TRANSIT_GUIDE_Y_MM &&
+          before.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM && after.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM &&
           ((before.x_mm==300.0f && after.x_mm==2100.0f) ||
            (before.x_mm==2100.0f && after.x_mm==300.0f))));
     uint32_t i;

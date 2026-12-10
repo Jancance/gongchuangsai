@@ -258,17 +258,21 @@ static Zone2NavPathResult convert_radar(const radar_client_path_result_t *path,
         if(corner && (id==20U || id==24U)) {
             const uint32_t opposite=id==20U?24U:20U;
             point=(FusionPoint){id==20U?300.0f:2100.0f,2100.0f};
-            /* Keep clearance from the north white strip between these bends. */
+            /* Move both bends and the guide inboard across the north white strip. */
             if(i && path->waypoints[i-1U]==opposite &&
-               in->points[in->count-1U].y_mm==point.y_mm &&
-               !append(in,(FusionPoint){1200.0f,2070.0f})) return ZONE2_NAV_CAPACITY;
+               in->points[in->count-1U].y_mm==point.y_mm) {
+                in->points[in->count-1U].y_mm=ZONE2_NORTH_TRANSIT_BEND_Y_MM;
+                point.y_mm=ZONE2_NORTH_TRANSIT_BEND_Y_MM;
+                if(!append(in,(FusionPoint){1200.0f,ZONE2_NORTH_TRANSIT_GUIDE_Y_MM}))
+                    return ZONE2_NAV_CAPACITY;
+            }
         }
         {
             const FusionPoint previous=in->points[in->count-1U];
             /* Keep clearance from the west white strip between these bends. */
             if(previous.x_mm==300.0f && point.x_mm==300.0f &&
-               ((previous.y_mm==300.0f && point.y_mm==2100.0f) ||
-                (previous.y_mm==2100.0f && point.y_mm==300.0f)) &&
+               ((previous.y_mm==300.0f && (point.y_mm==2100.0f || point.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM)) ||
+                (point.y_mm==300.0f && (previous.y_mm==2100.0f || previous.y_mm==ZONE2_NORTH_TRANSIT_BEND_Y_MM))) &&
                !append(in,(FusionPoint){335.0f,1200.0f})) return ZONE2_NAV_CAPACITY;
         }
         if(!append(in,point)) return ZONE2_NAV_CAPACITY;
