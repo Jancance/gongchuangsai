@@ -185,7 +185,7 @@ static void RM_Start(uint32_t now)
   /* 复用首次按键建立的基准，同时转臂和伸缩，不再执行回零链。 */
   g_source_cycle_prep=4U;g_it_axes=SPF_DM|SPF_EXT;
   g_it_dm_deg=180.0f;g_it_extension_mm=65.0f;
-  if(jiazhua(210.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(208.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
   g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
@@ -513,6 +513,17 @@ void RegionDispatch_MapService(uint32_t now)
   return;
  }
  if(!map_ticket){
+#if APP_ZONE2_RADAR_NAV_ENABLE
+  /* Navigation can start during arm homing. Only a stopped station may
+   * finish any remaining arm reference work before dispatching a grasp. */
+  if(g_region_startup_reference_state!=2U){
+   uint32_t ready;
+   if(g_chassis_auto_active || AppZone2_StationApproaching())return;
+   ready=RegionDispatch_StartupReferencesReady();
+   if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
+   if(ready!=1U)return;
+  }
+#endif
   memset(&request,0,sizeof(request));
   request.run_id=station.ticket;request.batch_id=station.batch;
   switch(station.kind){

@@ -1,0 +1,18 @@
+{
+  "base": "v6.0.9",
+  "before": {
+    "source_processing_1280.py": "a84f321dadb0284ee447f063aed93f10b46ab23445608a3119a730ad967119f6",
+    "source_fast_cycle_view_20261115.py": "eb0962c920e95e9caedb0bc2deaf6beba0f4d4a1183ffdd55fcdad7f71281635"
+  },
+  "after": {
+    "source_processing_1280.py": "909155cae3a23607044899368d24eb57cd145f7c100fae7c0b31bbff18f17d34",
+    "source_fast_cycle_view_20261115.py": "9778013bf1a39eab08a4b012b8cb54bd8d9967103235bdd416463be1a6806be0"
+  },
+  "source_rim_max_rms_px": 5.0,
+  "stable_rim_detector_required": true,
+  "five_frame_median_center": true,
+  "reset_on_run_or_pose_change": true,
+  "deployment_authorized": true,
+  "deployment_authorized": true,
+  "deployed": true
+}

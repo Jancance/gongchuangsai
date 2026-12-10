@@ -15,6 +15,7 @@ class StoppedFrameTrigger:
     def reset(self):
         self.history.clear()
         self.context = None
+        self.stable_since = None
 
     pause = reset
 
@@ -67,9 +68,12 @@ class StoppedFrameTrigger:
                      > motion['near_stop_speed_px_s']
                      for stamp, old in self.history for c, xy in centers.items()):
                 self.history.clear()
+        if not self.history:
+            self.stable_since = timestamp
         self.history.append((timestamp, centers))
         if len(self.history) < self.required_frames: return None
         delays = [1, 1, 1]; delays[target_region] = 0
         return dict(target_color=target, region=target_region, colors=slots,
                     start_delay_ms=delays, prediction_used=False, confirmation_frames=self.required_frames,
-                    stopped=True, stop_speed_limit_px_s=motion['near_stop_speed_px_s'])
+                    stopped=True, stable_ms=int((timestamp-self.stable_since)*1000),
+                    stop_speed_limit_px_s=motion['near_stop_speed_px_s'])

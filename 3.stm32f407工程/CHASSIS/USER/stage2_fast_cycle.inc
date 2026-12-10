@@ -104,7 +104,7 @@ uint32_t Stage2Fast_Start(const S2Fast_Profile *p,const S2Fast_Hooks *hooks,uint
  g_stage2_fast_item=g_stage2_fast_loaded_mask=g_stage2_fast_fault=0U;
  g_stage2_fast_release_ms=g_stage2_fast_departure_ms=0U;
  SF_State(S2F_AIM,now);
- if(jiazhua(210.0f)!=1U){Stage2Fast_Cancel(1U);return 0U;}
+ if(jiazhua(208.0f)!=1U){Stage2Fast_Cancel(1U);return 0U;}
  return 1U;
 }
 void Stage2Fast_Cancel(uint32_t reason)
@@ -139,7 +139,7 @@ void Stage2Fast_Service(uint32_t now)
  case S2F_APPROACH:
   if(!sf.issued){
    sf.closed=sf.tray=0U;
-   if(jiazhua(160.0f)!=1U ||
+   if(jiazhua(158.0f)!=1U ||
     !SF_Move(SPF_LIFT|(sf.profile.extension_mm[item]>0.0f?SPF_EXT:0U),
      sf.profile.pick_deg[item],sf.profile.extension_mm[item],sf.profile.pick_pulses,0U,SPF_CMD_PICK)){
     Stage2Fast_Cancel(4U);break;
@@ -153,7 +153,7 @@ void Stage2Fast_Service(uint32_t now)
    (depth<=(float)sf.profile.pick_pulses+1.0f || (vsp_group.done&SPF_LIFT)) &&
    depth>=(float)(sf.profile.pick_pulses-sf.profile.close_lead_pulses) &&
    (!(vsp_group.command.axes_mask&SPF_EXT) || (vsp_group.done&SPF_EXT))){
-   if(jiazhua(140.0f)!=1U){Stage2Fast_Cancel(5U);break;}
+   if(jiazhua(138.0f)!=1U){Stage2Fast_Cancel(5U);break;}
    sf.closed=1U;sf.close_ms=now;
   }
   if(SF_MoveDone() && sf.closed && now-sf.close_ms>=sf.profile.close_ms &&
@@ -166,7 +166,7 @@ void Stage2Fast_Service(uint32_t now)
     Stage2Fast_Cancel(4U);
   }else if(SF_MoveDone()){
    SF_SyncSafeLift();
-   if(jiazhua(210.0f)!=1U){Stage2Fast_Cancel(5U);break;}
+   if(jiazhua(208.0f)!=1U){Stage2Fast_Cancel(5U);break;}
    SF_State(S2F_RELEASE,now);
   }
   break;

@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#define APP_ZONE2_SOURCE_XY_VISION_AGE_MS 500U
+
 /* Key task latches one run request. The CAN task owns the navigation runtime. */
 void AppZone2_RequestStart(void);
 uint32_t AppZone2_CanPermit(uint32_t slot_ms);
@@ -54,6 +56,7 @@ uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action act
 /* Called only at fresh, CRC/identity-checked O31 visual convergence, before pose token advances. */
 uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  uint32_t vision_pose,uint32_t vision_sequence,uint32_t observation_ms);
+uint32_t AppZone2_StackAlignAfterVisionLoss(uint32_t ticket,uint32_t now);
 uint32_t AppZone2_StationComplete(uint32_t ticket,uint32_t success);
 uint32_t AppZone2_StationCompleteUnverified(uint32_t ticket);
 #endif

@@ -98,7 +98,8 @@ class Session:
         self.last_status_at = now
         return changed
 
-    def encode(self, frame_id, acquired_after, completed_at, now, verified, motion, errors=(0.,0.)):
+    def encode(self, frame_id, acquired_after, completed_at, now, verified, motion,
+               errors=(0.,0.), age_limit_ms=200):
         if self.status is None:
             return None
         if frame_id <= self.last_frame:
@@ -110,7 +111,7 @@ class Session:
         fresh = (status.state == 2
                  and acquired_after > self.fence and 0 <= now - self.last_status_at <= 0.2
                  and 0 <= completed_at - acquired_after <= now - acquired_after
-                 and age <= 200)
+                 and age <= age_limit_ms)
         self.sequence += 1
         return observation(status.run, status.pose, self.sequence,
                            bool(verified and fresh), motion, age, errors)

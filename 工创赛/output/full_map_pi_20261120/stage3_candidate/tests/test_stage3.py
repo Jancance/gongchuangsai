@@ -66,6 +66,18 @@ class ProtocolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             matrix([[0,0],[0,0]], (2,2))
 
+    def test_station_age_boundaries(self):
+        for budget in (160, 500):
+            for age in (budget, budget + 1):
+                session = Session()
+                session.accept(status(), 1.0)
+                session.accept(status(), 1.0 + age/1000)
+                wire = session.encode(1, 1.01, 1.02, 1.01 + age/1000, True,
+                                      (5., 5., 0.), age_limit_ms=budget)
+                fields = decode(wire)
+                self.assertEqual(int(fields[4]), int(age <= budget))
+                self.assertEqual(int(fields[10]), age)
+
 
 if __name__ == '__main__':
     unittest.main()

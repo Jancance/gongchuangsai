@@ -1,0 +1,183 @@
+{
+  "reason": "reset",
+  "log": "D:\\Codex\\\u5de5\u521b\u8d5b\\handoff\\firmware_v6.0.10\\field\\run-20261210-230334-235607.jsonl",
+  "samples": 384,
+  "key_observed": true,
+  "elapsed_ms": 1680,
+  "legs": 0,
+  "first_fault": {
+    "tick": 5895,
+    "phase": 3,
+    "legs": 0,
+    "faults": {
+      "g_startup_axes_cause": 7,
+      "g_dm_jog_first_fault": 14
+    },
+    "board_ms": 0
+  },
+  "terminal_vm_pe2": 0,
+  "last_vm_pe2": 1,
+  "mission": {
+    "key_ms": 0,
+    "scan_start_ms": 0,
+    "scan_end_ms": 0,
+    "return_ms": 0,
+    "page1_ms": 0,
+    "failure_ms": 0,
+    "navigation": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "stations": [
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "receipt_ms": [
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    "picks": 0,
+    "places": 0,
+    "unverified_storage_actions": 0
+  },
+  "source_state": 0,
+  "source_item": 0,
+  "source_xy_steps": 0,
+  "source_xy_error_milli_mm": 0,
+  "last_tick": 6078,
+  "target_writes": false
+}

@@ -107,13 +107,13 @@ static void Region_Service(uint32_t now)
   g_it_lift_pulses=29700.0f;region_it_sequence=g_it_sequence;
   g_it_request=14U;g_region_phase=2U;
  }else if(g_region_phase==2U){
-  if(!g_it_lead5_grip_done && jiazhua(140.0f)!=1U){
+  if(!g_it_lead5_grip_done && jiazhua(138.0f)!=1U){
    g_region_fault=7U;g_region_state=9U;it_fail(7U);return;
   }
   g_it_lift_pulses=1800.0f;region_it_sequence=g_it_sequence;
   g_it_request=15U;g_region_phase=3U;
  }else if(g_region_phase==3U){
-  if(jiazhua(210.0f)!=1U){g_region_fault=7U;g_region_state=9U;it_fail(7U);return;}
+  if(jiazhua(208.0f)!=1U){g_region_fault=7U;g_region_state=9U;it_fail(7U);return;}
   region_phase_tick=(uint32_t)xTaskGetTickCount();
   g_region_release_ms[g_region_item]=region_phase_tick-region_begin;
   g_region_phase=4U;return;

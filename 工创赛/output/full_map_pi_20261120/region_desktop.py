@@ -66,6 +66,22 @@ class RegionDesktop:
         self.new_camera_frame=False
         self.last_result=None
         self.last_image=None
+        self.xy_filter=None
+
+    def filter_xy(self, motion, acquired_after):
+        if self.xy_filter is None:
+            right, forward, covariance = *motion[:2], 1.0
+        else:
+            right, forward, covariance, previous = self.xy_filter
+            if acquired_after <= previous:
+                return right, forward, motion[2]
+            prediction = covariance + 0.25
+            gain = prediction / (prediction + 1.0)
+            right += gain * (motion[0] - right)
+            forward += gain * (motion[1] - forward)
+            covariance = (1.0 - gain) * prediction
+        self.xy_filter = right, forward, covariance, acquired_after
+        return right, forward, motion[2]
 
     def warm(self,size):
         if self.pipe is not None and self.pipe.size==size:return
@@ -78,6 +94,7 @@ class RegionDesktop:
     def reset(self):
         self.session=Session();self.previous=None;self.snapshot_count=0
         self.last_result=None;self.last_image=None
+        self.xy_filter=None
         if self.pipe is not None:self.pipe.detector.reset()
 
     def receive(self,line,now):
@@ -92,6 +109,7 @@ class RegionDesktop:
         if changed:
             self.session.sequence=resume_wire_sequence(THIRD.parent/'captures',status.run,status.pose,self.session.sequence)
         if changed:self.snapshot_count=0
+        if changed:self.xy_filter=None
         if changed and self.pipe is not None:self.pipe.detector.reset()
         return True
 
@@ -120,7 +138,8 @@ class RegionDesktop:
             self.pipe.detector.reset()
         self.previous=dict(metadata)
 
-    def process(self,frame,metadata,preview_only,acquired_after=None,full_map=False,storage=False,headless=False):
+    def process(self,frame,metadata,preview_only,acquired_after=None,full_map=False,storage=False,
+                headless=False,station_mode=0):
         self.frame_id+=1;self.snapshot_count+=1;now=time.monotonic()
         status=self.session.status
         active=status is not None and 0<=now-self.session.last_status_at<=.2
@@ -142,6 +161,11 @@ class RegionDesktop:
         motion=(0.,0.,0.);errors=(0.,0.)
         if valid:
             motion,errors=(self.pipe.measured_motion(result) if engineering else measured_motion(self.pipe.profile,result))
+            if full_map and station_mode in (2, 3, 4):
+                motion=self.filter_xy(motion,self.acquired_after)
+                errors=(math.hypot(*motion[:2]),errors[1])
+        else:
+            self.xy_filter=None
         if result is not None:
             center=(result.centers_px[1] if ring_row and result.detected else getattr(result,'middle_center_px',None))
             if center:cv2.drawMarker(left,tuple(round(v) for v in center),(0,255,0),cv2.MARKER_CROSS,20,2)
@@ -153,12 +177,15 @@ class RegionDesktop:
         right=frame.copy();wire=None
         completed=metadata.get('completed') if metadata else None
         send_at=time.monotonic()
+        age_limit=500 if station_mode==4 else 160 if full_map else 200
         if full_map and valid:
             valid=(0<=send_at-self.session.last_status_at<=.2
-                   and math.ceil((send_at-self.acquired_after)*1000)<=200)
+                   and math.ceil((send_at-self.acquired_after)*1000)<=age_limit)
+        if not valid:self.xy_filter=None
         if (not preview_only and self.acquired_after is not None and completed is not None
                 and (not full_map or (active and status.state==2))):
-            wire=self.session.encode(self.frame_id,self.acquired_after,completed,send_at,valid,motion,errors)
+            wire=self.session.encode(self.frame_id,self.acquired_after,completed,send_at,valid,
+                                     motion,errors,age_limit_ms=age_limit)
         views=right if headless else compose_stage3(left,right,status,active,verified,valid,engineering)
         return dict(region='stage3',mcu_status=asdict(status) if status else None,
                     calibration_verified=verified,detected=bool(result and result.detected),

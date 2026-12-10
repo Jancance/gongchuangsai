@@ -27,7 +27,11 @@ def observation(run,pose,sequence,valid,right_mm,forward_mm,error_mm,stationary,
     return frame('OC1',(run,pose,sequence,int(valid),round(right_mm*1000),round(forward_mm*1000),
         round(error_mm*1000),int(stationary),*colors,age_ms))
 
-def continuous_observation(run,pose,sequence,valid,actual_colors,age_ms,target_color,start_delay_ms):
+def continuous_observation(run,pose,sequence,valid,actual_colors,age_ms,target_color,start_delay_ms,
+                           stopped_ms=None):
     if len(actual_colors)!=3 or len(start_delay_ms)!=3:raise ValueError('three actual regions and future crossings')
-    return frame('OC2',(run,pose,sequence,int(valid),0,0,0,int(valid),*actual_colors,age_ms,
-        target_color,*start_delay_ms))
+    fields=(run,pose,sequence,int(valid),0,0,0,int(valid),*actual_colors,age_ms,
+            target_color,*start_delay_ms)
+    if stopped_ms is not None:
+        return frame('OC3',(*fields,1,stopped_ms,age_ms,0))
+    return frame('OC2',fields)

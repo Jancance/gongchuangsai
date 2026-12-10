@@ -1,0 +1,4 @@
+PASS: 2304 heading/vector cases preserve +X bias sign and 120 mm step plus 10 mm reserve.
+Maximum bounded target length including bias: 125.000 mm.
+PASS: V5 2/3 profile restores to 60/67/5 and yaw cap/gain stay bounded.
+Model scope: command envelope and coordinate geometry only. No drive dynamics or field acceptance.

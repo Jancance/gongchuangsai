@@ -69,6 +69,7 @@ bool RadarObserver_StartZone2(uint8_t start,uint8_t goal,bool manual_stowed_refe
 bool RadarObserver_IsScanReady(void);
 bool RadarObserver_IsReadyForZone(uint32_t zone);
 bool RadarObserver_StartScan(uint32_t run_id,uint8_t start_id,uint32_t layout_id);
+bool RadarObserver_RequestOpeningRescan(const RadarObserverMapIdentity *expected);
 /* 两个读接口仅在结果匹配时写入调用方对象，状态与结果同次发布。 */
 bool RadarObserver_GetMap(uint32_t run_id,RadarObserverMap *map);
 bool RadarObserver_RequestPath(const RadarObserverMapIdentity *expected,uint8_t start,uint8_t goal);

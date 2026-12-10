@@ -1,0 +1,120 @@
+{
+  "version": "v6.0.10",
+  "base": "v6.0.9",
+  "project": "3.stm32f407工程/gongxun-f407.uvprojx",
+  "build_project": "3.stm32f407工程/gongxun-f407.uvprojx",
+  "flash_address": "0x08000000",
+  "targets": {
+    "Vehicle_Integrated": {
+      "bin": "Vehicle_Integrated-v6.0.10.bin",
+      "axf": "Vehicle_Integrated-v6.0.10.axf",
+      "bytes": 283652,
+      "sha256": "c20af3d4a650c1b8dcbd7ee6747aff9096eb3a09e9ad8910d103cbc496caac70",
+      "axf_sha256": "7fc69027ec23b6430ecae23d18e737469a508c5565b8a65102dcfced602fd68e",
+      "build_log": "preflight/Vehicle_Integrated.log",
+      "flash_segment_matches_bin": true
+    },
+    "Vehicle_Offline": {
+      "bin": "Vehicle_Offline-v6.0.10.bin",
+      "axf": "Vehicle_Offline-v6.0.10.axf",
+      "bytes": 120888,
+      "sha256": "3fbd4a65695a3ce2c7452091b966389a53f82031f1723bdcd2bec51f37e26002",
+      "axf_sha256": "d3c8b22406812e7b8ac7ccfb7ba0616b15ffb197e84719141c8905a49170bad1",
+      "build_log": "preflight/Vehicle_Offline.log",
+      "flash_segment_matches_bin": true
+    }
+  },
+  "preflight": {
+    "matlab": "preflight/source_xy_v5_restore.m",
+    "matlab_log": "preflight/matlab-source-xy.log",
+    "python_tests": "7 passed: the 1280x960 deployed adapter, the 1920x1080 adapter and existing full-map tests.",
+    "hardware_flashed": true,
+    "pi_deployed": true,
+    "field_tested": false
+  },
+  "flash_readback": {
+    "verified": true,
+    "time": "2026-12-10T22:48:59.223251+08:00",
+    "bytes": 283652,
+    "sha256": "c20af3d4a650c1b8dcbd7ee6747aff9096eb3a09e9ad8910d103cbc496caac70",
+    "phase": 0,
+    "pc13_key_count": 0,
+    "vm_pe2": 0,
+    "target_writes": false
+  },
+  "changes": [
+    "Restore V5 2/3 active station-correction speed profile and yaw gain/cap across stations.",
+    "Restore the V5 source-zone +5 mm X target bias.",
+    "Use the existing five-frame stable median rim fit for Pi source-zone XY observations, including the deployed 1280x960 processing entry."
+  ],
+  "retained": {
+    "source_rim_max_rms_px": 5.0,
+    "source_xy_vision_max_age_ms": 500,
+    "source_xy_release_error_mm": 10.0,
+    "station_xy_step_limit_mm": 120.0,
+    "station_xy_correction_speed_scaled": true
+  },
+  "requirements_checked": {
+    "R": [
+      "RUN-01",
+      "RUN-02",
+      "RUN-04",
+      "RUN-07",
+      "FIELD-06",
+      "OBS-01",
+      "OBS-04",
+      "SRC-01",
+      "SRC-02"
+    ],
+    "E": [
+      "SRC-04",
+      "VIS-12",
+      "VIS-15",
+      "LOC-05",
+      "LOC-06",
+      "CAL-05",
+      "MOT-03"
+    ],
+    "Q": [
+      "OBS-03"
+    ]
+  },
+  "pi_sources": {
+    "directory": "pi",
+    "deployed": true,
+    "production_1280_source": "source_processing_1280.py",
+    "production_entry": "source_fast_cycle_view_20261115.py",
+    "manifest": "pi/manifest.json"
+  },
+  "pi_deployment_record": "pi/deployed.json",
+  "pi_field_analysis": {
+    "raw_log": "Retained on local workspace only, excluded from this publication.",
+    "records": 28360,
+    "valid_source_fits": 928,
+    "same_pose_adjacent_center_jump_max_px": 442.79,
+    "interpretation": "The RMS gate accepts individual geometrically low-residual fits but does not establish stable fit identity or center. The live 1280 adapter had bypassed the existing stable five-frame detector result.",
+    "analysis_summary": "legacy V6.0.9 field-log analysis; raw Pi stream is not included."
+  },
+  "radar_issue_status": "Open: the two maps containing grid 2 and subsequent map are present, but no raw radar point cloud was recorded. Receiver logs show repeated locked status without a matching GRID event. Device-side false occupancy versus missing GRID delivery remains unresolved. No point-cloud diagnostic firmware is included.",
+  "field_run": {
+    "summary": "field/run-20261210-230334-235607.summary.json",
+    "raw_log": "Read-only MEM-AP trace retained in local workspace, not published.",
+    "key_press_detected": true,
+    "elapsed_ms": 1680,
+    "legs": 0,
+    "terminal": "reset",
+    "first_fault": {
+      "g_startup_axes_cause": 7,
+      "g_dm_jog_first_fault": 14
+    },
+    "interpretation": "StartupAxes cause 7 is the wrapper reaction to a DM jog fault. DM reason 14 has multiple source branches. The trace lacks branch-discriminating position/angle values, so the exact initial branch remains unresolved. No retry command was sent."
+  },
+  "repository_publication": {
+    "binary_artifacts_included": true,
+    "full_keil_build_tree_included": false,
+    "raw_live_memory_and_pi_logs_included": false,
+    "pi_deployed_and_verified": true,
+    "stm32_flash_readback_verified": true,
+    "field_acceptance": false
+  }
+}

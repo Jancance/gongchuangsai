@@ -150,10 +150,10 @@ static bool fresh_pose(const Zone2NavSchedule *s,const FusionObservation *pose,u
 }
 
 bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id,
-    uint32_t layout_id,bool stowed,const FusionConfig *config,float speed_mm_s)
+    uint32_t layout_id,bool start_authorized,const FusionConfig *config,float speed_mm_s)
 {
     if(!s || (s->phase!=ZONE2_SCHEDULE_IDLE && s->phase!=ZONE2_SCHEDULE_DONE) ||
-       !run_id || run_id==s->run_id || (start_id!=1U && start_id!=2U) || !layout_id || !stowed || !config ||
+       !run_id || run_id==s->run_id || (start_id!=1U && start_id!=2U) || !layout_id || !start_authorized || !config ||
        !config->max_age_ms || config->max_age_ms>=0x80000000U || !(speed_mm_s>0.0f && speed_mm_s<=2000.0f))
         return false;
 #if APP_ZONE2_RADAR_NAV_ENABLE
@@ -239,6 +239,16 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #if APP_ZONE2_LOCAL_ASTAR
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
         result=Zone2NavPath_Search(s->map.occupied_mask,leg.start,leg.goal,&s->path);
+        if(result==ZONE2_NAV_OCCUPIED && !s->leg && !s->qr_prefetch && !s->qr_returning &&
+           s->path_retries<ZONE2_PATH_DIRECT_RETRIES) {
+            RadarObserverStatus status;
+            RadarObserver_GetStatus(&status);
+            if(RadarObserver_RequestOpeningRescan(&s->map.context)) {
+                s->path_retries++;s->radar_status_sequence=status.sequence;
+                s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
+                return s->phase;
+            }
+        }
         if(result!=ZONE2_NAV_OK)return fail(s,result);
 #else
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {

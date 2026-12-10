@@ -1,0 +1,29 @@
+{
+  "base": "v6.0.9",
+  "host": "robot-opi5pro",
+  "service": "full-map-vision.service",
+  "state_before": {
+    "MainPID": "4004",
+    "ActiveState": "active",
+    "SubState": "running",
+    "NRestarts": "0",
+    "latest_region": "transit"
+  },
+  "state_after": {
+    "MainPID": "4727",
+    "ActiveState": "active",
+    "SubState": "running",
+    "NRestarts": "0",
+    "latest_region": "transit"
+  },
+  "backup": "/home/orangepi/.local/state/full-map-vision/backups/v6.0.10-rim-stable-7wbl5oqb",
+  "capture": "/home/orangepi/vision_tools/fullmap60_stablegui_20261121/captures/run-20261210-230053-270628367/observations.jsonl",
+  "consecutive_capture_growth_checks": 3,
+  "unrelated_runtime_and_config_files_preserved": 105,
+  "installed": {
+    "source_processing_1280.py": "909155cae3a23607044899368d24eb57cd145f7c100fae7c0b31bbff18f17d34",
+    "source_fast_cycle_view_20261115.py": "9778013bf1a39eab08a4b012b8cb54bd8d9967103235bdd416463be1a6806be0"
+  },
+  "deployed": true,
+  "post_fix_field_alignment_verified": false
+}

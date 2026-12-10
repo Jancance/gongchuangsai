@@ -56,11 +56,11 @@ static void it_auto_service(uint32_t now)
  case 2U:
   /* The approach already preclosed to160. Publish140 and return preparation
    * now; no fixed150/600ms pause. Actual servo/motor motion is field-tested. */
-  if(!g_it_lead5_grip_done && jiazhua(140.0f)!=1U){g_it_auto_fault=7U;g_it_auto_state=9U;it_fail(7U);return;}
+  if(!g_it_lead5_grip_done && jiazhua(138.0f)!=1U){g_it_auto_fault=7U;g_it_auto_state=9U;it_fail(7U);return;}
   g_it_lift_pulses=1800.0f;it_auto_sequence=g_it_sequence;g_it_request=15U;
   g_it_auto_phase=3U;break;
  case 3U:
-  if(jiazhua(210.0f)!=1U){g_it_auto_fault=7U;g_it_auto_state=9U;it_fail(7U);return;}
+  if(jiazhua(208.0f)!=1U){g_it_auto_fault=7U;g_it_auto_state=9U;it_fail(7U);return;}
   g_it_auto_release_ms[g_it_auto_item]=now-it_auto_begin;
   g_it_auto_phase=6U;break;
  case 4U:g_it_auto_state=2U;g_it_auto_phase=5U;break;

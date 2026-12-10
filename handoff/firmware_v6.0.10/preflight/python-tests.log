@@ -1,0 +1,27 @@
+test_rejects_unstable_detector_center (test_adaptive_source_rim.AdaptiveSourceRimTests.test_rejects_unstable_detector_center) ... ok
+test_uses_stable_detector_center (test_adaptive_source_rim.AdaptiveSourceRimTests.test_uses_stable_detector_center) ... ok
+test_live_1280_adapter_keeps_raw_rms_inside_existing_gate (test_adaptive_source_rim.SourceRim1280Tests.test_live_1280_adapter_keeps_raw_rms_inside_existing_gate) ... ok
+test_live_1280_adapter_waits_for_stable_median_center (test_adaptive_source_rim.SourceRim1280Tests.test_live_1280_adapter_waits_for_stable_median_center) ... ok
+CONFIG {"body_profile_sha256": "9e98008fd474acb482c776f9cf59d038bc0c6d0dd12aa01132e0033ccb4fe8b3", "material_config_sha256": "cf82bae69b0232801d1cabb5b8466118d06362df26005b3f1b779aca3cd402dd", "hsv_config_path": "C:\\Users\\Tenderness\\AppData\\Local\\Temp\\tmppfwtnfkk\\HSV.json", "hsv_config_sha256": "7d2443e6298f538618cbef13144ffd4304d6b83197456e2edc4690c3a58b92e6", "full_map": true, "motor_commands_sent": false, "mcu_status_rx_enabled": true, "observation_tx_enabled": true, "app_serial_link": "DISABLED_separate_from_status_rx"}
+{"mode": "M", "frames": 1, "metric": null, "serial": "DISABLED", "motion_allowed": false}
+MCU_STATUS {"run": 9, "state": 2, "pose": 3, "prep": 1, "item": 0, "color0": 1, "color1": 5, "color2": 6, "accepted": 0, "done": 0, "phase": 0, "scheduled": 0, "start_in_ms": 0, "colors": [1, 5, 6]}
+STATION_FIRST_VALID {"run": 9, "request": 1, "batch": 1, "mode": 1, "pose": 3, "host_frame_delay_ms": 100}
+STATION_FIRST_VALID {"run": 9, "request": 2, "batch": 1, "mode": 2, "pose": 4, "host_frame_delay_ms": 100}
+{"mode": "M", "frames": 21, "metric": null, "serial": "DISABLED", "motion_allowed": false}
+STATION_FIRST_VALID {"run": 9, "request": 3, "batch": 1, "mode": 3, "pose": 5, "host_frame_delay_ms": 200}
+{"mode": "M", "frames": 41, "metric": null, "serial": "DISABLED", "motion_allowed": false}
+MCU_STATUS {"run": 9, "state": 2, "pose": 6, "prep": 1, "item": 0, "color0": 1, "color1": 5, "color2": 6, "accepted": 0, "done": 0, "phase": 0, "scheduled": 0, "start_in_ms": 0, "colors": [1, 5, 6]}
+STATION_FIRST_VALID {"run": 9, "request": 4, "batch": 2, "mode": 1, "pose": 6, "host_frame_delay_ms": 100}
+STATION_FIRST_VALID {"run": 9, "request": 5, "batch": 2, "mode": 2, "pose": 7, "host_frame_delay_ms": 100}
+{"mode": "M", "frames": 61, "metric": null, "serial": "DISABLED", "motion_allowed": false}
+STATION_FIRST_VALID {"run": 9, "request": 6, "batch": 2, "mode": 4, "pose": 8, "host_frame_delay_ms": 200}
+{"mode": "M", "frames": 81, "metric": null, "serial": "DISABLED", "motion_allowed": false}
+test_one_serial_with_actual_entry_and_capture (test_full_map.TestEntry.test_one_serial_with_actual_entry_and_capture) ... ok
+test_envelope_and_frame (test_full_map.TestGate.test_envelope_and_frame) ... ok
+test_real_hsv_save_reload_independent_blue_masks (test_full_map.TestGate.test_real_hsv_save_reload_independent_blue_masks) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.521s
+
+OK
+Saved: C:\Users\TENDER~1\AppData\Local\Temp\tmppfwtnfkk\run
