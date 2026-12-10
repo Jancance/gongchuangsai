@@ -39,9 +39,9 @@ typedef struct {
 
 /* ---- fixed, already measured: do not touch ---------------------------- */
 #define SRC_ACT_LIFT_DEPTH_PULSES 118800U  /* gripper bottom 50mm above disc   */
-#define SRC_ACT_GRIP_OPEN_DEG     210.0f   /* recognition pose                 */
-#define SRC_ACT_GRIP_PRE_DEG      160.0f   /* pre-close during descent         */
-#define SRC_ACT_GRIP_CLOSE_DEG    140.0f   /* clamped                          */
+#define SRC_ACT_GRIP_OPEN_DEG     208.0f   /* recognition pose                 */
+#define SRC_ACT_GRIP_PRE_DEG      158.0f   /* pre-close during descent         */
+#define SRC_ACT_GRIP_CLOSE_DEG    138.0f   /* clamped                          */
 #define SRC_ACT_SLOT_ARM_DEG      35.758f  /* above the on-board carrier slot  */
 #define SRC_ACT_ARM_RPM_DEG_S     300.0f
 #define SRC_ACT_EXT_RPM           106.0f

@@ -156,7 +156,7 @@ static void ReplayService(uint32_t ready,uint32_t other_busy,uint32_t now)
     switch(g_arm_sequence_state)
     {
     case 20U:
-        if(ReplayGripperDone(180.0f,now))ReplayRotate(4U,21U,now);
+        if(ReplayGripperDone(178.0f,now))ReplayRotate(4U,21U,now);
         break;
     case 21U:case 25U:
         if(DM_CAN2_JogIsBusy())s_dm_seen=1U;
@@ -175,7 +175,7 @@ static void ReplayService(uint32_t ready,uint32_t other_busy,uint32_t now)
         if(ReplayLiftDone()){s_ticket=0U;Phase(23U,now);}
         break;
     case 23U:
-        if(ReplayGripperDone(135.0f,now))ReplayLift(2U,s_pick-ARM_SOURCE_TOP_MARGIN_PULSES,24U,now);
+        if(ReplayGripperDone(133.0f,now))ReplayLift(2U,s_pick-ARM_SOURCE_TOP_MARGIN_PULSES,24U,now);
         break;
     case 24U:
         if(ReplayLiftDone())SourceTopStart(29U,now);
@@ -187,7 +187,7 @@ static void ReplayService(uint32_t ready,uint32_t other_busy,uint32_t now)
         if(ReplayLiftDone()){s_ticket=0U;Phase(27U,now);}
         break;
     case 27U:
-        if(ReplayGripperDone(180.0f,now))
+        if(ReplayGripperDone(178.0f,now))
         ReplayLift(2U,s_carrier_return_up_pulses,28U,now);
         break;
     case 28U:
@@ -256,7 +256,7 @@ static void SourcePickService(uint32_t ready,uint32_t other_busy,uint32_t now)
         }
         break;
     case 31U:
-        if(ReplayGripperDone(135.0f,now))
+        if(ReplayGripperDone(133.0f,now))
         {Restore();s_busy=0U;g_arm_sequence_enable=0U;g_arm_sequence_state=7U;g_arm_sequence_result=1U;}
         break;
     default:Fail(4U,9U);break;
@@ -359,8 +359,8 @@ void ArmSequence_Service(uint32_t ready,uint32_t other_busy,uint32_t now)
         g_arm_sequence_result=0U;g_arm_sequence_elapsed_ms=0U;g_arm_sequence_fault_state=0U;
         g_arm_place_confirm=0U;
         if(s_mode==2U)
-        {g_arm_top_start_ready=0U;g_arm_grip_height_ready=0U;Phase(13U,now);s_ticket=Gripper_ControlledCommand(180.0f);}
-        else {Phase(1U,now);s_ticket=Gripper_ControlledCommand(135.0f);}
+        {g_arm_top_start_ready=0U;g_arm_grip_height_ready=0U;Phase(13U,now);s_ticket=Gripper_ControlledCommand(178.0f);}
+        else {Phase(1U,now);s_ticket=Gripper_ControlledCommand(133.0f);}
         return;
     }
     if(g_arm_sequence_state==8U || g_arm_sequence_state==9U)return;
@@ -373,7 +373,7 @@ void ArmSequence_Service(uint32_t ready,uint32_t other_busy,uint32_t now)
     {
     case 1U:
         if(!s_ticket)
-        {s_ticket=Gripper_ControlledCommand(135.0f);if(!s_ticket){break;}}
+        {s_ticket=Gripper_ControlledCommand(133.0f);if(!s_ticket){break;}}
         result=Gripper_ControlledResult(s_ticket);
         if(result==2U){Fail(5U,9U);break;}
         if(result==1U){g_arm_grip_confirm=0U;Phase(2U,now);}
@@ -405,7 +405,7 @@ void ArmSequence_Service(uint32_t ready,uint32_t other_busy,uint32_t now)
         {
             s_expected=0U;
             if(s_mode==2U && g_arm_sequence_state==10U)
-            {Phase(1U,now);s_ticket=Gripper_ControlledCommand(135.0f);}
+            {Phase(1U,now);s_ticket=Gripper_ControlledCommand(133.0f);}
             else if(s_mode==2U && g_arm_sequence_state==3U)
             {s_seen=0U;s_home_requested=1U;s_home_expected=1U;g_lift_home_request=1U;Phase(11U,now);}
             else if(g_arm_sequence_state==3U)Phase(4U,now);
@@ -424,7 +424,7 @@ void ArmSequence_Service(uint32_t ready,uint32_t other_busy,uint32_t now)
         break;
     case 13U:
         if(!s_ticket)
-        {s_ticket=Gripper_ControlledCommand(180.0f);if(!s_ticket){break;}}
+        {s_ticket=Gripper_ControlledCommand(178.0f);if(!s_ticket){break;}}
         result=Gripper_ControlledResult(s_ticket);
         if(result==2U){Fail(5U,9U);break;}
         if(result==1U && !s_settling){s_settling=1U;s_phase=now;}
@@ -434,7 +434,7 @@ void ArmSequence_Service(uint32_t ready,uint32_t other_busy,uint32_t now)
         break;
     case 6U:
         if(!s_ticket)
-        {s_ticket=Gripper_ControlledCommand(180.0f);if(!s_ticket){break;}}
+        {s_ticket=Gripper_ControlledCommand(178.0f);if(!s_ticket){break;}}
         result=Gripper_ControlledResult(s_ticket);
         if(result==2U){Fail(5U,9U);break;}
         if(result==1U && !s_settling){s_settling=1U;s_phase=now;}

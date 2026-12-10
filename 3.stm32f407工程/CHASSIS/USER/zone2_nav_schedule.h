@@ -32,7 +32,7 @@ typedef struct {
 
 /* Once per latched PC13 trigger. Supply the locked area and known stowed reference. */
 bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id,
-    uint32_t layout_id,bool stowed,const FusionConfig *config,float speed_mm_s);
+    uint32_t layout_id,bool start_authorized,const FusionConfig *config,float speed_mm_s);
 /* Pass a current corrected wheel/HWT pose with this run's run_id, start_id and
  * layout_id. POSE waits for this sample; READY exposes a new desired plan. */
 Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObservation *pose,uint32_t now_ms);

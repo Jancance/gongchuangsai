@@ -86,8 +86,14 @@ static uint32_t ruler_startup_owned(void)
 }
 static uint32_t ruler_ready(void)
 {
+ uint32_t chassis_window=!g_chassis_auto_active;
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_RADAR_NAV_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+ /* Only the startup owner may finish lift homing while navigation runs. */
+ chassis_window|=ruler_startup_owned() && g_startup_axes_state<4U &&
+  g_startup_axes_vm_request==1U;
+#endif
  return g_safety_ready==1U && g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched &&
-  !g_chassis_auto_active && g_it_lift_permit && (g_vehicle_arm_state==0U || g_vehicle_arm_state==2U) &&
+  chassis_window && g_it_lift_permit && (g_vehicle_arm_state==0U || g_vehicle_arm_state==2U) &&
   (g_startup_axes_state==0U || (g_startup_axes_state==4U && !g_startup_axes_cause && g_extension_hold_confirmed) || ruler_manual_return() || ruler_startup_owned()) &&
   dm_parallel_ok();
 }
