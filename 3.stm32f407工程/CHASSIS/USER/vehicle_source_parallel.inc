@@ -214,13 +214,14 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
  VSP_Axis *a;uint8_t address,enable[5]={0xf3,0xab,1,0,0x6b};uint32_t units,speed,absolute;float delta;
  (void)context;
  if(bit==SPF_DM){
+  const uint32_t source_yaw_handoff=vsp_observe_handoff || Low_LegacyDeparture();
   if(VehicleArm_Stage3GroupStopPending())return 2U;
   if(vsp_observe_handoff &&
      ((uint32_t)xTaskGetTickCount()-vsp_group.begin_ms>=3000U ||
       g_dm_jog_first_fault || (g_dm_jog_state==8U && g_dm_jog_result!=2U)))return 2U;
   if(!vsp_dm_posted){
-   /* Finish the carrier hold before posting the between-piece observation goal. */
-   if(vsp_observe_handoff && (DM_CAN2_JogIsBusy() || g_dm_jog_request))return 0U;
+   /* Let the carrier reach hold before posting an observation or departure goal. */
+   if(source_yaw_handoff && (DM_CAN2_JogIsBusy() || g_dm_jog_request))return 0U;
    if((c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_CARRY_RISE) &&
       !VSP_LoadedReturnHeightReady((uint32_t)xTaskGetTickCount()))return 0U;
    if(c->kind==SPF_CMD_STAGE3_STORAGE_EXIT &&
@@ -239,7 +240,9 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   /* 常使能直改目标：请求已被CAN任务消费并进入运动态即放行，不再等使能步骤。 */
   if(g_dm_jog_request)return 0;
   /* A moving or enabled state can still belong to the previous point. */
-  if(vsp_observe_handoff && g_dm_point_latched_deg!=c->goal.dm_deg)return 0U;
+  if(source_yaw_handoff && (g_dm_point_latched_deg!=c->goal.dm_deg ||
+     !g_dm_can2_feedback_valid || g_dm_can2_motor_state!=1U ||
+     (uint32_t)xTaskGetTickCount()-g_dm_can2_feedback_tick>=100U))return 0U;
   if(g_dm_jog_state==4U || g_dm_jog_state==5U)return 1;
   if(g_dm_jog_state==7U && g_dm_posvel_holding && g_dm_jog_result==1U &&
      fabsf(g_dm_can2_logical_position_deg-c->goal.dm_deg)<=3.0f)return 1;
@@ -711,6 +714,17 @@ static uint32_t VSP_Poll(void *context,uint32_t bit)
  if(bit==SPF_DM){
   if(g_dm_jog_first_fault)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_FIRSTFAULT,0,0U);
   if(g_dm_jog_state==8U)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_STATE8,0,0U);
+  if(Low_Busy() && g->command.lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES &&
+     g->command.carrier_yaw_arrival){
+   /* Poll yaw last so the carrier is still at the release pose when the group finishes. */
+   const uint32_t other_axes=g->command.axes_mask&~SPF_DM;
+   return (g->done&other_axes)==other_axes &&
+    g_dm_point_latched_deg==g->command.goal.dm_deg &&
+    g_dm_jog_state==7U && g_dm_jog_result==1U && g_dm_posvel_holding &&
+    g_dm_can2_feedback_valid && g_dm_can2_motor_state==1U &&
+    (uint32_t)xTaskGetTickCount()-g_dm_can2_feedback_tick<100U &&
+    fabsf(g_dm_can2_logical_position_deg-g->command.goal.dm_deg)<=VEHICLE_CARRIER_YAW_DONE_DEG;
+  }
  }else{
   const uint8_t address=bit==SPF_EXT?6U:5U;
   VSP_Axis *a=&vsp_axis[bit==SPF_EXT?0:1];

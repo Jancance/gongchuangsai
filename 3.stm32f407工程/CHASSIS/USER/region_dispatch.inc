@@ -327,7 +327,7 @@ static uint32_t RM_SourceYawArrived(void)
 #if !APP_MOTOR_OFFLINE_ONLY
  return !VehicleSourceParallel_Owns() && vsp_group.command.sequence==low_group_sequence &&
   g_source_parallel_state==3U && g_source_parallel_done_mask==SPF_DM &&
-  g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
+  g_dm_point_latched_deg==0.0f && g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
   g_dm_can2_motor_state==1U && it_dm_fresh() &&
   fabsf(g_dm_can2_logical_position_deg)<=3.0f;
 #else
