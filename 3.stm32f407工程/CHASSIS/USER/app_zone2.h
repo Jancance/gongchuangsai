@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#define APP_ZONE2_SOURCE_XY_VISION_AGE_MS 500U
+
 /* Key task latches one run request. The CAN task owns the navigation runtime. */
 void AppZone2_RequestStart(void);
 uint32_t AppZone2_CanPermit(uint32_t slot_ms);
@@ -47,6 +49,9 @@ void AppZone2_StatusTelemetry(void);
 uint32_t AppZone2_CopyTaskCode(char code[16]);
 uint32_t AppZone2_StationRead(AppZone2Station *station);
 uint32_t AppZone2_SourceHeadingReady(void);
+#define APP_ZONE2_SOURCE_SIDE_MM 15.0f
+uint32_t AppZone2_SourceSideClear(uint32_t ticket,uint32_t reverse);
+uint32_t AppZone2_SourceSideComplete(uint32_t ticket);
 /* 仅提前发布工位票据；交接前行驶底盘仍由原导航控制。 */
 uint32_t AppZone2_StationApproaching(void);
 uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action action,
@@ -54,6 +59,7 @@ uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action act
 /* Called only at fresh, CRC/identity-checked O31 visual convergence, before pose token advances. */
 uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  uint32_t vision_pose,uint32_t vision_sequence,uint32_t observation_ms);
+uint32_t AppZone2_StackAlignAfterVisionLoss(uint32_t ticket,uint32_t now);
 uint32_t AppZone2_StationComplete(uint32_t ticket,uint32_t success);
 uint32_t AppZone2_StationCompleteUnverified(uint32_t ticket);
 #endif

@@ -1323,13 +1323,13 @@ uint32_t LiftRuler_ReadHomeParameters(uint8_t out[17]){(void)out;return 9U;}
 
 /* Existing confirmed Emm driver profile. Relative-current displacement0 only.
  * No encoder zero, parameter storage, speed mode or nonzero distance is exposed. */
-uint32_t CAN1_HoldWheelCurrentPosition(uint8_t address,CanRxMsg *reply)
+static uint32_t CAN1_WheelRelativePosition(uint8_t address,uint8_t direction,uint8_t pulses,CanRxMsg *reply)
 {
 #if APP_MOTOR_OFFLINE_ONLY
- (void)address;(void)reply;return 9U;
+ (void)address;(void)direction;(void)pulses;(void)reply;return 9U;
 #else
- uint8_t q[12]={0xfd,0,0,(uint8_t)SOURCE_WHEEL_HOLD_SPEED_RAW,
-  (uint8_t)ZDT_EMM_MOTION_ACCELERATION,0,0,0,0,2,0,0x6b};
+ uint8_t q[12]={0xfd,direction,0,(uint8_t)SOURCE_WHEEL_HOLD_SPEED_RAW,
+  (uint8_t)ZDT_EMM_MOTION_ACCELERATION,0,0,0,pulses,2,pulses?1U:0U,0x6b};
  CanTxMsg tx;CanRxMsg rx;TickType_t start;
  uint32_t result,offset=1U,chunk,packet=0U,mailbox,status,flush;
  if(address<1U || address>4U || !reply)return 7U;
@@ -1357,11 +1357,53 @@ uint32_t CAN1_HoldWheelCurrentPosition(uint8_t address,CanRxMsg *reply)
    StartupHome_Receive(&rx);
    if(rx.IDE==CAN_Id_Extended && rx.RTR==CAN_RTR_Data && rx.ExtId==((uint32_t)address<<8) &&
       rx.DLC==3U && rx.Data[0]==0xfdU && rx.Data[2]==0x6bU){
-    *reply=rx;return rx.Data[1]==2U || rx.Data[1]==0x9fU?1U:6U;
+    *reply=rx;return rx.Data[1]==2U || (!pulses && rx.Data[1]==0x9fU)?1U:6U;
    }
   }
   vTaskDelay(pdMS_TO_TICKS(1U));
  }
  return 5U;
+#endif
+}
+
+uint32_t CAN1_HoldWheelCurrentPosition(uint8_t address,CanRxMsg *reply)
+{return CAN1_WheelRelativePosition(address,0U,0U,reply);}
+
+uint32_t CAN1_SourceSideStage(uint8_t address,uint8_t reverse,CanRxMsg *reply)
+{
+ if(address<1U || address>4U || reverse>1U)return 7U;
+ return CAN1_WheelRelativePosition(address,(uint8_t)((address<=2U)^reverse),198U,reply);
+}
+
+uint32_t CAN1_SourceSideStart(void)
+{
+#if APP_MOTOR_OFFLINE_ONLY
+ return 9U;
+#else
+ CanTxMsg tx;uint8_t mailbox,status;TickType_t start;
+ if(!s_can1_normal_ready || !g_startup_axes_vm_request || g_startup_axes_state!=4U ||
+    g_can_ctrl_fault_latched || g_safety_fault || g_rtos_fault)return 9U;
+ memset(&tx,0,sizeof(tx));
+ tx.IDE=CAN_Id_Extended;tx.RTR=CAN_RTR_Data;tx.DLC=3U;
+ if(!ZdtEmm_EncodeSyncTrigger(tx.Data))return 7U;
+ mailbox=CAN_Transmit(CAN1,&tx);
+ if(mailbox>2U)return 4U;
+ start=xTaskGetTickCount();
+ do{
+  status=CAN_TransmitStatus(CAN1,mailbox);
+  if(status==CAN_TxStatus_Ok)return 1U;
+ }while(status==CAN_TxStatus_Pending &&
+        xTaskGetTickCount()-start<pdMS_TO_TICKS(CAN1_SINGLE_TX_WAIT_MS));
+ CAN_CancelTransmit(CAN1,mailbox);
+ return 4U;
+#endif
+}
+
+void CAN1_SourceSideAbort(void)
+{
+#if !APP_MOTOR_OFFLINE_ONLY
+ /* A partial staged batch cannot be reused. Remove motor power on abort. */
+ g_startup_axes_vm_request=0U;
+ Power_Disable();
 #endif
 }

@@ -186,7 +186,10 @@ static uint32_t SC_ReadFields(const char *p,const char *end,uint32_t signed_fiel
  return p==end?count:0U;
 }
 static uint32_t SC_VisionFresh(uint32_t now,uint32_t rx,uint32_t age)
-{return age<=SC_VISION_MAX_AGE_MS && (uint32_t)(now-rx)<=SC_VISION_MAX_AGE_MS-age;}
+{
+ const uint32_t limit=g_source_cycle_state==2U?APP_ZONE2_SOURCE_XY_VISION_AGE_MS:SC_VISION_MAX_AGE_MS;
+ return age<=limit && (uint32_t)(now-rx)<=limit-age;
+}
 static void SC_Pose(void)
 {
  if(++g_source_cycle_pose==0U)g_source_cycle_pose=1U;
@@ -194,8 +197,15 @@ static void SC_Pose(void)
  g_source_edge_turn_present=0U;
  g_source_edge_turn_mdeg=0;
 }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#include "source_side_position10.inc"
+#endif
+
 static void SC_Fail(uint32_t why)
 {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ SC_SideAbort();
+#endif
  if(!g_source_cycle_fault)g_source_cycle_fault=why;
  g_source_cycle_scheduled=0U;
  g_source_cycle_state=9U;
@@ -381,7 +391,7 @@ static void SourceCycle_Service(uint32_t now)
     sc_stream_started=0U;SC_Pose();return;
    }
    if(!SC_ObservationValid(now))return;
-   if(g_source_cycle_error_milli_mm<=5000U){
+   if(g_source_cycle_error_milli_mm<=10000U){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
@@ -432,9 +442,22 @@ static void SourceCycle_Service(uint32_t now)
  }
  if(g_source_cycle_state==6U){
   uint32_t i,region=0U,color;
+  if(g_it_state!=2U || g_low_request || Low_Busy())return;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(g_source_side_phase){
+   const uint32_t progress=SC_SideMove(g_source_side_reverse);
+   if(progress==2U){SC_Fail(21U);return;}
+   if(progress==1U){
+    sc_side_offset=!g_source_side_reverse;
+    /* The new pose token excludes frames from before four-wheel confirmation. */
+    SC_Pose();
+   }
+   return;
+  }
+#endif
+  color=g_source_cycle_colors[g_source_cycle_item];
   SC_PrepareForecast();if(g_source_cycle_state==9U)return;
-  if(!SC_ObservationValid(now) || !sc_continuous || !sc_target_ready || g_it_state!=2U || g_low_request || Low_Busy())return;
-  color=g_source_cycle_colors[g_source_cycle_item];
+  if(!SC_ObservationValid(now) || !sc_continuous || !sc_target_ready)return;
   if(g_source_cycle_item==0U){
    if(!SC_FirstGateValid(now))return;
    g_source_first_gate=sc_gate;g_source_first_stop_age=sc_stop_age;g_source_rotation_mdeg=sc_rotation_mdeg;
@@ -447,12 +470,29 @@ static void SourceCycle_Service(uint32_t now)
    if(match!=1U)return;
    for(j=0U;j<i;j++)if(sc_colors[j]==sc_colors[i])return;
   }
-  g_low_sequence=g_low_accepted_sequence+1U;if(!g_low_sequence)g_low_sequence=1U;
+  /* Only the piece named by this observation may be started. */
+  if(sc_bound_batch && sc_colors[region]!=color)return;
   if(!g_source_plan_ready || sc_plan_run!=g_source_cycle_run ||
      sc_plan_item!=g_source_cycle_item || sc_plan[g_source_cycle_item][region].color!=color)return;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(sc_bound_batch && sc_side_offset!=(region<2U)){
+   if(SC_SideMove(sc_side_offset)==2U)SC_Fail(21U);
+   return;
+  }
+#endif
+  g_low_sequence=g_low_accepted_sequence+1U;if(!g_low_sequence)g_low_sequence=1U;
   g_low_slot=sc_plan[g_source_cycle_item][region].slot;g_low_color=color;g_low_region=region;
   g_low_target_yaw=sc_plan[g_source_cycle_item][region].yaw;
   g_low_target_extension_mm=sc_plan[g_source_cycle_item][region].extension;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(sc_bound_batch && sc_side_offset){
+   const float yaw=(g_low_target_yaw-180.0f)*0.01745329252f;
+   const float radius=161.0f+g_low_target_extension_mm;
+   const float right=radius*cosf(yaw)-APP_ZONE2_SOURCE_SIDE_MM,forward=radius*sinf(yaw);
+   g_low_target_yaw=180.0f+57.29577951f*atan2f(forward,right);
+   g_low_target_extension_mm=hypotf(right,forward)-161.0f;
+  }
+#endif
   g_source_plan_hits++;
   g_low_pose_version=g_low_scene_id=1U;g_low_confirm_pose_sequence=g_low_sequence;
   g_low_confirm_frame_cycle=sc_frame;sc_pending=g_low_sequence;

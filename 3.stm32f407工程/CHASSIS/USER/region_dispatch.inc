@@ -160,6 +160,9 @@ static void RM_Start(uint32_t now)
  uint32_t i;
  if(rm_task.module==REGION_MODULE_SOURCE){
   g_region_dispatch_area=1U;sc_bound_batch=rm_task.batch_id;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  sc_side_offset=0U;
+#endif
   s3_departure_tray_ticket=0U;
   for(i=0U;i<3U;i++){g_source_cycle_colors[i]=rm_task.colors[i];sc_bound_slots[i]=rm_task.slots[i];}
   g_source_cycle_run=rm_task.run_id;g_source_cycle_prep=g_source_cycle_item=sc_pending=0U;
@@ -185,7 +188,7 @@ static void RM_Start(uint32_t now)
   /* 复用首次按键建立的基准，同时转臂和伸缩，不再执行回零链。 */
   g_source_cycle_prep=4U;g_it_axes=SPF_DM|SPF_EXT;
   g_it_dm_deg=180.0f;g_it_extension_mm=65.0f;
-  if(jiazhua(210.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(208.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
   g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
@@ -327,7 +330,7 @@ static uint32_t RM_SourceYawArrived(void)
 #if !APP_MOTOR_OFFLINE_ONLY
  return !VehicleSourceParallel_Owns() && vsp_group.command.sequence==low_group_sequence &&
   g_source_parallel_state==3U && g_source_parallel_done_mask==SPF_DM &&
-  g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
+  g_dm_point_latched_deg==0.0f && g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
   g_dm_can2_motor_state==1U && it_dm_fresh() &&
   fabsf(g_dm_can2_logical_position_deg)<=3.0f;
 #else
@@ -513,6 +516,17 @@ void RegionDispatch_MapService(uint32_t now)
   return;
  }
  if(!map_ticket){
+#if APP_ZONE2_RADAR_NAV_ENABLE
+  /* Navigation can start during arm homing. Only a stopped station may
+   * finish any remaining arm reference work before dispatching a grasp. */
+  if(g_region_startup_reference_state!=2U){
+   uint32_t ready;
+   if(g_chassis_auto_active || AppZone2_StationApproaching())return;
+   ready=RegionDispatch_StartupReferencesReady();
+   if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
+   if(ready!=1U)return;
+  }
+#endif
   memset(&request,0,sizeof(request));
   request.run_id=station.ticket;request.batch_id=station.batch;
   switch(station.kind){
@@ -561,6 +575,10 @@ void RegionDispatch_MapService(uint32_t now)
 #if APP_ZONE2_UNVERIFIED_TRIAL_ENABLE
    if(rm_task.module==REGION_MODULE_STORAGE_BASE || rm_task.module==REGION_MODULE_STACK)
     accepted=AppZone2_StationCompleteUnverified(map_ticket);
+   else
+#endif
+#if !APP_MOTOR_OFFLINE_ONLY
+   if(source_clear && sc_side_offset)accepted=AppZone2_SourceSideComplete(map_ticket);
    else
 #endif
     accepted=AppZone2_StationComplete(map_ticket,1U);

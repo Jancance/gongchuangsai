@@ -29,9 +29,9 @@
 #define SRC_PICK_EXT_MM          0.0f    /* extension stays retracted             */
 #define SRC_PICK_DEPTH_PULSES    29700U /* lift target below top reference        */
 #define SRC_PICK_DEPTH_MM        50.0f   /* measured gripper bottom at that depth  */
-#define SRC_GRIP_OPEN_DEG        210.0f  /* recognition pose                       */
-#define SRC_GRIP_PRE_DEG         160.0f  /* pre-close during descent               */
-#define SRC_GRIP_CLOSE_DEG       140.0f  /* clamped                                */
+#define SRC_GRIP_OPEN_DEG        208.0f  /* recognition pose                       */
+#define SRC_GRIP_PRE_DEG         158.0f  /* pre-close during descent               */
+#define SRC_GRIP_CLOSE_DEG       138.0f  /* clamped                                */
 
 /* 3 second dwell budget: the disc rotates again 3s after stopping, so the
  * piece must be lifted clear of the disc surface inside that window. */

@@ -32,6 +32,9 @@ static uint32_t Low_DepartureClear(void)
 static float low_yaw,low_extension,low_measured_depth,low_pick_depth;
 static uint32_t low_depth_tick,low_ext_tick;
 
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+static void SC_SideAbort(void);
+#endif
 static uint32_t Low_Busy(void){return g_low_state==1U;}
 static uint32_t Low_LegacyDeparture(void)
 {return Low_Busy() && low_last_piece && low_mission_piece && g_low_phase==8U;}
@@ -102,6 +105,13 @@ static uint32_t Low_PrepareHeldYaw(void)
  return 1U;
 }
 #endif
+#if !APP_MOTOR_OFFLINE_ONLY
+static uint32_t Low_CompetitionReturnActive(void)
+{
+ return Low_Loaded() && low_mission_piece && g_low_phase==5U &&
+  vsp_group.command.sequence==low_group_sequence && vsp_group.command.carrier_yaw_arrival;
+}
+#endif
 static void Low_ReleaseLoadedTransfer(uint32_t now)
 {
 #if !APP_MOTOR_OFFLINE_ONLY
@@ -116,6 +126,13 @@ static void Low_ReleaseLoadedTransfer(uint32_t now)
   if(!vsp_pick_queued || !(vsp_group.started&SPF_LIFT) || !(vsp_group.started&SPF_EXT))return;
   if(!Low_PrepareHeldYaw())return;
  }else if(!(vsp_group.done&SPF_LIFT))return;
+ if(low_mission_piece){
+  const uint32_t clear_axes=vsp_group.command.axes_mask&(SPF_EXT|SPF_LIFT);
+  if((vsp_group.done&clear_axes)!=clear_axes)return;
+  g_low_clear_ms=now-low_begin;g_low_clear_valid=1U;
+  vsp_group.release_mask|=SPF_DM;
+  return;
+ }
  /* The referenced Z return is 600 pulses below calibrated top.
   * EXT continues retracting independently; group completion gates release. */
  if(!z->position_cycle || (uint32_t)(now-z->position_tick)>150U){
@@ -145,7 +162,12 @@ static void Low_ReleaseLoadedTransfer(uint32_t now)
 }
 
 static void Low_Fail(uint32_t why)
-{if(!g_low_fault)g_low_fault=why;g_low_state=9U;it_fail(why);}
+{
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ SC_SideAbort();
+#endif
+ if(!g_low_fault)g_low_fault=why;g_low_state=9U;it_fail(why);
+}
 
 /* The only new wheel control is relative-zero Emm position holding.
  * It is armed while stopped before observation, never interleaved with arm motion. */
@@ -257,6 +279,7 @@ static uint32_t Low_Group(uint32_t phase,uint32_t axes,float yaw,float extension
  vsp_fast_lift=(axes&SPF_LIFT)?1U:0U;
  if(phase==5U){vsp_group.delayed_mask=SPF_DM;vsp_group.release_mask=axes&~SPF_DM;}
  if(phase==8U && !low_last_piece){
+  vsp_observe_handoff=low_mission_piece;
   vsp_pick_sync=1U;g_dm_stage2_sync=1U;
  }
  /* Explicit Stage2 scope only: two steppers cache before one broadcast.
@@ -337,7 +360,7 @@ static uint32_t Low_TryStartForPiece(uint32_t now,uint32_t ordinal)
  low_departure_clear_piece=g_low_departure_clear_ms=0U;
  g_it_state=1U;g_it_action=17U;g_it_dm_deg=low_yaw;g_it_extension_mm=low_extension;
  g_it_carrier_auto_deg=(float)(low_slot-1U)*120.0f;
- if(jiazhua(210.0f)!=1U || CarrierPwm_Write((uint32_t)(500.0f+g_it_carrier_auto_deg*2000.0f/270.0f+0.5f))!=1U){Low_Fail(7U);return 1U;}
+ if(jiazhua(208.0f)!=1U || CarrierPwm_Write((uint32_t)(500.0f+g_it_carrier_auto_deg*2000.0f/270.0f+0.5f))!=1U){Low_Fail(7U);return 1U;}
  low_tray_tick=(uint32_t)xTaskGetTickCount();g_it_carrier_auto_done=1U;
  if(!Low_EmptyApproach())Low_Fail(8U);
  return 1U;
@@ -356,15 +379,22 @@ static void Low_PregripService(uint32_t now)
  if(!Low_Busy() || g_low_phase!=4U || g_low_pregrip_done ||
     g_source_parallel_state==4U || vsp_group.command.sequence!=low_group_sequence ||
     !(vsp_group.command.axes_mask&SPF_EXT) || !(vsp_group.started&SPF_EXT))return;
- if((vsp_group.done&SPF_EXT) && (!x->position_cycle || (uint32_t)(now-x->position_tick)>150U)){
-  if(!VSP_Position(6U,x))return;
-  now=(uint32_t)xTaskGetTickCount();
+ if(low_mission_piece){
+  const uint32_t elapsed=now-g_source_parallel_sync_tick;
+  const uint32_t motion_ms=VSP_AxisMotionMs(x);
+  if(!(vsp_group.started&SPF_LIFT) ||
+     elapsed<(uint32_t)ceilf(SOURCE_PREGRIP_PROGRESS_FRACTION*(float)motion_ms))return;
+ }else{
+  if((vsp_group.done&SPF_EXT) && (!x->position_cycle || now-x->position_tick>150U)){
+   if(!VSP_Position(6U,x))return;
+   now=(uint32_t)xTaskGetTickCount();
+  }
+  if(!x->position_cycle || now-x->position_tick>150U)return;
  }
- if(!x->position_cycle || (uint32_t)(now-x->position_tick)>150U)return;
  stroke=x->goal-x->before;
  progress=fabsf(stroke)>.0001f?(x->current-x->before)/stroke:1.0f;
- if(progress<SOURCE_PREGRIP_PROGRESS_FRACTION)return;
- if(jiazhua(low_mission_piece?145.0f:SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
+ if(!low_mission_piece && progress<SOURCE_PREGRIP_PROGRESS_FRACTION)return;
+ if(jiazhua(low_mission_piece?143.0f:SOURCE_PREGRIP_DEG)!=1U){Low_Fail(7U);return;}
  g_low_pregrip_progress=progress;g_low_pregrip_ms=(uint32_t)xTaskGetTickCount()-low_begin;
  g_low_pregrip_done=1U;
 #else
@@ -387,13 +417,30 @@ return axis->position_cycle && (axis->flags&0x0dU)==1U &&
     SOURCE_EXTENSION_DONE_DEG:SOURCE_TOP_TOLERANCE_DEG);
 }
 
+static uint32_t Low_SideClampReady(void)
+{
+ VSP_Axis *x=&vsp_axis[0],*z=&vsp_axis[1];
+ uint32_t now=(uint32_t)xTaskGetTickCount();
+ if(g_source_parallel_state!=3U || vsp_group.done!=vsp_group.command.axes_mask)return 0U;
+ if((!x->position_cycle || now-x->position_tick>150U) && !VSP_Position(6U,x))return 0U;
+ now=(uint32_t)xTaskGetTickCount();
+ if((!z->position_cycle || now-z->position_tick>150U) && !VSP_Position(5U,z))return 0U;
+ now=(uint32_t)xTaskGetTickCount();
+ return Low_PickAxisStopped(x,now) && Low_PickAxisStopped(z,now) &&
+  it_dm_fresh() && g_dm_can2_motor_state==1U &&
+  fabsf(g_dm_can2_logical_position_deg-low_yaw)<=1.0f;
+}
+
 static uint32_t Low_PickReadyForReturn(uint32_t now)
 {
  const uint32_t axes=vsp_group.command.axes_mask;
  const uint32_t direct_return=VSP_PickZAcceptHeight(&vsp_group);
  const VSP_Axis *z=&vsp_axis[1];
- if((z->overshoot_active && !direct_return) || !g_it_lead5_grip_done ||
+ if(!g_it_lead5_grip_done ||
     now-low_begin-g_low_grip_command_ms<VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)return 0U;
+ if(low_mission_piece)
+  return !VehicleSourceParallel_Owns() && g_source_parallel_state==3U;
+ if(z->overshoot_active && !direct_return)return 0U;
  if(!VehicleSourceParallel_Owns())
   return g_source_parallel_state==3U && g_source_parallel_done_mask==axes;
  if(vsp_group.state!=2U || vsp_group.command.kind!=SPF_CMD_PICK ||
@@ -429,7 +476,7 @@ static void Low_Service(uint32_t now)
   g_it_cause || g_it_rejected){Low_Fail(g_it_cause?g_it_cause:12U);return;}
 #if !APP_MOTOR_OFFLINE_ONLY
  /* Leave the pickup group active until the Z STOP is verified. */
- if(g_low_phase==4U && vsp_axis[1].overshoot_active){
+ if(!low_mission_piece && g_low_phase==4U && vsp_axis[1].overshoot_active){
   if(g_source_parallel_state==4U)Low_Fail(8U);
   return;
  }
@@ -456,7 +503,7 @@ static void Low_Service(uint32_t now)
   low_departure_clear_piece=g_low_accepted_sequence;
  }
  /* v1.11：左右保持张爪；Z进入原20mm窗口且X/4310实际到位后才发夹紧。 */
- if(g_low_phase==4U && g_low_pregrip_done && !g_it_lead5_grip_done && g_source_parallel_state!=4U &&
+ if(!low_mission_piece && g_low_phase==4U && g_low_pregrip_done && !g_it_lead5_grip_done && g_source_parallel_state!=4U &&
     (vsp_axis[0].position_cycle && (uint32_t)(now-vsp_axis[0].position_tick)<=150U &&
       fabsf(vsp_axis[0].current-vsp_axis[0].goal)<=SOURCE_EXTENSION_DONE_DEG &&
       it_dm_fresh() && fabsf(g_dm_can2_logical_position_deg-low_yaw)<=1.0f) &&
@@ -468,15 +515,21 @@ static void Low_Service(uint32_t now)
        VSP_PickZReachedHeight(&vsp_axis[1])):
       ((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=
        low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM))){
-  if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(low_mission_piece?128.0f:138.0f)!=1U){Low_Fail(7U);return;}
   g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
  }
 #endif
  if(g_low_phase==6U){
   if(!low_release_applied){
-   if(!Gripper_PulseApplied())return;
-   now=(uint32_t)xTaskGetTickCount();
-   low_release_applied=1U;low_pulse_tick=now;g_low_release_pulse_tick=now;g_low_release_ms=now-low_begin;
+    if(low_mission_piece){
+     if(now-low_phase_tick<20U)return;
+     low_pulse_tick=low_phase_tick+20U;
+    }else{
+     if(!Gripper_PulseApplied())return;
+     now=(uint32_t)xTaskGetTickCount();
+     low_pulse_tick=now;g_low_release_pulse_tick=now;
+    }
+    low_release_applied=1U;g_low_release_ms=now-low_begin;
   }
   g_low_release_wait_ms=now-low_pulse_tick;
   if(g_low_release_wait_ms<SOURCE_RELEASE_DWELL_MS)return;
@@ -509,59 +562,65 @@ static void Low_Service(uint32_t now)
  case 4U:
   if(!g_low_pregrip_done)return;
   if(!g_it_lead5_grip_done){
-   if(VSP_PickZAcceptHeight(&vsp_group) &&
+   if(VSP_SourceSidePick(&vsp_group) && !Low_SideClampReady())return;
+   if(!low_mission_piece && VSP_PickZAcceptHeight(&vsp_group) &&
       (!(vsp_group.done&SPF_LIFT) || !vsp_axis[1].position_cycle ||
        (uint32_t)(now-vsp_axis[1].position_tick)>150U ||
        (vsp_axis[1].flags&0x0dU)!=1U || !VSP_PickZReachedHeight(&vsp_axis[1])))return;
-   if(jiazhua(low_mission_piece?130.0f:140.0f)!=1U){Low_Fail(7U);return;}
+   if(jiazhua(low_mission_piece?128.0f:138.0f)!=1U){Low_Fail(7U);return;}
    g_low_grip_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;g_it_lead5_grip_done=1U;
   }
   now=(uint32_t)xTaskGetTickCount();
   if(!Low_PickReadyForReturn(now))return;
-  if(!vsp_axis[1].position_cycle){Low_Fail(14U);return;}
-  g_low_actual_pick_depth_pulses=(vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f);
-  Low_PublishLift(0U);
+  if(vsp_axis[1].position_cycle && now-vsp_axis[1].position_tick<=150U){
+   g_low_actual_pick_depth_pulses=(vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f);
+   Low_PublishLift(0U);
+  }else if(!low_mission_piece){Low_Fail(14U);return;}
   if(low_group_record_index<8U && !g_low_group_done_ms[low_group_record_index]){
    g_low_group_skew_ms[low_group_record_index]=vsp_group.last_start_ms-vsp_group.first_start_ms;
    g_low_group_started_ms[low_group_record_index]=vsp_group.first_start_ms-low_begin;
    g_low_group_done_ms[low_group_record_index]=now-low_begin;
   }
   g_low_lift_retract_axes=SPF_DM|SPF_LIFT|(low_extension>0.0f?SPF_EXT:0U);
-  if(!Low_Group(5U,g_low_lift_retract_axes,36.5f,
+  /* Source carrier placement: 29.5 degrees in the mission. */
+  if(!Low_Group(5U,g_low_lift_retract_axes,low_mission_piece?29.5f:36.5f,
      0.0f,(float)SOURCE_RETURN_PULSES))Low_Fail(8U);
   break;
  case 5U:
   Low_PublishLift(1U);
   /* v1.14 carrier settles concurrently; no timer gate. */
-  if(jiazhua(low_mission_piece?150.0f:160.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(low_mission_piece?148.0f:158.0f)!=1U){Low_Fail(7U);return;}
   g_low_release_command_ms=(uint32_t)xTaskGetTickCount()-low_begin;
   low_release_applied=0U;g_low_phase=6U;low_phase_tick=(uint32_t)xTaskGetTickCount();break;
  case 7U:
-  if(!vsp_axis[1].position_cycle || (uint32_t)(now-vsp_axis[1].position_tick)>150U){
-   /* Completed SPF axes stop polling; this CAN owner refreshes Z while
-    * waiting for actual chassis motion, rather than reusing an old sample. */
-   if(!VSP_Position(5U,&vsp_axis[1])){Low_Fail(14U);return;}
-   now=(uint32_t)xTaskGetTickCount();
-  }
+  /* Final source departure still requires real chassis clearance. The
+   * normal between-piece handoff uses the completed command identity. */
   if(vsp_group.command.kind!=SPF_CMD_TRANSFER ||
      vsp_group.command.goal.lift_pulses!=(float)SOURCE_OBSERVE_PULSES ||
-     vsp_group.command.axes_mask!=g_low_lift_retract_axes || !vsp_axis[1].position_cycle ||
-     (uint32_t)(now-vsp_axis[1].position_tick)>150U ||
-     fabsf((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)-
-       (float)SOURCE_OBSERVE_PULSES)>SOURCE_TOP_TOLERANCE_DEG*(3200.0f/360.0f)){
+     vsp_group.command.axes_mask!=g_low_lift_retract_axes){
    Low_Fail(14U);return;
   }
-  if(low_last_piece){
-   if(!Low_ExtensionAt(0.0f) || !VSP_Query(6U,0x3a,3U) ||
-      (s_rx.Data[1]&0x0dU)!=1U || !VSP_Query(6U,0x35,5U) ||
-      s_rx.Data[1]>1U || s_rx.Data[2] || s_rx.Data[3] ||
-      (uint32_t)xTaskGetTickCount()-low_ext_tick>150U)return;
-  }else if(!it_dm_fresh())return;
+  if(!low_mission_piece || low_last_piece){
+   if(!vsp_axis[1].position_cycle || now-vsp_axis[1].position_tick>150U){
+    if(!VSP_Position(5U,&vsp_axis[1])){Low_Fail(14U);return;}
+    now=(uint32_t)xTaskGetTickCount();
+   }
+   if(!vsp_axis[1].position_cycle || now-vsp_axis[1].position_tick>150U ||
+      fabsf((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)-
+        (float)SOURCE_OBSERVE_PULSES)>SOURCE_TOP_TOLERANCE_DEG*(3200.0f/360.0f)){
+    Low_Fail(14U);return;
+   }
+   if(low_last_piece){
+    if(!Low_ExtensionAt(0.0f) || !VSP_Query(6U,0x3a,3U) ||
+       (s_rx.Data[1]&0x0dU)!=1U || !VSP_Query(6U,0x35,5U) ||
+       s_rx.Data[1]>1U || s_rx.Data[2] || s_rx.Data[3] ||
+       (uint32_t)xTaskGetTickCount()-low_ext_tick>150U)return;
+   }else if(!it_dm_fresh())return;
+   Low_PublishLift(1U);
+  }
   low_top_done_sequence=low_group_sequence;low_top_done_piece=g_low_accepted_sequence;
-  Low_PublishLift(1U);
-  /* Release PWM+200ms already completed. Open during the empty return,
-   * rather than only after reaching the next observation pose. */
-  if(!low_last_piece && jiazhua(210.0f)!=1U){Low_Fail(7U);return;}
+  /* Open fully before the empty return or final competition departure. */
+  if((!low_last_piece || low_mission_piece) && jiazhua(208.0f)!=1U){Low_Fail(7U);return;}
   if(!Low_Group(8U,low_last_piece?SPF_DM:(SPF_DM|SPF_EXT),low_last_piece?0.0f:180.0f,
      low_last_piece?0.0f:65.0f,(float)SOURCE_OBSERVE_PULSES))Low_Fail(8U);
   break;

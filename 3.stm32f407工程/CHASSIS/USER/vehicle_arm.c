@@ -70,6 +70,7 @@ static uint32_t Low_LegacyDeparture(void);
 static uint32_t Low_ObserveReturnSettling(void);
 #if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t Low_CompetitionPickActive(void);
+static uint32_t Low_CompetitionReturnActive(void);
 static uint32_t S3_StationTrayPickupOwned(void);
 static uint32_t S3_StationWorkOwned(void);
 #endif
