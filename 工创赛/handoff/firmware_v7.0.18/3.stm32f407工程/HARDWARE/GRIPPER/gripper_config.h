@@ -1,0 +1,23 @@
+#ifndef GRIPPER_CONFIG_H
+#define GRIPPER_CONFIG_H
+#include "../../USER/startup_pose_config.h"
+
+/* 动作表沿用原 270 度坐标。中位对齐减 45 度，全部动作再减 5 度。 */
+#define JIAZHUA_SERVO_RANGE_DEG 180.0f
+#define JIAZHUA_ANGLE_MIN_DEG   50.0f
+#define JIAZHUA_ANGLE_MAX_DEG   (JIAZHUA_ANGLE_MIN_DEG + JIAZHUA_SERVO_RANGE_DEG)
+#define JIAZHUA_PULSE_MIN_US   500U
+#define JIAZHUA_PULSE_MAX_US   2500U
+#define JIAZHUA_PERIOD_US      20000U
+
+/* 原生 FreeRTOS 夹爪任务。 */
+#define GRIPPER_TASK_STACK_WORDS  256U
+#define GRIPPER_TASK_PRIORITY     2U
+#define GRIPPER_TASK_PERIOD_MS    10U
+/* 通用动作与调试入口使用原动作表坐标。 */
+#define JIAZHUA_OPEN_ANGLE_DEG   163.0f
+#define JIAZHUA_GRAB_ANGLE_DEG   123.0f
+#define JIAZHUA_CLOSED_ANGLE_DEG JIAZHUA_GRAB_ANGLE_DEG
+#define GRIPPER_DEBUG_ANGLE_DEG  JIAZHUA_OPEN_ANGLE_DEG
+
+#endif
