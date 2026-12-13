@@ -74,7 +74,6 @@ static float s3_recovery_depth[3];
 static float s3_slot_release_base;
 static uint32_t s3_slot_lower_sequence,s3_slot_lower_item;
 static float S3_SafeTopPulses(void);
-#define S3_SYNC_PLACE_PHASE 9U
 #define S3_SYNC_RETURN_PHASE 12U
 #define S3_RECOVER_FIRST_PHASE 17U
 #define S3_TASK_OPEN_DEG 198.0f

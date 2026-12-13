@@ -132,3 +132,22 @@ stub('RoughSync',1)
 begin();step(9,9)
 begin();setv(g_low_wheel_hold_ready=0);step(0,9)
 print('PASS support, capture, fresh read cycles, restore, hands clear, target mismatch, stop, wheel loss')
+
+
+# The old trace reached the estimate while the Z axis was still short.
+stub('S3_AnticipatoryOwned',1)
+stub('Stage3_FastTransferStopPending',0)
+stub('SingleTeach_ReferencesReady',1)
+clamps=[]
+def clamp():
+ clamps.append(u.reg_read(UC_ARM_REG_S0))
+ return 1
+stub('jiazhua',clamp)
+u.mem_write(sym['it_command']+16,struct.pack('<I',4))
+setv(s3_pending=3,s3_module_run=1,s3_cycle_mode=1,s3_tray_grip_sent=0,
+     g_source_parallel_started_mask=4,g_source_parallel_done_mask=0)
+assert call('it_stage3_tray_grip')==2 and not clamps
+setv(g_source_parallel_done_mask=4)
+assert call('it_stage3_tray_grip')==1 and len(clamps)==1
+assert call('it_stage3_tray_grip')==1 and len(clamps)==1
+print('PASS rough tray clamp waits for Z feedback and fires once')

@@ -521,7 +521,9 @@ static uint32_t it_stage3_tray_grip(void)
  if(Stage3_FastTransferStopPending() || !SingleTeach_ReferencesReady())return 0U;
  if(s3_tray_grip_sent)return 1U;
  if(s3_module_run){
-  if(!VSP_MotionDue(SPF_LIFT,(uint32_t)xTaskGetTickCount()))return 2U;
+  if(s3_cycle_mode==1U){
+   if(!(g_source_parallel_done_mask&SPF_LIFT))return 2U;
+  }else if(!VSP_MotionDue(SPF_LIFT,(uint32_t)xTaskGetTickCount()))return 2U;
  }else{
   if(!VehicleArm_Stage3LiftDepthFresh(it_command.sequence,&depth) &&
      (g_source_parallel_state!=3U || !VSP_Position(5U,&vsp_axis[1]) ||
@@ -578,7 +580,9 @@ static uint32_t it_stage3_ring_place(void)
   const uint32_t now=(uint32_t)xTaskGetTickCount();
   const uint32_t z_ms=VSP_AxisMotionMs(&vsp_axis[1]);
   const uint32_t x_ms=VSP_AxisMotionMs(&vsp_axis[0]);
-  if((uint32_t)(now-g_source_parallel_sync_tick)<(z_ms>x_ms?z_ms:x_ms))return 2U;
+  if(s3_cycle_mode==1U && !(VSP_StepperGroup()->done&SPF_LIFT))return 2U;
+  if((uint32_t)(now-g_source_parallel_sync_tick)<
+     (s3_cycle_mode==1U?x_ms:(z_ms>x_ms?z_ms:x_ms)))return 2U;
   if(Stage3_FastTransferStopPending() || jiazhua(S3_TASK_RELEASE_DEG)!=1U)return 0U;
   it_stage3_ring_place_sent=1U;
   it_stage3_grip_tick=(uint32_t)xTaskGetTickCount();

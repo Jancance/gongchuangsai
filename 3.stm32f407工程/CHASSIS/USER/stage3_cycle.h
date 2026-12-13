@@ -1,6 +1,7 @@
 #ifndef STAGE3_CYCLE_H
 #define STAGE3_CYCLE_H
 #include <stdint.h>
+#define S3_SYNC_PLACE_PHASE 9U
 #define S3_STRICT_NORM_UM 5000U
 #define S3_STRICT_YAW_MDEG 2000L
 #define S3_STRICT_YAW_DEG 2.0f
