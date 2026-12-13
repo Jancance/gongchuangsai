@@ -1,0 +1,134 @@
+"""Exercise linked ARM code, with hardware operations stubbed. No probe access."""
+from pathlib import Path
+import struct,sys
+base=Path(__file__).resolve().parent
+sys.path[:0]=[str(base.parent/'工创赛/tmp'/d) for d in ['position_alignment_deps','turn_probe_deps']]
+from unicorn import Uc,UC_ARCH_ARM,UC_MODE_THUMB,UC_MODE_MCLASS,UC_HOOK_CODE
+from unicorn.arm_const import *
+from elftools.elf.elffile import ELFFile
+u=Uc(UC_ARCH_ARM,UC_MODE_THUMB|UC_MODE_MCLASS)
+for addr,size in [(0x8000000,0x100000),(0x10000000,65536),(0x20000000,0x20000)]:
+ u.mem_map(addr,size)
+with (base/'Objects/Vehicle_Integrated/Vehicle_Integrated.axf').open('rb') as f:
+ elf=ELFFile(f)
+ sym={s.name:int(s['st_value']) for s in elf.get_section_by_name('.symtab').iter_symbols()}
+ for section in elf.iter_sections():
+  if section['sh_flags']&2 and 0x08000000<=section['sh_addr']<0x08100000 and section['sh_type']!='SHT_NOBITS':
+   u.mem_write(section['sh_addr'],section.data())
+u.reg_write(UC_ARM_REG_C1_C0_2,0xf00000)
+u.reg_write(UC_ARM_REG_FPEXC,0x40000000)
+def setv(**k):
+ for n,v in k.items():
+  u.mem_write(sym[n],struct.pack('<f' if isinstance(v,float) else '<I',v))
+def val(n):
+ return int.from_bytes(u.mem_read(sym[n],4),'little')
+def call(n,t=1000):
+ u.reg_write(UC_ARM_REG_SP,0x2001fff0)
+ u.reg_write(UC_ARM_REG_LR,0x080ffff1)
+ u.reg_write(UC_ARM_REG_R0,t)
+ try:u.emu_start(sym[n]|1,0x080ffff0,count=100000)
+ except Exception:
+  print(n,hex(u.reg_read(UC_ARM_REG_PC)));raise
+ assert u.reg_read(UC_ARM_REG_PC)==0x080ffff0,n
+ return u.reg_read(UC_ARM_REG_R0)
+mock={}
+def intercept(u,pc,size,data):
+ fn=mock[pc]
+ result=fn() if callable(fn) else fn
+ u.reg_write(UC_ARM_REG_R0,result)
+ u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
+def stub(n,v):
+ addr=sym[n]&~1
+ if addr not in mock:u.hook_add(UC_HOOK_CODE,intercept,begin=addr,end=addr)
+ mock[addr]=v
+# The firmware's scatter loader is not executed. Seed RAM fixtures explicitly.
+setv(g_stage3_pose=7,g_stage3_right_um=1000,g_stage3_forward_um=1500,g_stage3_error_yaw_mdeg=250)
+for i,want in [(1,0),(2,0),(2,0),(3,1),(5,0),(6,0),(7,1)]:
+ setv(s3_seq=i)
+ assert call('RoughStable',100*i)==want
+setv(s3_seq=8,g_stage3_right_um=4000)
+assert not call('RoughStable',800)
+print('PASS vision freshness, repeat, sequence gap, jump')
+for n,v in [('S3_Config',1),('S3_Teach',0),('S3_ReadActual',0),('it_at_top',1),
+ ('Stage3_FastTransferStopPending',0),('S3_MapConfirm',1),('S3_TrayGripElapsed',1),
+ ('S3_PrefetchNextTray',1),('S3_SafeTopPulses',0),('xTaskGetTickCount',1000)]:
+ stub(n,v)
+setv(g_region_dispatch_area=3,g_stage3_state=5,g_stage3_run=1,g_stage3_locked_run=1,
+ s3_cycle_mode=1,s3_module_run=1,s3_round_trip=1,s3_count=3,g_low_wheel_hold_ready=1,
+ s3_locked_top_scale=10,g_it_state=2,s3_tray_grip_sent=1)
+u.mem_write(sym['g_lift_ruler_controller']+160,struct.pack('<I',10))
+u.mem_write(sym['s3_positions'],struct.pack('<3I',2,1,3))
+def phase(p):
+ actual=val('g_stage3_phase')
+ assert actual==p,(actual,p,val('g_stage3_state'),val('g_stage3_fault'))
+def done():
+ setv(g_it_action=val('g_it_request'),g_it_request=0,g_it_state=2)
+ call('Stage3_Service')
+for i in range(3):
+ setv(g_stage3_phase=7,s3_pending=0,g_it_request=0)
+ call('Stage3_Service')
+ assert val('g_it_request')==(3 if i==0 else 4),i
+ if not i:setv(it_stage3_ring_place_sent=1)
+ done()
+ if i:
+  phase(11)
+  assert val('g_rough_state')==1 and val('g_it_request')==0
+  setv(g_rough_state=0)
+  call('Stage3_Service')
+  assert val('g_it_request')==17
+  done()
+ phase(12)
+ assert val('g_it_axes')==6 and val('g_it_request')==3
+ done();phase(30);call('Stage3_Service')
+ phase(0 if i<2 else 33)
+ assert val('g_stage3_placed_count')==i+1 and not val('g_stage3_recovered_count')
+call('Stage3_Service');phase(34);call('Stage3_Service');done();phase(35);done();phase(36)
+assert val('g_stage3_state')==6
+for row in range(3):
+ times=struct.unpack('<11I',u.mem_read(sym['g_rough_time']+44*row,44))
+ assert times[4]==times[9]==times[10]==1000
+ assert times[6]==(1000 if row else 0)
+print('PASS per-item rise, teaching, return, completion timestamps')
+print('PASS phase 7, manual sides, release 17, XZ return, three placements, stow, no recovery')
+
+# Execute the real manual state machine. Stub only plant and driver interactions.
+for n in ['RoughTop','it_platform','it_dm_fresh','SingleTeach_ReferencesReady',
+          'StartupAxes_Holding','RoughFlags','VSP_Query','RoughControl','RoughSync']:
+ stub(n,1)
+for n in ['SourceBodyStep_Busy','VehicleSourceParallel_Owns','StartupAxes_SetExtensionHoldTarget']:
+ stub(n,0)
+def sample():
+ u.mem_write(u.reg_read(UC_ARM_REG_R0),struct.pack('<5fI',220.,1430.,6930.,40.,61600.,1000))
+ return 1
+stub('RoughSample',sample)
+def step(cmd,want):
+ setv(g_rough_request=cmd)
+ call('RoughService')
+ assert val('g_rough_state')==want,(cmd,want,val('g_rough_state'),val('g_rough_fault'))
+def begin():
+ setv(g_stage3_state=5,g_stage3_phase=11,g_stage3_item=1,g_rough_state=1,
+      g_rough_fault=0,g_stage3_fault=0,g_it_request=0,g_can_guard_ready=1,
+      g_vm_test_request=1,g_dm_posvel_holding=1,g_dm_can2_motor_state=1,
+      g_dm_jog_state=7,g_dm_can2_state=4,g_dm_jog_stop_result=0)
+ step(4,1);step(1,2)
+ setv(g_dm_jog_state=8,g_dm_jog_result=2,g_dm_jog_stop_result=1,
+      g_dm_posvel_holding=0,g_dm_can2_motor_state=0)
+ step(0,3)
+def frame(cmd,want):
+ setv(g_dm_can2_read_cycle=val('g_dm_can2_read_cycle')+1)
+ step(cmd,want)
+def capture():
+ begin()
+ frame(2,4);step(0,4)
+ frame(0,4);frame(0,4);frame(0,5)
+ frame(4,5);frame(3,6);frame(0,6);frame(0,6)
+capture();frame(0,7)
+assert val('g_dm_jog_request')==7
+setv(g_dm_jog_state=7,g_dm_posvel_holding=1,g_dm_can2_motor_state=1)
+step(4,8);step(0,8);step(4,0)
+capture();stub('RoughSync',0);frame(0,9)
+assert val('g_rough_fault')==10 and val('g_dm_jog_request')==3
+stub('RoughSync',1)
+begin();step(9,9)
+begin();setv(g_low_wheel_hold_ready=0);step(0,9)
+print('PASS support, capture, fresh read cycles, restore, hands clear, target mismatch, stop, wheel loss')

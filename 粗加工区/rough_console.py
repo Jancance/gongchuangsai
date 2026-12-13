@@ -1,0 +1,77 @@
+"""Single read or explicit single command. No reset, flash, start or automatic retries."""
+import sys,struct,json,hashlib,argparse
+from datetime import datetime
+from pathlib import Path
+base=Path(__file__).resolve().parent
+sys.path.insert(0,str(base.parent/'工创赛/tmp/turn_probe_deps'))
+from elftools.elf.elffile import ELFFile
+parser=argparse.ArgumentParser()
+parser.add_argument('action',choices=['check','read','support','capture','restore','clear','stop'])
+args=parser.parse_args()
+with (base/'Objects/Vehicle_Integrated/Vehicle_Integrated.axf').open('rb') as f:
+ elf=ELFFile(f)
+ seg=[s for s in elf.iter_segments() if s['p_type']=='PT_LOAD' and 0x08000000<=s['p_paddr']<0x08100000 and s['p_filesz']]
+ if len(seg)!=1 or seg[0]['p_paddr']!=0x08000000:raise RuntimeError('Unexpected image layout')
+ image=seg[0].data()
+ symbols={s.name:s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s['st_size']}
+fields=('g_rough_state g_rough_request g_rough_fault g_rough_enabled g_rough_mask g_rough_frames '
+ 'g_stage3_run g_stage3_state g_stage3_item g_stage3_phase g_stage3_fault g_stage3_rx g_stage3_rx_bad '
+ 'g_stage3_placed_count g_stage3_recovered_count g_low_wheel_hold_ready g_it_rejected g_it_cause '
+ 'g_startup_axes_state g_startup_axes_cause g_lift_ruler_cause g_dm_jog_first_fault '
+ 'g_zone2_phase g_zone2_fault g_safety_fault g_rtos_fault g_can_ctrl_fault_latched').split()
+for n in fields+['g_rough_time','g_rough_point','g_rough_residual','g_rough_live']:
+ if n not in symbols:raise RuntimeError('Missing '+n)
+digest=hashlib.sha256(image).hexdigest()
+if args.action=='check':
+ print('Offline symbols OK',len(image),digest);sys.exit(0)
+from pyocd.core.helpers import ConnectHelper
+from pyocd.coresight.ap import AccessPort,APv1Address
+from pyocd.probe.debug_probe import DebugProbe
+from pyocd.core.session import Session
+from pyocd.probe.cmsis_dap_probe import CMSISDAPProbe
+opts={'cmsis_dap.libusb_backend':'libusb_package','cmsis_dap.prefer_v1':True,'no_config':True}
+transport=Session(None,options=opts)
+session=ConnectHelper.session_with_chosen_probe(blocking=False,options=opts,unique_id='2df771c4',
+ target_override='cortex_m',connect_mode='attach',auto_open=False,auto_unlock=False,
+ resume_on_disconnect=False,no_config=True,frequency=1000000)
+if not session:raise RuntimeError('Expected CMSIS-DAP unavailable')
+try:
+ session.open(init_board=False)
+ dp=session.target.dp
+ dp.connect(DebugProbe.Protocol.SWD)
+ ap=AccessPort.create(dp,APv1Address(0))
+ if ap.read32(0xe0042000)&0xfff!=0x413 or ap.read32(0xe000edf0)&(1<<17):raise RuntimeError('Unexpected device or halted')
+ for i in range(0,len(image),4096):
+  wanted=image[i:i+4096]
+  if bytes(ap.read_memory_block8(0x08000000+i,len(wanted)))!=wanted:raise RuntimeError('Image mismatch')
+ def read(n):return ap.read32(symbols[n])
+ def point(n,i=0):
+  data=bytes(ap.read_memory_block8(symbols[n]+24*i,24))
+  return dict(zip(['yaw_deg','x_deg','z_deg','x_mm','depth','tick'],struct.unpack('<5fI',data)))
+ row={n:read(n) for n in fields}
+ row.update(sha256=digest,time=datetime.now().isoformat(),action=args.action,
+   residual=list(struct.unpack('<3i',bytes(ap.read_memory_block8(symbols['g_rough_residual'],12)))),
+   live=point('g_rough_live'),points=[point('g_rough_point',i) for i in range(3)])
+ events=['start','tray_turn','lower','clamp','rise','place_xz','teach_begin','teach_end','release','return_xz','end']
+ pairs=[(0,1),(1,2),(2,3),(3,4),(4,5),(5,8),(4,6),(6,7),(7,8),(8,9),(9,10)]
+ row['timing']=[]
+ for i in range(3):
+  t=struct.unpack('<11I',bytes(ap.read_memory_block8(symbols['g_rough_time']+44*i,44)))
+  elapsed={events[a]+'-to-'+events[b]:(t[b]-t[a])&0xffffffff for a,b in pairs if t[a] and t[b]}
+  if t[0] and t[10]:
+   elapsed['net_without_teach']=((t[10]-t[0])&0xffffffff)-elapsed.get('teach_begin-to-teach_end',0)
+  row['timing'].append(dict(ticks=dict(zip(events,t)),ms=elapsed))
+ if any(read(n)!=row[n] for n in ['g_rough_state','g_stage3_item','g_stage3_run','g_rough_mask']):
+  raise RuntimeError('Transition during snapshot, no command')
+ print(json.dumps(row))
+ (base/'records').mkdir(exist_ok=True)
+ with (base/'records'/'samples.jsonl').open('a',encoding='utf8') as out:out.write(json.dumps(row)+'\n')
+ if args.action!='read':
+  state,cmd={'support':(1,1),'capture':(3,2),'restore':(5,3),'clear':(8,4),'stop':(None,9)}[args.action]
+  if state is not None and (read('g_rough_state')!=state or read('g_rough_request') or
+     read('g_stage3_phase')!=11 or read('g_stage3_state')!=5 or not read('g_low_wheel_hold_ready')):
+   raise RuntimeError('State mismatch, no command')
+  if state is None and read('g_rough_state') not in range(1,9):raise RuntimeError('Not in manual stage')
+  ap.write32(symbols['g_rough_request'],cmd);dp.flush()
+  print('Request submitted; read again to verify completion.')
+finally:session.close()
