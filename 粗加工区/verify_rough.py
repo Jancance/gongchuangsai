@@ -189,10 +189,10 @@ print('PASS rough/storage/stack tray 113 deg and 11803.4697 pulses')
 
 
 # Rough targets are absolute; the center of other modes still uses its offsets.
-presets=(64500.019,60795.023785,65455.0156)
+presets=(64500.019,60795.023785,65375.0156)
 u.mem_write(sym['g_stage3_target_depth'],struct.pack('<3f',*presets))
 setv(g_stage3_task_run=1)
-for mode,ring,want in [(1,0,64500.019),(1,1,65495.0156),(1,2,65455.0156),
+for mode,ring,want in [(1,0,64500.019),(1,1,65495.0156),(1,2,65375.0156),
                       (0,1,59595.023785),(2,1,36795.023785)]:
  u.reg_write(UC_ARM_REG_R1,mode)
  raw=call('S3_PlaceDepth',ring)
