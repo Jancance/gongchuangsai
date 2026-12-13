@@ -1,5 +1,8 @@
 function rough_preflight
 % Analytic checks, not physical validation. XY in mm, yaw in degrees.
+settings=fileread('USER/vehicle_parameters.h');
+token=regexp(settings,'VEHICLE_STAGE3_STANDALONE_CARRIER_DEG\s+([0-9.]+)f','tokens','once');
+assert(~isempty(token) && abs(str2double(token{1})-29.5)<1e-6);
 for scale=[10,100]
  for x=[0 43 70.5 170]
   raw=round(x*315.5*360/3200*10);
