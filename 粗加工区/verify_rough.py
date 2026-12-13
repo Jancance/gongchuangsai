@@ -94,6 +94,14 @@ for i in range(3):
   phase(19);call('Stage3_Service')
  phase(19)
  assert val('g_it_request')==3 and val('g_it_axes')==(4 if i==0 else 6)
+ # Verify IT3 admission uses the same ring rule as the queued recovery command.
+ assert call('S3_SyncPlaceOwned')==int(i!=0)
+ if i:
+  setv(g_low_wheel_hold_ready=0)
+  assert call('S3_SyncPlaceOwned')==0
+  setv(g_low_wheel_hold_ready=1,g_stage3_fault=6)
+  assert call('S3_SyncPlaceOwned')==0
+  setv(g_stage3_fault=0)
  assert abs(struct.unpack('<f',u.mem_read(sym['g_it_lift_pulses'],4))[0]-65495.0156)<.004
  setv(s3_ring_grip_sent=1,s3_ring_grip_tick=0)
  done();phase(21);call('Stage3_Service')

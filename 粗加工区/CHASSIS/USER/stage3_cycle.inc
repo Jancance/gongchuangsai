@@ -601,12 +601,17 @@ static uint32_t S3_StorageExitScope(void)
 }
 static uint32_t S3_StorageExitOwned(void)
 {return S3_StorageExitScope() && s3_pending==3U;}
+static uint32_t S3_RecoveryUsesXZ(uint32_t ring)
+{
+ return s3_cycle_mode==1U && ring<3U &&
+  (ring==0U || ring==2U || s3_low_handoff==2U);
+}
 static uint32_t S3_SyncPlaceOwned(void)
 {
  return Stage3_Owns() && s3_round_trip && g_stage3_state==5U &&
   (g_stage3_phase==S3_SYNC_PLACE_PHASE || g_stage3_phase==S3_SYNC_RETURN_PHASE ||
-   (s3_cycle_mode==1U && g_stage3_phase==19U && g_stage3_item<3U &&
-    (s3_low_handoff==2U || s3_positions[g_stage3_item]==3U))) && s3_pending==3U &&
+   (g_stage3_phase==19U && g_stage3_item<3U &&
+    S3_RecoveryUsesXZ(s3_positions[g_stage3_item]-1U))) && s3_pending==3U &&
   !g_stage3_fault && g_low_wheel_hold_ready;
 }
 static void S3_IndexItemSlot(void)
@@ -1250,7 +1255,7 @@ static void Stage3_Service(uint32_t now)
    if(s3_cycle_mode==1U){
     if(!S3_PrefetchNextTray(g_stage3_item))break;
    }
-   if(s3_cycle_mode==1U && (target==0U || target==2U || s3_low_handoff==2U)){
+   if(S3_RecoveryUsesXZ(target)){
     g_it_axes=SPF_EXT|SPF_LIFT;g_it_extension_mm=s3_x[target];
     g_it_lift_pulses=s3_recovery_depth[target];S3_Command(3U);
    }else S3_Axis(SPF_LIFT,s3_recovery_depth[target]);
