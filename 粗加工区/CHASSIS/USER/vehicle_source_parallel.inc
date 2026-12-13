@@ -8,6 +8,9 @@ extern volatile uint32_t g_stage3_placed_count,g_stage3_recovered_count;
 volatile uint32_t g_source_parallel_state,g_source_parallel_cause,g_source_parallel_started_mask;
 volatile uint32_t g_source_parallel_done_mask,g_source_parallel_stop_mask,g_source_parallel_start_skew_ms;
 volatile SPF_PollFirst g_source_parallel_poll_first;
+/* Rough tray pickup ticks: Z command accepted, first position in window,
+ * first valid zero-speed reply after entering the window, jaw command. */
+volatile uint32_t g_rough_tray_pick_ticks[3][4];
 typedef char SPF_PollFirstSizeCheck[sizeof(SPF_PollFirst)==100U?1:-1];
 #if !APP_MOTOR_OFFLINE_ONLY
 extern volatile uint32_t g_dm_parallel_group_active,g_dm_parallel_group_go,g_dm_stage2_sync;
@@ -516,7 +519,11 @@ static uint32_t VSP_Start(void *context,uint32_t bit,const SPF_Command *c)
  const uint32_t now=(uint32_t)xTaskGetTickCount();
  if(bit==SPF_DM)vsp_yaw_start_ms=now;
  else if(bit==SPF_EXT)vsp_x_start_ms=now;
- else vsp_z_start_ms=now;
+ else{
+  vsp_z_start_ms=now;
+  if(c->kind==SPF_CMD_TRANSFER && g_stage3_cycle_mode==1U && g_stage3_item<3U &&
+     S3_StationTrayPickupOwned())g_rough_tray_pick_ticks[g_stage3_item][0]=now;
+ }
  return 1U;
 }
 static uint32_t VSP_TouchdownArrived(float before,float current,const uint8_t *move,uint32_t scale)
@@ -683,6 +690,9 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
    if(zero_return)a->samples=0;return 0;
   }
   if(address==5U)VSP_RecordStationZ(g,a);
+  if(rough_feedback && g_stage3_phase==5U && g_stage3_item<3U &&
+     g_rough_tray_pick_ticks[g_stage3_item][0] && !g_rough_tray_pick_ticks[g_stage3_item][1] &&
+     fabsf(a->current-a->goal)<=22.5f)g_rough_tray_pick_ticks[g_stage3_item][1]=a->position_tick;
   if(a->overshoot_active){
    if(VSP_PickZAcceptHeight(g)){
     if(!VSP_PickZReachedHeight(a))
@@ -761,6 +771,9 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
   const uint32_t arrived=s_rx.Data[1]<=1U && !s_rx.Data[2] && !s_rx.Data[3] &&
    (a->flags&0x0dU)==1U && now-a->position_tick<=150U &&
    fabsf(a->current-a->goal)<=22.5f;
+  if(g_stage3_phase==5U && g_stage3_item<3U && g_rough_tray_pick_ticks[g_stage3_item][1] &&
+     !g_rough_tray_pick_ticks[g_stage3_item][2] && s_rx.Data[1]<=1U && !s_rx.Data[2] && !s_rx.Data[3])
+   g_rough_tray_pick_ticks[g_stage3_item][2]=now;
   if(arrived && !(g->done&SPF_LIFT)){
    const uint32_t start=a->move[13]?g_source_parallel_sync_tick:vsp_z_start_ms;
    const uint32_t operation=g_stage3_phase==19U?2U:(g_stage3_phase==5U?0U:1U);

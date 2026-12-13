@@ -535,6 +535,8 @@ static uint32_t it_stage3_tray_grip(void)
  if(Stage3_FastTransferStopPending())return 0U;
  if(jiazhua(s3_module_run?S3_TRAY_CLAMP_DEG:123.0f)!=1U)return 0U;
  s3_tray_grip_tick=(uint32_t)xTaskGetTickCount();s3_tray_grip_sent=1U;RoughMark(3U,s3_tray_grip_tick);
+ if(s3_module_run && s3_cycle_mode==1U && g_stage3_item<3U)
+  g_rough_tray_pick_ticks[g_stage3_item][3]=s3_tray_grip_tick;
  return 1U;
 }
 /* Check the actual target and stopped feedback before changing jaw state. */

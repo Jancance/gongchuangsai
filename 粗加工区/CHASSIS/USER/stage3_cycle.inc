@@ -425,6 +425,8 @@ static void S3_LockConfig(void)
  s3_locked_extension_home=g_extension_home_reference_deg;
  g_stage3_placed_count=g_stage3_recovered_count=0U;
  for(i=0U;i<3U;i++){
+  g_rough_tray_pick_ticks[i][0]=g_rough_tray_pick_ticks[i][1]=0U;
+  g_rough_tray_pick_ticks[i][2]=g_rough_tray_pick_ticks[i][3]=0U;
   s3_colors[i]=g_stage3_colors[i];s3_positions[i]=S3_TargetPosition(i);s3_slots[i]=g_stage3_slot_colors[i];
   s3_yaw[i]=g_stage3_target_yaw[i];s3_x[i]=g_stage3_target_x[i];s3_depth[i]=S3_PlaceDepth(i,s3_cycle_mode);
   s3_recovery_depth[i]=g_stage3_recovery_depth[i];

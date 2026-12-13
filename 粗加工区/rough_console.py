@@ -66,6 +66,11 @@ try:
   raw=struct.unpack('<9I',bytes(ap.read_memory_block8(symbols[arrival],36)))
   names=['tray_pick','ring_place','ring_pick']
   row['z_arrival_ms']=[dict(zip(names,raw[i:i+3])) for i in range(0,9,3)]
+ tray_pick='g_rough_tray_pick_ticks'
+ if sizes.get(tray_pick)==48:
+  raw=struct.unpack('<12I',bytes(ap.read_memory_block8(symbols[tray_pick],48)))
+  names=['z_ack','height_window','zero_speed','clamp']
+  row['tray_pick_ticks']=[dict(zip(names,raw[i:i+4])) for i in range(0,12,4)]
  for i in range(3):
   t=struct.unpack('<11I',bytes(ap.read_memory_block8(symbols['g_rough_time']+44*i,44)))
   elapsed={events[a]+'-to-'+events[b]:(t[b]-t[a])&0xffffffff for a,b in pairs if t[a] and t[b]}

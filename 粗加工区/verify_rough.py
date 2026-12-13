@@ -166,10 +166,15 @@ def clamp():
 stub('jiazhua',clamp)
 u.mem_write(sym['it_command']+16,struct.pack('<I',4))
 setv(s3_pending=3,s3_module_run=1,s3_cycle_mode=1,s3_tray_grip_sent=0,
-     g_source_parallel_started_mask=4,g_source_parallel_done_mask=0)
+     g_source_parallel_started_mask=4,g_source_parallel_done_mask=0,g_stage3_item=0)
+trace=sym['g_rough_tray_pick_ticks']
+u.mem_write(trace,struct.pack('<4I',400,600,900,0))
 assert call('it_stage3_tray_grip')==2 and not clamps
+assert struct.unpack('<4I',u.mem_read(trace,16))==(400,600,900,0)
 setv(g_source_parallel_done_mask=4)
 assert call('it_stage3_tray_grip')==1 and len(clamps)==1
+assert struct.unpack('<4I',u.mem_read(trace,16))==(400,600,900,val('s3_tray_grip_tick'))
+assert val('s3_tray_grip_tick')!=0
 assert call('it_stage3_tray_grip')==1 and len(clamps)==1
 print('PASS rough tray clamp waits for Z feedback and fires once')
 
