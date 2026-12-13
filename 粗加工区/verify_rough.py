@@ -165,3 +165,15 @@ for mode,angle,depth in [(0,113.0,11803.4697),(1,113.0,11803.4697),(2,113.0,1180
  raw=call('S3_CarrierPickDepth')
  assert any(abs(f32(bits)-depth)<.001 for bits in [raw,u.reg_read(UC_ARM_REG_S0)])
 print('PASS rough/storage/stack tray 113 deg and 11803.4697 pulses')
+
+
+# Only the rough middle ring uses the new effective placement height.
+presets=(61802.222743,60795.023785,63002.222743)
+u.mem_write(sym['g_stage3_target_depth'],struct.pack('<3f',*presets))
+setv(g_stage3_task_run=1)
+for mode,ring,want in [(1,0,59402.222743),(1,1,62395.0195),(1,2,59802.222743),
+                      (0,1,59595.023785),(2,1,36795.023785)]:
+ u.reg_write(UC_ARM_REG_R1,mode)
+ raw=call('S3_PlaceDepth',ring)
+ assert any(abs(f32(bits)-want)<.004 for bits in (raw,u.reg_read(UC_ARM_REG_S0)))
+print('PASS rough middle height and unchanged side/storage/stack heights')

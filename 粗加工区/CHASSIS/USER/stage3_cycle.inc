@@ -224,6 +224,7 @@ static float S3_PlaceDepth(uint32_t ring,uint32_t mode)
 {
  static const float extra_mm[3]={1.0f,2.0f,0.0f};
  const float ring_offset=g_stage3_task_run?(ring==0U?-2.0f:ring==2U?-3.0f:0.0f):0.0f;
+ if(g_stage3_task_run && mode==1U && ring==1U)return VEHICLE_STAGE3_ROUGH_CENTER_PLACE_PULSES;
  return g_stage3_target_depth[ring]+(ring_offset+
   (mode==2U?-60.0f:extra_mm[ring]-5.0f))*SOURCE_LIFT_PULSES_PER_MM;
 }
