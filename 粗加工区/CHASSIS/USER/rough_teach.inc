@@ -81,7 +81,7 @@ static uint32_t RoughSample(RoughPoint *p)
  VSP_Axis a={0};
  uint32_t x_scale;
  if(!it_dm_fresh() || !s3_locked_top_scale)return 0U;
- x_scale=g_stage3_item==0U?RoughXScale():g_rough_x_scale;
+ x_scale=RoughTeachSide()?g_rough_x_scale:RoughXScale();
  if(!RoughReadPosition(6U,0x36U,x_scale,&p->x_deg))return 0U;
  g_startup_extension_current_deg=p->x_deg;
  g_startup_extension_feedback_valid=1U;

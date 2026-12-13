@@ -61,6 +61,11 @@ try:
  events=['start','tray_turn','lower','clamp','rise','place_xz','teach_begin','teach_end','release','return_xz','end']
  pairs=[(0,1),(1,2),(2,3),(3,4),(4,5),(5,8),(4,6),(6,7),(7,8),(8,9),(9,10)]
  row['timing']=[]
+ arrival='g_rough_z_arrival_by_item'
+ if sizes.get(arrival)==36:
+  raw=struct.unpack('<9I',bytes(ap.read_memory_block8(symbols[arrival],36)))
+  names=['tray_pick','ring_place','ring_pick']
+  row['z_arrival_ms']=[dict(zip(names,raw[i:i+3])) for i in range(0,9,3)]
  for i in range(3):
   t=struct.unpack('<11I',bytes(ap.read_memory_block8(symbols['g_rough_time']+44*i,44)))
   elapsed={events[a]+'-to-'+events[b]:(t[b]-t[a])&0xffffffff for a,b in pairs if t[a] and t[b]}

@@ -140,7 +140,7 @@ static uint32_t VSP_Position(uint8_t address,VSP_Axis *a)
   * 3200 units = 320.0 deg. The 0x36 readback uses the same 0.1 deg scale, so the
   * old *360/3200 inflated every position by 1.125x. */
  a->current=(s_rx.Data[1]?-1.0f:1.0f)*(float)raw/
-  ((address==5U && (a->options&0x80U))?100.0f:10.0f);
+  ((a->options&0x80U)?100.0f:10.0f);
  a->position_raw=s_rx.Data[1]?-(int64_t)raw:(int64_t)raw;
  a->position_tick=(uint32_t)xTaskGetTickCount();a->position_cycle++;
  if(address==5){g_vehicle_lift_current_deg=a->current;g_vehicle_lift_feedback_valid=1;}
@@ -304,7 +304,7 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   /* 2026-11-08 (ZDT X42S manual 5.3.10): X-firmware trapezoid position mode takes the
    * position field in 0.1 deg, so 360.0 deg -> 3600. The previous deg*3200/360 sent
    * only 3200 for the same 360 deg target, i.e. 320.0 deg, an 11.1% shortfall. */
-  units=(uint32_t)(fabsf(absolute?a->goal:delta)*((address==5U && (a->options&0x80U))?100.0f:10.0f)+0.5f);
+  units=(uint32_t)(fabsf(absolute?a->goal:delta)*((a->options&0x80U)?100.0f:10.0f)+0.5f);
   speed=(uint32_t)((address==6?c->extension_rpm:c->lift_rpm)*10.0f+.5f);
 
   memset(a->move,0,15);a->move[0]=0xfd;a->move[1]=(absolute?a->goal:delta)<0;
@@ -626,10 +626,13 @@ static uint32_t VSP_SourceCenterPick(const SPF_Group *g)
 
 volatile uint32_t g_rough_z_pick_estimate_ms,g_rough_z_pick_arrival_ms;
 volatile uint32_t g_rough_z_place_estimate_ms,g_rough_z_place_arrival_ms;
+/* Per execution item: tray pickup, ring placement, ring pickup. */
+volatile uint32_t g_rough_z_arrival_by_item[3][3];
 static uint32_t VSP_RoughZFeedback(const SPF_Group *g)
 {
  return g_stage3_cycle_mode==1U && S3_StationWorkOwned() && VSP_ZDescending(&vsp_axis[1]) &&
-  (g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE ||
+  ((!ROUGH_TEACH && g_stage3_phase==19U && g==&vsp_group) ||
+   g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE ||
    (g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER && g_stage3_phase==S3_SYNC_PLACE_PHASE) ||
    (g->command.kind==SPF_CMD_TRANSFER && g==&vsp_group && S3_StationTrayPickupOwned()));
 }
@@ -760,10 +763,12 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
    fabsf(a->current-a->goal)<=22.5f;
   if(arrived && !(g->done&SPF_LIFT)){
    const uint32_t start=a->move[13]?g_source_parallel_sync_tick:vsp_z_start_ms;
-   if(g->command.kind==SPF_CMD_TRANSFER){
+   const uint32_t operation=g_stage3_phase==19U?2U:(g_stage3_phase==5U?0U:1U);
+   if(g_stage3_item<3U)g_rough_z_arrival_by_item[g_stage3_item][operation]=now-start;
+   if(operation==0U){
     g_rough_z_pick_estimate_ms=VSP_AxisMotionMs(a);
     g_rough_z_pick_arrival_ms=now-start;
-   }else{
+   }else if(operation==1U){
     g_rough_z_place_estimate_ms=VSP_AxisMotionMs(a);
     g_rough_z_place_arrival_ms=now-start;
    }

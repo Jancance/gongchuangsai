@@ -310,7 +310,8 @@ static void RegionDispatch_Service(uint32_t now)
        (g_stage3_fault || g_stage3_state==9U || g_stage3_run!=rm_task.run_id);
  done=source?(g_source_cycle_run==rm_task.run_id && g_source_cycle_state==8U && g_source_cycle_item==3U):
       (g_stage3_state==6U && g_stage3_locked_run==rm_task.run_id && g_stage3_placed_count==3U &&
-       !g_stage3_recovered_count && g_stage3_phase==36U);
+       g_stage3_recovered_count==((rm_task.module==REGION_MODULE_ROUGH && !ROUGH_TEACH)?3U:0U) &&
+       g_stage3_phase==36U);
  taskENTER_CRITICAL();
  if(rm_status==REGION_MODULE_BUSY){
   if(fault){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;}

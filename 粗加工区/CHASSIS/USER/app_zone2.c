@@ -767,7 +767,7 @@ uint32_t AppZone2_SourceHeadingReady(void)
 
 static uint8_t station_receipts(uint8_t kind)
 {
-    (void)kind;return 6U;
+    return kind==APP_ZONE2_ROUGH && !ROUGH_TEACH?12U:6U;
 }
 
 static uint8_t storage_ring_for_color(uint8_t color)

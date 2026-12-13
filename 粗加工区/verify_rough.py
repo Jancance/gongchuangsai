@@ -65,34 +65,46 @@ def done():
  setv(g_it_action=val('g_it_request'),g_it_request=0,g_it_state=2)
  call('Stage3_Service')
 for i in range(3):
- setv(g_stage3_phase=7,s3_pending=0,g_it_request=0)
+ setv(g_stage3_phase=7,s3_pending=0,g_it_request=0,it_stage3_ring_place_sent=0)
  call('Stage3_Service')
- assert val('g_it_request')==(3 if i==0 else 4),i
- if not i:setv(it_stage3_ring_place_sent=1)
- done()
- if i:
-  phase(11)
-  assert val('g_rough_state')==1 and val('g_it_request')==0
-  setv(g_rough_state=0)
-  call('Stage3_Service')
-  assert val('g_it_request')==17
-  done()
- phase(12)
+ assert val('g_it_request')==3 and val('g_rough_state')==0
+ setv(it_stage3_ring_place_sent=1)
+ done();phase(12)
  assert val('g_it_axes')==6 and val('g_it_request')==3
  done();phase(30);call('Stage3_Service')
- phase(0 if i<2 else 33)
+ phase(0 if i<2 else 17)
  assert val('g_stage3_placed_count')==i+1 and not val('g_stage3_recovered_count')
-call('Stage3_Service');phase(34);call('Stage3_Service');done();phase(35);done();phase(36)
-assert val('g_stage3_state')==6
 for row in range(3):
  times=struct.unpack('<11I',u.mem_read(sym['g_rough_time']+44*row,44))
- assert times[4]==times[9]==times[10]==1000
- assert times[6]==(1000 if row else 0)
-print('PASS per-item rise, teaching, return, completion timestamps')
-print('PASS phase 7, manual sides, release 17, XZ return, three placements, stow, no recovery')
+ assert times[4]==times[9]==times[10]==1000 and not times[6]
+print('PASS three automatic ring placements and per-item timestamps')
+
+# Use sequential rotation for this transition test, plant feedback is mocked.
+stub('S3_FirstRecoveryTransfer',0)
+stub('VehicleSourceParallel_Owns',1)
+u.mem_write(sym['s3_recovery_depth'],struct.pack('<3f',*[65495.0156]*3))
+for i in range(3):
+ phase(17);call('Stage3_Service')
+ assert val('g_it_request')==3 and val('g_it_axes')==1
+ done()
+ if i==0:
+  phase(18);done()
+ if i and not val('g_it_request'):
+  phase(19);call('Stage3_Service')
+ phase(19)
+ assert val('g_it_request')==3 and val('g_it_axes')==(4 if i==0 else 6)
+ assert abs(struct.unpack('<f',u.mem_read(sym['g_it_lift_pulses'],4))[0]-65495.0156)<.004
+ setv(s3_ring_grip_sent=1,s3_ring_grip_tick=0)
+ done();phase(21);call('Stage3_Service')
+ assert val('g_it_request')==3 and val('g_it_axes')==7
+ done();phase(28);call('Stage3_Service')
+ assert val('g_stage3_recovered_count')==i+1
+call('Stage3_Service');phase(34);call('Stage3_Service');done();phase(35);done();phase(36)
+assert val('g_stage3_state')==6 and val('g_stage3_fast_timing_mask')&4
+print('PASS three ring pickups, carrier returns, and stow')
 
 # Execute the real manual state machine. Stub only plant and driver interactions.
-for n in ['RoughTop','it_platform','it_dm_fresh','SingleTeach_ReferencesReady',
+for n in ['RoughTeachSide','RoughTop','it_platform','it_dm_fresh','SingleTeach_ReferencesReady',
           'StartupAxes_Holding','RoughFlags','VSP_Query','RoughControl','RoughSync']:
  stub(n,1)
 for n in ['SourceBodyStep_Busy','VehicleSourceParallel_Owns','StartupAxes_SetExtensionHoldTarget']:
@@ -167,16 +179,16 @@ for mode,angle,depth in [(0,113.0,11803.4697),(1,113.0,11803.4697),(2,113.0,1180
 print('PASS rough/storage/stack tray 113 deg and 11803.4697 pulses')
 
 
-# Only the rough middle ring uses the new effective placement height.
-presets=(61802.222743,60795.023785,63002.222743)
+# Rough targets are absolute; the center of other modes still uses its offsets.
+presets=(63101.8671875,60795.023785,63736.98046875)
 u.mem_write(sym['g_stage3_target_depth'],struct.pack('<3f',*presets))
 setv(g_stage3_task_run=1)
-for mode,ring,want in [(1,0,59402.222743),(1,1,64000.0195),(1,2,59802.222743),
+for mode,ring,want in [(1,0,63101.8671875),(1,1,64500.019),(1,2,63736.98046875),
                       (0,1,59595.023785),(2,1,36795.023785)]:
  u.reg_write(UC_ARM_REG_R1,mode)
  raw=call('S3_PlaceDepth',ring)
  assert any(abs(f32(bits)-want)<.004 for bits in (raw,u.reg_read(UC_ARM_REG_S0)))
-print('PASS rough middle height and unchanged side/storage/stack heights')
+print('PASS three absolute rough heights and unchanged storage/stack middle heights')
 
 
 # Exercise the same signed decoder used by drag samples (0x36) and restore (0x33).
@@ -219,3 +231,21 @@ options=0
 frame(0,9)
 assert val('g_rough_fault')==10 and val('g_dm_jog_request')==3
 print('PASS 0.01 deg/count accepted at precheck and scale change blocks restore')
+
+
+# Actual ring grip gate: elapsed time alone and wrong physical pose both wait.
+setv(s3_cycle_mode=1,s3_module_run=1,s3_pending=3,g_stage3_item=1,
+     g_source_parallel_done_mask=0,s3_ring_grip_sent=0,g_it_elapsed_ms=1000)
+before=len(clamps)
+stub('it_rough_at_target',0)
+assert call('it_stage3_ring_grip')==1 and len(clamps)==before
+setv(g_source_parallel_done_mask=4)
+assert call('it_stage3_ring_grip')==1 and len(clamps)==before
+setv(g_it_elapsed_ms=5001)
+assert call('it_stage3_ring_grip')==0 and len(clamps)==before
+setv(g_it_elapsed_ms=1400)
+stub('it_rough_at_target',1)
+assert call('it_stage3_ring_grip')==1 and len(clamps)==before+1
+assert call('it_stage3_ring_grip')==1 and len(clamps)==before+1
+assert 113.0 in [f32(bits) for bits in clamps[-1]]
+print('PASS ring clamp waits for Z and physical pose, timeout remains fail-closed, clamps once')

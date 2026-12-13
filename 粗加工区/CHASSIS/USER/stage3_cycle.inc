@@ -224,7 +224,8 @@ static float S3_PlaceDepth(uint32_t ring,uint32_t mode)
 {
  static const float extra_mm[3]={1.0f,2.0f,0.0f};
  const float ring_offset=g_stage3_task_run?(ring==0U?-2.0f:ring==2U?-3.0f:0.0f):0.0f;
- if(g_stage3_task_run && mode==1U && ring==1U)return VEHICLE_STAGE3_ROUGH_CENTER_PLACE_PULSES;
+ if(g_stage3_task_run && mode==1U)
+  return ring==1U?VEHICLE_STAGE3_ROUGH_CENTER_PLACE_PULSES:g_stage3_target_depth[ring];
  return g_stage3_target_depth[ring]+(ring_offset+
   (mode==2U?-60.0f:extra_mm[ring]-5.0f))*SOURCE_LIFT_PULSES_PER_MM;
 }
@@ -1177,8 +1178,12 @@ static void Stage3_Service(uint32_t now)
     }
     g_stage3_first_mapping_valid=1U;
    }
-   /* Bench ends after three placements. Keep the real stow sequence. */
-   if(s3_cycle_mode==1U){g_stage3_phase=33U;return;}
+   if(s3_cycle_mode==1U){
+    if(!ROUGH_TEACH && s3_module_run){
+     s3_tray_valid=0U;g_stage3_item=s3_first;g_stage3_phase=S3_RECOVER_FIRST_PHASE;
+    }else g_stage3_phase=33U;
+    return;
+   }
   if(s3_module_run){g_stage3_phase=33U;return;}
    g_stage3_state=6U;S3_Pose();return;
   case 33U:
@@ -1205,7 +1210,11 @@ static void Stage3_Service(uint32_t now)
    return;
   case 34U:S3_Axis(SPF_EXT,0.0f);break;
   case 35U:S3_Axis(SPF_DM,0.0f);break;
-  case 36U:g_stage3_state=6U;S3_Pose();return;
+  case 36U:
+   if(!ROUGH_TEACH && s3_module_run && s3_cycle_mode==1U && g_stage3_recovered_count==3U){
+    g_stage3_fast_recover_tick=now;g_stage3_fast_timing_mask|=4U;
+   }
+   g_stage3_state=6U;S3_Pose();return;
   case 15U:g_it_carrier_deg=240.0f;S3_Command(10U);break;
   case 16U:S3_Command(6U);break;
   /* Recover only after the three placement operations complete. */
@@ -1247,6 +1256,7 @@ static void Stage3_Service(uint32_t now)
    }else S3_Axis(SPF_LIFT,s3_recovery_depth[target]);
    break;
   case 20U:
+   if(!ROUGH_TEACH && s3_module_run && s3_cycle_mode==1U && !s3_ring_grip_sent){S3_Fail(12U);return;}
    if(!S3_AnticipatoryOwned(20U)){S3_Command(5U);break;}
    if(!s3_ring_grip_sent){
     if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:123.0f)!=1U){S3_Fail(7U);return;}
