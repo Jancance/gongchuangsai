@@ -533,7 +533,7 @@ static uint32_t it_stage3_tray_grip(void)
      !it_stage3_tray_depth_ready(depth))return 2U;
  }
  if(Stage3_FastTransferStopPending())return 0U;
- if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:138.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TRAY_CLAMP_DEG:138.0f)!=1U)return 0U;
  s3_tray_grip_tick=(uint32_t)xTaskGetTickCount();s3_tray_grip_sent=1U;
  return 1U;
 }

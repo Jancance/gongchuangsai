@@ -533,8 +533,7 @@ static uint32_t it_stage3_tray_grip(void)
      !it_stage3_tray_depth_ready(depth))return 2U;
  }
  if(Stage3_FastTransferStopPending())return 0U;
- if(jiazhua(s3_module_run?
-    (s3_cycle_mode==1U?S3_ROUGH_TRAY_CLAMP_DEG:S3_TASK_CLAMP_DEG):123.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TRAY_CLAMP_DEG:123.0f)!=1U)return 0U;
  s3_tray_grip_tick=(uint32_t)xTaskGetTickCount();s3_tray_grip_sent=1U;RoughMark(3U,s3_tray_grip_tick);
  return 1U;
 }
@@ -906,7 +905,7 @@ void Integration10_Service(void)
    }else if(request==5U || request==6U || request==17U){
     uint32_t carrier_release=request==17U && s3_pending==request && S3_AnticipatoryOwned(26U);
     uint32_t task_grip=s3_module_run && Stage3_Owns() && s3_pending==request;
-    float clamp_deg=APP_ROUGH_AXIS_DEBUG?S3_ROUGH_TRAY_CLAMP_DEG:(task_grip?S3_TASK_CLAMP_DEG:123.0f);
+    float clamp_deg=APP_ROUGH_AXIS_DEBUG?S3_TRAY_CLAMP_DEG:(task_grip?S3_TASK_CLAMP_DEG:123.0f);
     float release_deg=task_grip?S3_TASK_RELEASE_DEG:143.0f;
     float open_deg=(task_grip || APP_ROUGH_AXIS_DEBUG)?S3_TASK_OPEN_DEG:193.0f;
     if(carrier_release && !S3_CarrierReleaseAllowed())g_it_rejected=7U;

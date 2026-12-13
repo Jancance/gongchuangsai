@@ -95,7 +95,7 @@ static float S3_SafeTopPulses(void);
 #define S3_TASK_OPEN_DEG 183.0f
 #define S3_TASK_PRECLOSE_DEG 147.0f
 #define S3_TASK_CLAMP_DEG 130.0f
-#define S3_ROUGH_TRAY_CLAMP_DEG 128.0f
+#define S3_TRAY_CLAMP_DEG 113.0f
 #define S3_TASK_RELEASE_DEG 133.0f
 static char s3_input[192];
 #define S3_STATIC_XY_SPREAD_UM 2000U
@@ -229,8 +229,8 @@ static float S3_PlaceDepth(uint32_t ring,uint32_t mode)
 }
 static float S3_CarrierPickDepth(void)
 {
- return g_stage3_pick_depth-
-  (g_stage3_task_run?3.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+ return g_stage3_pick_depth+
+  (g_stage3_task_run?1.5f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
 }
 static uint32_t S3_Config(void)
 {

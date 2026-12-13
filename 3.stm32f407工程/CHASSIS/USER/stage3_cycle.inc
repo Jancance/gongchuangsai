@@ -79,6 +79,7 @@ static float S3_SafeTopPulses(void);
 #define S3_TASK_OPEN_DEG 198.0f
 #define S3_TASK_PRECLOSE_DEG 145.0f
 #define S3_TASK_CLAMP_DEG 128.0f
+#define S3_TRAY_CLAMP_DEG 113.0f
 #define S3_TASK_RELEASE_DEG 148.0f
 static char s3_input[192];
 #define S3_STATIC_XY_SPREAD_UM 2000U
@@ -382,7 +383,7 @@ static void S3_LockConfig(void)
 {
  uint32_t i;
  s3_first=g_stage3_test_first_item;s3_count=g_stage3_test_count;
- s3_pick=g_stage3_pick_depth-(g_stage3_task_run?3.0f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
+ s3_pick=g_stage3_pick_depth+(g_stage3_task_run?1.5f*SOURCE_LIFT_PULSES_PER_MM:0.0f);
  if(g_stage3_task_run){
   const float pickup_offset_mm=3.0f;
   s3_pick-=pickup_offset_mm*SOURCE_LIFT_PULSES_PER_MM;

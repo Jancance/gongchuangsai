@@ -140,7 +140,7 @@ stub('Stage3_FastTransferStopPending',0)
 stub('SingleTeach_ReferencesReady',1)
 clamps=[]
 def clamp():
- clamps.append(u.reg_read(UC_ARM_REG_S0))
+ clamps.append((u.reg_read(UC_ARM_REG_S0),u.reg_read(UC_ARM_REG_R0)))
  return 1
 stub('jiazhua',clamp)
 u.mem_write(sym['it_command']+16,struct.pack('<I',4))
@@ -151,3 +151,17 @@ setv(g_source_parallel_done_mask=4)
 assert call('it_stage3_tray_grip')==1 and len(clamps)==1
 assert call('it_stage3_tray_grip')==1 and len(clamps)==1
 print('PASS rough tray clamp waits for Z feedback and fires once')
+
+# Verify commanded grip angles and the measured-depth profile.
+def f32(bits):
+ return struct.unpack('<f',struct.pack('<I',bits))[0]
+assert 113.0 in [f32(bits) for bits in clamps[-1]],clamps[-1]
+stub('VSP_MotionDue',1)
+for mode,angle,depth in [(0,113.0,11803.4697),(1,113.0,11803.4697),(2,113.0,11803.4697)]:
+ setv(s3_cycle_mode=mode,s3_tray_grip_sent=0,g_stage3_cycle_mode=mode,
+      g_stage3_task_run=1,g_stage3_pick_depth=11203.47)
+ assert call('it_stage3_tray_grip')==1
+ assert angle in [f32(bits) for bits in clamps[-1]],clamps[-1]
+ raw=call('S3_CarrierPickDepth')
+ assert any(abs(f32(bits)-depth)<.001 for bits in [raw,u.reg_read(UC_ARM_REG_S0)])
+print('PASS rough/storage/stack tray 113 deg and 11803.4697 pulses')
