@@ -127,6 +127,9 @@ volatile uint32_t g_vsp_prepare_miss,g_vsp_prepare_nonzero,g_vsp_prepare_speed_r
 static uint32_t vsp_dm_posted,vsp_dm_cycle,vsp_owned,vsp_dm_hold_tick,vsp_storage_exit_sequence;
 static uint32_t VSP_Query(uint8_t address,uint8_t command,uint8_t count)
 {uint8_t q[2];q[0]=command;q[1]=0x6b;return VehicleArm_Exchange(address,q,2,count,&s_rx)==1;}
+#define VSP_LEGACY_X_SCALE 0x100U
+static float VSP_PositionScale(const VSP_Axis *a)
+{return (a->options&(0x80U|VSP_LEGACY_X_SCALE))==0x80U?100.0f:10.0f;}
 static uint32_t VSP_Position(uint8_t address,VSP_Axis *a)
 {
  uint32_t raw;if(!VSP_Query(address,0x36,7) || s_rx.Data[1]>1)return 0;
@@ -136,7 +139,7 @@ static uint32_t VSP_Position(uint8_t address,VSP_Axis *a)
   * 3200 units = 320.0 deg. The 0x36 readback uses the same 0.1 deg scale, so the
   * old *360/3200 inflated every position by 1.125x. */
  a->current=(s_rx.Data[1]?-1.0f:1.0f)*(float)raw/
-  ((a->options&0x80U)?100.0f:10.0f);
+  VSP_PositionScale(a);
  a->position_raw=s_rx.Data[1]?-(int64_t)raw:(int64_t)raw;
  a->position_tick=(uint32_t)xTaskGetTickCount();a->position_cycle++;
  if(address==5){g_vehicle_lift_current_deg=a->current;g_vehicle_lift_feedback_valid=1;}
@@ -258,6 +261,8 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   if(!VSP_Query(address,0x1a,4))return 0;
   if(s_rx.Data[2]&3)return 2;
   a->options=s_rx.Data[2];
+  /* Latch the legacy X scale with the command so its later watch uses it too. */
+  if(address==6U && !Stage3_Owns())a->options|=VSP_LEGACY_X_SCALE;
   if((vsp_fast_lift || c->kind==SPF_CMD_STAGE3_TOUCHDOWN ||
       c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
       c->kind==SPF_CMD_STAGE3_CARRY_RISE || c->kind==SPF_CMD_STAGE3_CARRY_PLACE ||
@@ -287,7 +292,7 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   /* 2026-11-08 (ZDT X42S manual 5.3.10): X-firmware trapezoid position mode takes the
    * position field in 0.1 deg, so 360.0 deg -> 3600. The previous deg*3200/360 sent
    * only 3200 for the same 360 deg target, i.e. 320.0 deg, an 11.1% shortfall. */
-  units=(uint32_t)(fabsf(absolute?a->goal:delta)*((a->options&0x80U)?100.0f:10.0f)+0.5f);
+  units=(uint32_t)(fabsf(absolute?a->goal:delta)*VSP_PositionScale(a)+0.5f);
   speed=(uint32_t)((address==6?c->extension_rpm:c->lift_rpm)*10.0f+.5f);
 
   memset(a->move,0,15);a->move[0]=0xfd;a->move[1]=(absolute?a->goal:delta)<0;
@@ -501,7 +506,7 @@ static uint32_t VSP_PollFailure(SPF_Group *g,uint32_t bit,uint32_t node,uint32_t
  if(!d->valid){
   d->sequence=g->command.sequence;d->run_id=g->command.run_id;d->item=g->command.item;
   d->kind=g->command.kind;d->axis=bit;d->node=node;d->reason=reason;
-  d->phase=a?a->phase:g_dm_jog_state;d->flags=flags;d->options=a?a->options:0U;
+  d->phase=a?a->phase:g_dm_jog_state;d->flags=flags;d->options=a?(a->options&0xffU):0U;
   d->position_tick=a?a->position_tick:g_dm_can2_feedback_tick;
   d->position_cycle=a?a->position_cycle:g_dm_can2_read_cycle;
   d->started_mask=g->started;d->done_mask=g->done;

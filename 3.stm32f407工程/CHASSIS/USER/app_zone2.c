@@ -264,7 +264,7 @@ volatile uint32_t g_source_body_step_elapsed_ms,g_source_body_step_submitted;
 volatile uint32_t g_source_align_direction,g_source_align_command_seq,g_source_align_chain_active;
 volatile float g_source_align_distance_mm,g_source_align_turn_deg;
 
-typedef enum { STATION_BODY_IDLE,STATION_BODY_ZERO,STATION_BODY_TRACK,STATION_BODY_FINAL_ZERO } StationBodyPhase;
+typedef enum { STATION_BODY_IDLE,STATION_BODY_ZERO,STATION_BODY_TRACK,STATION_BODY_STOP,STATION_BODY_FINAL_ZERO } StationBodyPhase;
 static struct {
     StationBodyPhase phase;
     FusionPoint anchor,target;
@@ -848,7 +848,8 @@ uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  now=now_ms();
  taskENTER_CRITICAL();
  if(g_zone2_phase==ZONE2_STATION_WAIT && ticket && ticket==s_mission.station.ticket &&
-    !s_mission.station_result && !s_station_fixed.anchor_sequence &&
+    !s_mission.station_result &&
+    (s_mission.station.kind!=APP_ZONE2_ROUGH || !s_station_fixed.anchor_sequence) &&
     s_station_body.heading_ready &&
     !s_station_incoming && vision_run && vision_pose && vision_sequence &&
     station_observation_fresh(observation_ms,now) &&
@@ -2056,6 +2057,11 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
     const uint16_t limit=(uint16_t)(90.0f*STATION_CORRECTION_SPEED_SCALE+0.5f);
     const uint16_t accel=(uint16_t)(100.0f*STATION_CORRECTION_SPEED_SCALE+0.5f);
     const int32_t delta=(int32_t)(8.0f*STATION_CORRECTION_SPEED_SCALE+0.5f);
+    const uint32_t release_at_zero=source==0U &&
+        (s_mission.station.kind==APP_ZONE2_ROUGH ||
+         s_mission.station.kind==APP_ZONE2_STORAGE_BASE ||
+         s_mission.station.kind==APP_ZONE2_STORAGE_STACK);
+    uint32_t final_zero_ready;
     const uint16_t xy_limit=limit,xy_accel=accel;
     const int32_t xy_delta=delta;
 
@@ -2150,12 +2156,19 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
         fail(ZONE2_FAULT_BACKEND);
         return;
     }
-    if (s_station_body.phase==STATION_BODY_FINAL_ZERO && observed && can->ready &&
+    final_zero_ready=s_station_body.phase==STATION_BODY_FINAL_ZERO && observed && can->ready &&
         can->ack_generation==s_station_body.zero_generation && can->ack_mask==0x0FU &&
         can->tx_complete_mask==0x0FU && can->zero_confirmed &&
-        quiet_since(pose,heading,can->zero_ack_ms)) {
+        quiet_since(pose,heading,can->zero_ack_ms);
+    if (s_station_body.phase==STATION_BODY_STOP || (release_at_zero && final_zero_ready)) {
         const uint32_t yaw_only=s_station_body.source_yaw_correction;
-        if (!ChassisAuto_Zone2ReleaseZero(ZONE2_RUN_ID,can->session,can->ack_generation)) {
+        if (s_station_body.phase==STATION_BODY_STOP) {
+            if (can->state!=CHASSIS_AUTO_DONE || can->result!=1U ||
+                !can->wheel_quiet || !observed || !quiet_since(pose,heading,can->stop_ack_ms)) return;
+            if (!ChassisAuto_Zone2ReleaseCompleted(ZONE2_RUN_ID,can->session)) {
+                fail(ZONE2_FAULT_BACKEND);return;
+            }
+        } else if (!ChassisAuto_Zone2ReleaseZero(ZONE2_RUN_ID,can->session,can->ack_generation)) {
             fail(ZONE2_FAULT_BACKEND);return;
         }
         if(s_station_incoming) {
@@ -2198,7 +2211,12 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
     }
     if (!can->ready) return;
     if (s_station_body.phase==STATION_BODY_FINAL_ZERO) {
-        if (!submit_zero(can)) {
+        if (final_zero_ready) {
+            if (!ChassisAuto_RequestStop()) {
+                fail(ZONE2_FAULT_BACKEND);return;
+            }
+            s_station_body.phase=STATION_BODY_STOP;
+        } else if (!submit_zero(can)) {
             fail(ZONE2_FAULT_BACKEND);
         } else {
             /* Keep the existing batch heartbeat while genuine quiet feedback arrives. */
@@ -2368,7 +2386,8 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
            a.run_id!=s_schedule.run_id || a.start_id!=s_schedule.start_id ||
            a.power_epoch!=can->power_epoch || a.map_version!=VEHICLE_MAP_VERSION ||
            a.cell!=s_mission.station.cell || a.state==4U ||
-           (a.state!=3U && now-s_station_fixed.request_ms>=2500U)) {
+           (now-s_station_fixed.request_ms>=2500U &&
+            (s_mission.station.kind!=APP_ZONE2_ROUGH || a.state!=3U))) {
             fail(ZONE2_FAULT_SOURCE);return;
         }
         if(a.state!=3U || !observed || !newer(pose->sample_ms,a.applied_ms))return;
