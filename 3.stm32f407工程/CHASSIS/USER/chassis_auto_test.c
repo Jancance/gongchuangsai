@@ -2022,6 +2022,35 @@ uint32_t ChassisAuto_Zone2BeginStationDeparture(uint32_t run_id,uint32_t expecte
     return Auto_Zone2Begin(run_id,expected_session,1U);
 }
 
+/* The final zero batch is already accepted and all four wheels are quiet. */
+uint32_t ChassisAuto_Zone2ReleaseZero(uint32_t run_id,uint32_t session,uint32_t generation)
+{
+    uint32_t accepted=0U,now;
+    PowerCommandStatus power;
+    taskENTER_CRITICAL();
+    now=Auto_NavNow();
+    Power_ReadCommandStatus(&power);
+    if(run_id && run_id==s_nav.report.run_id && session==s_nav.report.session &&
+       session==g_chassis_auto_session && generation && generation==s_nav.report.ack_generation &&
+       s_nav.report.ack_mask==ZONE2_FULL_MASK && s_nav.report.tx_complete_mask==ZONE2_FULL_MASK &&
+       g_chassis_auto_state==CHASSIS_AUTO_RUN && g_chassis_auto_active &&
+       s_sequence_hold && g_vm_test_request && s_vm_requested && s_used && power.active &&
+       power.enable_count==s_nav.report.power_epoch && !g_chassis_auto_cut_vm &&
+       !s_stop_due && !s_finish_requested && !s_nav.pending && !s_nav.stop_failure &&
+       !g_chassis_auto_cause && !g_can_ctrl_fault_latched && Auto_BaseHealthy() &&
+       s_nav.committed_zero && Auto_NavFeedbackReady(now) &&
+       Auto_NavQuiet(now,s_nav.report.zero_ack_ms,1U)){
+        g_chassis_auto_active=0U;
+        s_sequence_continue=1U;
+        s_used=0U;
+        g_chassis_auto_result=0U;
+        g_chassis_auto_state=CHASSIS_AUTO_IDLE;
+        accepted=1U;
+    }
+    taskEXIT_CRITICAL();
+    return accepted;
+}
+
 uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session)
 {
     uint32_t accepted=0U;

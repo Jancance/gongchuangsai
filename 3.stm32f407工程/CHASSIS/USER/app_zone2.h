@@ -54,6 +54,7 @@ uint32_t AppZone2_StationApproaching(void);
 uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action action,
     uint8_t color,uint8_t ring);
 /* Called only at fresh, CRC/identity-checked O31 visual convergence, before pose token advances. */
+uint32_t AppZone2_RoughAnchorReady(uint32_t ticket);
 uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  uint32_t vision_pose,uint32_t vision_sequence,uint32_t observation_ms);
 uint32_t AppZone2_StackAlignAfterVisionLoss(uint32_t ticket,uint32_t now);

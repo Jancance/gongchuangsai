@@ -29,10 +29,10 @@
 /* ������λĬ��ȡ�����ģ������ֳ��ڴ˶����޸�ͣ�����ꡣ */
 #define FIELD_RAW_X_MM 2120.0f
 #define FIELD_RAW_Y_MM 1200.0f
-#define FIELD_COARSE_X_MM 376.5f
+#define FIELD_COARSE_X_MM 350.0f
 #define FIELD_COARSE_Y_MM 1200.0f
-#define FIELD_COARSE_ANCHOR_X_MM 356.5f
-#define FIELD_COARSE_ANCHOR_Y_MM 1170.0f
+#define FIELD_COARSE_ANCHOR_X_MM FIELD_COARSE_X_MM
+#define FIELD_COARSE_ANCHOR_Y_MM FIELD_COARSE_Y_MM
 #define FIELD_STORAGE_X_MM 1190.0f
 #define FIELD_STORAGE_Y_MM 2062.0f
 /* ��һ�׶α��ֳ�ͷ��+Y��ǰ��=+Y������=-X��ֻ֧��PA1��ͣ��1�� */
