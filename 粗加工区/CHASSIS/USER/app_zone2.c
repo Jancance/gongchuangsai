@@ -2878,6 +2878,10 @@ void AppZone2_Step(void)
         const uint8_t rings[3]=VEHICLE_STAGE3_STANDALONE_RINGS;
         if(!current_map() || can.cause){fail(ZONE2_FAULT_BACKEND);return;}
         if(!observed || can.state!=CHASSIS_AUTO_IDLE || !g_can_guard_ready)return;
+        if(!CarrierPwm_SetTravel(0U)){
+            fail(ZONE2_FAULT_STATION);
+            return;
+        }
         bench.ticket=1U;bench.run_id=ZONE2_RUN_ID;bench.cell=10U;
         bench.kind=APP_ZONE2_ROUGH;bench.batch=1U;bench.leg=3U;
         memcpy(bench.colors,colors,sizeof(colors));memcpy(bench.rings,rings,sizeof(rings));
