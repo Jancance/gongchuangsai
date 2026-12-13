@@ -1060,7 +1060,11 @@ void Integration10_Service(void)
     if((it_command.kind==SPF_CMD_STAGE3_FAST_TRANSFER &&
         g_stage3_phase==S3_SYNC_RETURN_PHASE && !s3_low_handoff) ||
        it_command.kind==SPF_CMD_STAGE3_LOADED_RETURN || it_command.kind==SPF_CMD_STAGE3_STORAGE_EXIT){
-     if(s3_cycle_mode==1U && g_stage3_phase==S3_SYNC_RETURN_PHASE &&
+     const uint32_t rough_return=s3_cycle_mode==1U &&
+      (g_stage3_phase==S3_SYNC_RETURN_PHASE ||
+       (!ROUGH_TEACH && s3_module_run && it_command.kind==SPF_CMD_STAGE3_LOADED_RETURN));
+     /* Refresh the move's shared feedback after the jaw dwell, before the next turn. */
+     if(rough_return &&
         (!RoughTop() || !VSP_Position(6U,&vsp_axis[0]) ||
          fabsf(vsp_axis[0].current-s3_locked_extension_home)>SOURCE_EXTENSION_ZERO_DONE_DEG ||
          !VSP_Query(6U,0x35,5U) || s_rx.Data[2] || s_rx.Data[3])){
@@ -1076,6 +1080,11 @@ void Integration10_Service(void)
         (!s3_module_run && !confirmed_top)){
       it_fail(8U);return;
      }
+     if(rough_return && !confirmed_top){
+      if(g_it_elapsed_ms>5000U)it_fail(8U);
+      return;
+     }
+     if(rough_return)g_lift_ruler_controller.position_after_raw=vsp_axis[1].position_raw;
      g_lift_ruler_controller.backoff_valid=confirmed_top;
      g_lift_ruler_controller.operation=3U;
     }else{

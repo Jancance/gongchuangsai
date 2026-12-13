@@ -34,6 +34,7 @@ def call(n,t=1000):
 mock={}
 def intercept(u,pc,size,data):
  fn=mock[pc]
+ if fn is None:return
  result=fn() if callable(fn) else fn
  u.reg_write(UC_ARM_REG_R0,result)
  u.reg_write(UC_ARM_REG_PC,u.reg_read(UC_ARM_REG_LR))
@@ -249,3 +250,36 @@ assert call('it_stage3_ring_grip')==1 and len(clamps)==before+1
 assert call('it_stage3_ring_grip')==1 and len(clamps)==before+1
 assert 113.0 in [f32(bits) for bits in clamps[-1]]
 print('PASS ring clamp waits for Z and physical pose, timeout remains fail-closed, clamps once')
+
+
+# Replay the shared top sample used after the ring recovery carrier-release dwell.
+controller=sym['g_lift_ruler_controller']
+u.mem_write(controller+156,struct.pack('<II',1,100))
+u.mem_write(controller+272,struct.pack('<q',6984))
+setv(s3_locked_top_scale=100)
+z_axis=sym['vsp_axis']+88
+feedback=82.83
+speed=0
+def top_position():
+ assert u.reg_read(UC_ARM_REG_R0)==5 and u.reg_read(UC_ARM_REG_R1)==z_axis
+ cycle=struct.unpack('<I',u.mem_read(z_axis+32,4))[0]
+ u.mem_write(z_axis+28,struct.pack('<II',113604,cycle+1))
+ u.mem_write(z_axis+64,struct.pack('<f',feedback))
+ return 1
+def top_speed():
+ assert u.reg_read(UC_ARM_REG_R0)==5 and u.reg_read(UC_ARM_REG_R1)==0x35
+ u.mem_write(can_reply,bytes([0x35,0,0,speed,0x6b]))
+ return 1
+stub('RoughTop',None)
+stub('RoughFlags',1)
+stub('VSP_Position',top_position)
+stub('VSP_Query',top_speed)
+u.mem_write(z_axis+28,struct.pack('<II',112943,45))
+assert call('RoughTop')==1
+assert struct.unpack('<II',u.mem_read(z_axis+28,8))==(113604,46)
+speed=1
+assert call('RoughTop')==0
+speed=0
+feedback=115.
+assert call('RoughTop')==0
+print('PASS recovery return refreshes shared Z feedback; moving/off-top samples rejected')
