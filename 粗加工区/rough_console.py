@@ -13,14 +13,17 @@ with (base/'Objects/Vehicle_Integrated/Vehicle_Integrated.axf').open('rb') as f:
  seg=[s for s in elf.iter_segments() if s['p_type']=='PT_LOAD' and 0x08000000<=s['p_paddr']<0x08100000 and s['p_filesz']]
  if len(seg)!=1 or seg[0]['p_paddr']!=0x08000000:raise RuntimeError('Unexpected image layout')
  image=seg[0].data()
+ sizes={s.name:s['st_size'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s['st_size']}
  symbols={s.name:s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s['st_size']}
-fields=('g_rough_state g_rough_request g_rough_fault g_rough_enabled g_rough_mask g_rough_frames '
+fields=('g_boot_app_init_done g_radar_zone_selected g_radar_zone_ready g_safety_ready g_vm_test_request g_can_test_result g_rough_state g_rough_request g_rough_fault g_rough_enabled g_rough_mask g_rough_frames '
  'g_stage3_run g_stage3_state g_stage3_item g_stage3_phase g_stage3_fault g_stage3_rx g_stage3_rx_bad '
  'g_stage3_placed_count g_stage3_recovered_count g_low_wheel_hold_ready g_it_rejected g_it_cause '
  'g_startup_axes_state g_startup_axes_cause g_lift_ruler_cause g_dm_jog_first_fault '
  'g_zone2_phase g_zone2_fault g_safety_fault g_rtos_fault g_can_ctrl_fault_latched').split()
 for n in fields+['g_rough_time','g_rough_point','g_rough_residual','g_rough_live']:
  if n not in symbols:raise RuntimeError('Missing '+n)
+for n in fields:
+ if sizes[n] not in (1,2,4) or symbols[n]%sizes[n]:raise RuntimeError('Invalid scalar '+n)
 digest=hashlib.sha256(image).hexdigest()
 if args.action=='check':
  print('Offline symbols OK',len(image),digest);sys.exit(0)
@@ -44,7 +47,7 @@ try:
  for i in range(0,len(image),4096):
   wanted=image[i:i+4096]
   if bytes(ap.read_memory_block8(0x08000000+i,len(wanted)))!=wanted:raise RuntimeError('Image mismatch')
- def read(n):return ap.read32(symbols[n])
+ def read(n):return ap.read_memory(symbols[n],sizes[n]*8)
  def point(n,i=0):
   data=bytes(ap.read_memory_block8(symbols[n]+24*i,24))
   return dict(zip(['yaw_deg','x_deg','z_deg','x_mm','depth','tick'],struct.unpack('<5fI',data)))
