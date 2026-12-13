@@ -37,7 +37,7 @@ static uint32_t RoughFail(uint32_t fault)
 }
 static uint32_t RoughFlags(uint8_t id,uint32_t on)
 {return VSP_Query(id,0x3a,3U) && (s_rx.Data[1]&9U)==on;}
-volatile uint32_t g_rough_enabled;
+volatile uint32_t g_rough_enabled,g_rough_x_scale,g_rough_precheck_detail;
 static uint32_t RoughStop(void)
 {
  return g_rough_request==9U || Stage3_FastTransferStopPending() || !it_platform() ||
@@ -63,11 +63,28 @@ static uint32_t RoughControl(uint8_t id,uint8_t on)
  else g_rough_enabled&=~(1U<<(id-5U));
  return 1U;
 }
+static uint32_t RoughXScale(void)
+{
+ if(!VSP_Query(6U,0x1a,4U) || (s_rx.Data[2]&3U))return 0U;
+ return (s_rx.Data[2]&0x80U)?100U:10U;
+}
+static uint32_t RoughReadPosition(uint8_t id,uint8_t command,uint32_t scale,float *deg)
+{
+ uint32_t raw;
+ if((scale!=10U && scale!=100U) || !VSP_Query(id,command,7U) || s_rx.Data[1]>1U)return 0U;
+ raw=((uint32_t)s_rx.Data[2]<<24)|((uint32_t)s_rx.Data[3]<<16)|((uint32_t)s_rx.Data[4]<<8)|s_rx.Data[5];
+ *deg=(s_rx.Data[1]?-1.0f:1.0f)*(float)raw/(float)scale;
+ return 1U;
+}
 static uint32_t RoughSample(RoughPoint *p)
 {
  VSP_Axis a={0};
- if(!it_dm_fresh() || !s3_locked_top_scale || !VSP_Position(6U,&a))return 0U;
- p->x_deg=a.current;
+ uint32_t x_scale;
+ if(!it_dm_fresh() || !s3_locked_top_scale)return 0U;
+ x_scale=g_stage3_item==0U?RoughXScale():g_rough_x_scale;
+ if(!RoughReadPosition(6U,0x36U,x_scale,&p->x_deg))return 0U;
+ g_startup_extension_current_deg=p->x_deg;
+ g_startup_extension_feedback_valid=1U;
  a.options=s3_locked_top_scale==100U?0x80U:0U;
  if(!VSP_Position(5U,&a) || !it_dm_fresh())return 0U;
  p->z_deg=a.current;p->yaw_deg=g_dm_can2_logical_position_deg;
@@ -82,14 +99,12 @@ static uint32_t RoughNear(const RoughPoint *a,const volatile RoughPoint *b)
  return fabsf(a->yaw_deg-b->yaw_deg)<=0.25f && fabsf(a->x_mm-b->x_mm)<=0.5f &&
   fabsf(a->depth-b->depth)<=0.5f*SOURCE_LIFT_PULSES_PER_MM;
 }
-static uint32_t RoughSync(uint8_t id,float deg,float scale)
+static uint32_t RoughSync(uint8_t id,float deg,uint32_t scale)
 {
- uint32_t raw;float goal;
+ float goal;
  const uint8_t stop[4]={0xfe,0x98,0,0x6b};
  if(VehicleArm_Exchange(id,stop,4U,3U,&s_rx)!=1U || s_rx.Data[1]!=2U ||
-    !RoughFlags(id,0U) || !VSP_Query(id,0x33,7U) || s_rx.Data[1]>1U)return 0U;
- raw=((uint32_t)s_rx.Data[2]<<24)|((uint32_t)s_rx.Data[3]<<16)|((uint32_t)s_rx.Data[4]<<8)|s_rx.Data[5];
- goal=(s_rx.Data[1]?-1.0f:1.0f)*(float)raw/scale;
+    !RoughFlags(id,0U) || !RoughReadPosition(id,0x33U,scale,&goal))return 0U;
  return fabsf(goal-deg)<=1.0f;
 }
 static void RoughRead(uint32_t now)
@@ -114,9 +129,17 @@ static uint32_t RoughService(uint32_t now)
  if(ring!=0U && ring!=2U)return RoughFail(2U);
  if(state==1U){
   if(cmd!=1U)return 1U;
-  if(!RoughTop() || !g_dm_posvel_holding || !it_dm_fresh() || !SingleTeach_ReferencesReady() ||
-     !VSP_Query(6U,0x1a,4U) || (s_rx.Data[2]&0x83U) ||
-     !RoughFlags(5U,1U) || !RoughFlags(6U,1U))return RoughFail(3U);
+  g_rough_x_scale=0U;g_rough_precheck_detail=0U;
+  if(!RoughTop())g_rough_precheck_detail=1U;
+  else if(!g_dm_posvel_holding || !it_dm_fresh())g_rough_precheck_detail=2U;
+  else if(!SingleTeach_ReferencesReady())g_rough_precheck_detail=3U;
+  else{
+   g_rough_x_scale=RoughXScale();
+   if(!g_rough_x_scale)g_rough_precheck_detail=4U;
+   else if(!RoughFlags(5U,1U))g_rough_precheck_detail=5U;
+   else if(!RoughFlags(6U,1U))g_rough_precheck_detail=6U;
+  }
+  if(g_rough_precheck_detail)return RoughFail(3U);
   g_rough_enabled=3U;rough_start=now;g_rough_state=2U;g_dm_jog_request=3U;return 1U;
  }
  if(state==2U){
@@ -147,8 +170,8 @@ static uint32_t RoughService(uint32_t now)
      if(state==4U){
       g_rough_point[ring]=p;g_rough_mask|=1U<<ring;g_rough_state=5U;
      }else{
-      if(!RoughNear(&p,&g_rough_point[ring]) ||
-         !RoughSync(6U,p.x_deg,10.0f) || !RoughSync(5U,p.z_deg,(float)s3_locked_top_scale))
+      if(!RoughNear(&p,&g_rough_point[ring]) || RoughXScale()!=g_rough_x_scale ||
+         !RoughSync(6U,p.x_deg,g_rough_x_scale) || !RoughSync(5U,p.z_deg,s3_locked_top_scale))
        return RoughFail(10U);
       if(RoughStop() || !RoughSample(&p) || !RoughNear(&p,&g_rough_point[ring]) ||
          !RoughControl(5U,1U) || !RoughControl(6U,1U) || RoughStop())return RoughFail(11U);

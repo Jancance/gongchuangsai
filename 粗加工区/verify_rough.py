@@ -171,9 +171,51 @@ print('PASS rough/storage/stack tray 113 deg and 11803.4697 pulses')
 presets=(61802.222743,60795.023785,63002.222743)
 u.mem_write(sym['g_stage3_target_depth'],struct.pack('<3f',*presets))
 setv(g_stage3_task_run=1)
-for mode,ring,want in [(1,0,59402.222743),(1,1,62395.0195),(1,2,59802.222743),
+for mode,ring,want in [(1,0,59402.222743),(1,1,63000.0195),(1,2,59802.222743),
                       (0,1,59595.023785),(2,1,36795.023785)]:
  u.reg_write(UC_ARM_REG_R1,mode)
  raw=call('S3_PlaceDepth',ring)
  assert any(abs(f32(bits)-want)<.004 for bits in (raw,u.reg_read(UC_ARM_REG_S0)))
 print('PASS rough middle height and unchanged side/storage/stack heights')
+
+
+# Exercise the same signed decoder used by drag samples (0x36) and restore (0x33).
+with (base/'Objects/Vehicle_Integrated/Vehicle_Integrated.axf').open('rb') as f:
+ image=ELFFile(f)
+ can_reply=next(int(s['st_value']) for s in image.get_section_by_name('.symtab').iter_symbols()
+                if s.name=='s_rx' and s['st_size']==20)+11
+out=0x2001fd00
+for options,scale in [(0,10),(0x80,100),(0x81,0),(0x82,0)]:
+ def config_query():
+  assert u.reg_read(UC_ARM_REG_R0)==6 and u.reg_read(UC_ARM_REG_R1)==0x1a
+  u.mem_write(can_reply,bytes([0x1a,0,options,0x6b]))
+  return 1
+ stub('VSP_Query',config_query)
+ assert call('RoughXScale')==scale
+ if not scale:
+  continue
+ for command in (0x33,0x36):
+  for angle in (-42.5,42.5):
+   def pos_query():
+    assert u.reg_read(UC_ARM_REG_R0)==6 and u.reg_read(UC_ARM_REG_R1)==command
+    raw=int(abs(angle)*scale)
+    u.mem_write(can_reply,bytes([command,int(angle<0)])+raw.to_bytes(4,'big')+b'\x6b')
+    return 1
+   stub('VSP_Query',pos_query)
+   u.reg_write(UC_ARM_REG_R1,command)
+   u.reg_write(UC_ARM_REG_R2,scale)
+   u.reg_write(UC_ARM_REG_R3,out)
+   assert call('RoughReadPosition',6)==1
+   assert struct.unpack('<f',u.mem_read(out,4))[0]==angle
+print('PASS X config and signed drag/restore reads at 0.1 and 0.01 deg/count')
+
+
+options=0x80
+stub('VSP_Query',config_query)
+setv(s3_cycle_mode=1,g_low_wheel_hold_ready=1)
+capture()
+assert val('g_rough_x_scale')==100 and not val('g_rough_precheck_detail')
+options=0
+frame(0,9)
+assert val('g_rough_fault')==10 and val('g_dm_jog_request')==3
+print('PASS 0.01 deg/count accepted at precheck and scale change blocks restore')

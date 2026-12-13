@@ -17,6 +17,8 @@
 
 ## 采集端
 
+示教在失能前读取 X 驱动反馈比例，支持 0.1°/计数和 0.01°/计数。手拖位置与恢复使能前的目标读回使用同一比例。恢复前会核对比例是否变化。读数中的 `g_rough_x_scale` 分别为每度 10 或 100 计数。失能前若报故障 3，`g_rough_precheck_detail` 的 1～6 分别对应 Z 顶位与零速、达妙保位反馈、回零参考、X 驱动配置、Z 使能状态、X 使能状态。
+
 本项目目录下用 D:/python/python.exe 运行 rough_console.py。工具依赖仓库现有 工创赛/tmp/turn_probe_deps，沿用 CMSIS-DAP 2df771c4，核对 F407 与完整加载镜像。check 仅离线检查。read 读取现场并追加到 records/samples.jsonl。其他动作仅由调试人员在现场确认后按状态单次提交。写请求后另行 read 确认结果。无自动重试，断电前导出，板内 RAM 不跨复位保存。
 
 | g_rough_state | 现场条件 | 允许的单步请求 |

@@ -22,6 +22,7 @@ fields=('g_boot_app_init_done g_radar_zone_selected g_radar_zone_ready g_safety_
  'g_zone2_phase g_zone2_fault g_safety_fault g_rtos_fault g_can_ctrl_fault_latched').split()
 fields.extend(n for n in ('g_rough_z_pick_estimate_ms','g_rough_z_pick_arrival_ms',
  'g_rough_z_place_estimate_ms','g_rough_z_place_arrival_ms') if n in symbols)
+fields.extend(n for n in ('g_rough_x_scale','g_rough_precheck_detail') if n in symbols)
 for n in fields+['g_rough_time','g_rough_point','g_rough_residual','g_rough_live']:
  if n not in symbols:raise RuntimeError('Missing '+n)
 for n in fields:
