@@ -16,7 +16,7 @@ uint32_t Gripper_ControlledCommand(float angle)
 {
     uint32_t ticket=0U;
     taskENTER_CRITICAL();
-    if(s_ready==1U && !s_other_busy && !s_pending && angle>=0.0f && angle<=JIAZHUA_ANGLE_MAX_DEG)
+    if(s_ready==1U && !s_other_busy && !s_pending && angle>=JIAZHUA_ANGLE_MIN_DEG && angle<=JIAZHUA_ANGLE_MAX_DEG)
     {s_ticket++;if(!s_ticket)s_ticket=1U;s_angle=angle;s_pending=1U;s_sequence_busy=1U;ticket=s_ticket;}
     taskEXIT_CRITICAL();return ticket;
 }
@@ -27,7 +27,7 @@ static void Gripper_Task(void *argument)
 {
     uint32_t request,owned,ticket,allowed,debug_allowed;float angle,owned_angle;
     (void)argument;
-    /* 上电停放140度；普通抓放仍保留135度闭合和180度张开。 */
+    /* 上电位置沿用动作表坐标，由夹爪驱动统一换算。 */
     g_jiazhua_debug_result=jiazhua(STARTUP_GRIPPER_ANGLE_DEG);
     for(;;)
     {

@@ -269,6 +269,7 @@ uint32_t ChassisAuto_Zone2Submit(uint32_t run_id,uint32_t session,uint32_t gener
 uint32_t ChassisAuto_Zone2SubmitAt(uint32_t run_id,uint32_t session,uint32_t generation,
     uint32_t batch_ms,const ChassisMotorCommand commands[4]);
 /* Release a clean stopped leg and retain the same scan and VM epoch. */
+uint32_t ChassisAuto_Zone2ReleaseZero(uint32_t run_id,uint32_t session,uint32_t generation);
 uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session);
 void ChassisAuto_Zone2Read(ChassisZone2CanStatus *snapshot);
 void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase);

@@ -9,6 +9,8 @@
 #include "carrier_config.h"
 #include "lift_ruler_adapter.h"
 #include "can.h"
+#include "power.h"
+#include "safety.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <math.h>
@@ -70,9 +72,16 @@ static uint32_t Low_LegacyDeparture(void);
 static uint32_t Low_ObserveReturnSettling(void);
 #if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t Low_CompetitionPickActive(void);
-static uint32_t Low_CompetitionReturnActive(void);
 static uint32_t S3_StationTrayPickupOwned(void);
 static uint32_t S3_StationWorkOwned(void);
+#endif
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+static uint32_t SC_SidePreparePickup(void);
+static uint32_t SC_SideReadyForPickup(void);
+static void SC_SidePickupReleased(uint32_t now);
+static void SC_SideBroadcastFailed(uint32_t mailbox_submitted);
+static uint32_t SC_SideStagingFailed(void);
+static uint32_t SC_SideBroadcastNotSubmitted(void);
 #endif
 #include "vehicle_source_parallel.inc"
 #include "integration10_complete.inc"
@@ -101,7 +110,9 @@ void VehicleArm_SourceParallelMonitorService(void)
  }
  if(k==2U)return;
  k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
- const uint32_t confirmed_z=node==5U && VSP_PickZAcceptHeight(g);
+ /* A timed pickup can hand off while Z is still descending. Keep the travel
+  * window until this command has actual height confirmation. */
+ const uint32_t confirmed_z=node==5U && VSP_PickZHeightConfirmed(g);
  const uint32_t station_descent_z=node==5U && vsp_watch_station_descent_z;
  if(a->phase==0U){
   if(!VSP_Query((uint8_t)node,0x3aU,3U))return;

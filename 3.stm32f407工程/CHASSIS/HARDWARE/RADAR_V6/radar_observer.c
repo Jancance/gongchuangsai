@@ -26,7 +26,8 @@ volatile uint32_t g_radar_clear_command_ms,g_radar_clear_done_ms,g_radar_grid_co
 static RadarZone2Config config,pending_config;
 static uint8_t competition,pending_competition,competition_reselected;
 static volatile uint8_t competition_deployed,competition_stow_pending;
-static uint8_t competition_stow_started;
+enum { STOW_IDLE, STOW_WAIT_PB6, STOW_WAIT_RELEASE };
+static uint8_t competition_stow_phase,competition_quiet_pending;
 static uint32_t competition_stow_ms;
 static radar_client_pose_t competition_live_pose,competition_saved_pose;
 static RadarObserverStatus status,published_status;
@@ -40,7 +41,7 @@ static uint8_t scan_map_published,path_during_return;
 #if APP_ZONE2_NAV_MOTION_ENABLE && !APP_ZONE2_RADAR_CALIBRATION_TEST
 static uint8_t idle_bad_event_ignored;
 #endif
-enum { CMD_SCAN=5U,CMD_PATH=6U,CMD_RESCAN=7U };
+enum { CMD_SCAN=5U,CMD_PATH=6U };
 static volatile uint8_t owner_busy;
 static volatile uint8_t stop_pending;
 static RadarObserverPath path;
@@ -368,19 +369,6 @@ bool RadarObserver_StartScan(uint32_t run_id,uint8_t start_id,uint32_t layout_id
     }
     RadarUartPort_ExitCritical(key);return ok;
 }
-bool RadarObserver_RequestOpeningRescan(const RadarObserverMapIdentity *expected)
-{
-    uint32_t key;bool ok=false;
-    if(!expected)return false;
-    key=RadarUartPort_EnterCritical();
-    if(competition && competition_deployed && !competition_stow_pending &&
-       scan_ready() && published_status.stage==8U && published_map.valid &&
-       same_map(expected,&published_map.identity)) {
-        published_map.valid=0U;scan_map_published=path_during_return=0U;
-        owner_busy=1U;command=CMD_RESCAN;ok=true;
-    }
-    RadarUartPort_ExitCritical(key);return ok;
-}
 bool RadarObserver_GetMap(uint32_t run_id,RadarObserverMap *out)
 {
     uint32_t key;bool ok;
@@ -449,10 +437,10 @@ static void publish_scan_map(void)
 }
 static bool competition_begin_stow(void)
 {
-    if(competition_stow_started)return true;
+    if(competition_stow_phase!=STOW_IDLE)return true;
     if(RadarServo_SetAngle(2U,RADAR_SERVO2_INIT_DEG)!=1U)return false;
     competition_stow_ms=now();
-    competition_stow_started=1U;
+    competition_stow_phase=STOW_WAIT_PB6;
     return true;
 }
 static void fail(uint32_t error)
@@ -534,7 +522,7 @@ static bool competition_clear_before_grid(void)
 static void service_competition(uint8_t cmd,bool stow)
 {
     uint32_t elapsed=(uint32_t)(now()-entered);
-    if(cmd==CMD_SCAN || cmd==CMD_RESCAN) {
+    if(cmd==CMD_SCAN) {
         g_radar_scan_submit_result=-1;
         g_radar_scan_first_error=(radar_client_error_t){(radar_client_error_kind_t)0,RADAR_CLIENT_OPERATION_NONE,0U,0U};
         invalidate(MAP_LOSS_LOCAL,NULL);status.sequence++;status.error=0U;status.obstacle_count=0U;
@@ -543,11 +531,8 @@ static void service_competition(uint8_t cmd,bool stow)
         competition_discard_scan();
         path_done=0U;
         g_radar_map_first_loss=(RadarMapFirstLoss){0};
-        if(cmd==CMD_RESCAN) {
-            stage(3U);
-            (void)competition_clear_before_grid();
-            return;
-        }
+        competition_stow_phase=STOW_IDLE;
+        competition_quiet_pending=0U;
         if(RadarServo_SetAngle(1U,RADAR_SERVO1_DEPLOY_DEG)!=1U){competition_fail(2U,true);return;}
         competition_deployed=1U;
         stage(1U);
@@ -628,6 +613,10 @@ static void service_competition(uint8_t cmd,bool stow)
         }
     } else if(status.stage==4U && grid_done && !RadarClient_IsBusy()) {
         publish_scan_map();
+#if !(APP_ZONE2_MISSION_ENABLE && APP_ZONE2_LOCAL_ASTAR && !APP_MOTOR_OFFLINE_ONLY)
+        if(!competition_begin_stow()){competition_fail(2U,true);return;}
+#endif
+        competition_quiet_pending=1U;
         stage(8U);
     } else if(status.stage==7U && path_done && !RadarClient_IsBusy()) {
         if(path.status==RADAR_PATH_NO_GRID){competition_fail(3U,false);return;}
@@ -685,9 +674,16 @@ static void service_owner(void)
     if(cancel) { owner_busy=1U;cancel_pending=0U;command=0U; }
     RadarUartPort_ExitCritical(key);
     if(competition) {
-        if(competition_stow_started && (uint32_t)(now()-competition_stow_ms)>=COMPETITION_SERVO_INTERVAL_MS) {
-            competition_stow_started=0U;
+        if(competition_stow_phase==STOW_WAIT_PB6 &&
+           (uint32_t)(now()-competition_stow_ms)>=COMPETITION_SERVO_INTERVAL_MS) {
+            competition_stow_phase=STOW_IDLE;
             if(RadarServo_SetAngle(1U,RADAR_SERVO1_INIT_DEG)!=1U){fail(2U);return;}
+            competition_stow_ms=now();
+            competition_stow_phase=STOW_WAIT_RELEASE;
+        } else if(competition_stow_phase==STOW_WAIT_RELEASE &&
+                  (uint32_t)(now()-competition_stow_ms)>=COMPETITION_SCAN_SETTLE_MS) {
+            RadarServo_Release();
+            competition_stow_phase=STOW_IDLE;
             competition_deployed=0U;
         }
         if(cancel) {
@@ -703,6 +699,18 @@ static void service_owner(void)
             (void)RadarClient_RequestSelectZone(config.zone);
         }
         service_competition(cmd,stow);
+        /* STOP preempts client transactions. Reserve the idle slot before
+         * submitting so a concurrent PATH cannot be accepted and lost. */
+        if(competition_quiet_pending && !competition_deployed && status.stage==8U &&
+           link_ready && !RadarClient_IsBusy()) {
+            bool available;
+            key=RadarUartPort_EnterCritical();
+            available=!command && !cancel_pending && !configure_pending;
+            if(available)published_ready=0U;
+            RadarUartPort_ExitCritical(key);
+            if(available && RadarClient_RequestStop()==RADAR_CLIENT_REQUEST_ACCEPTED)
+                competition_quiet_pending=0U;
+        }
         return;
     }
     if(cancel) {

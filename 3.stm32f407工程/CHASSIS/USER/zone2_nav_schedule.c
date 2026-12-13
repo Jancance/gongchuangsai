@@ -239,16 +239,6 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
 #if APP_ZONE2_LOCAL_ASTAR
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
         result=Zone2NavPath_Search(s->map.occupied_mask,leg.start,leg.goal,&s->path);
-        if(result==ZONE2_NAV_OCCUPIED && !s->leg && !s->qr_prefetch && !s->qr_returning &&
-           s->path_retries<ZONE2_PATH_DIRECT_RETRIES) {
-            RadarObserverStatus status;
-            RadarObserver_GetStatus(&status);
-            if(RadarObserver_RequestOpeningRescan(&s->map.context)) {
-                s->path_retries++;s->radar_status_sequence=status.sequence;
-                s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
-                return s->phase;
-            }
-        }
         if(result!=ZONE2_NAV_OK)return fail(s,result);
 #else
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {

@@ -114,6 +114,10 @@ static uint32_t VSP_MotionDue(uint32_t bit,uint32_t now)
 }
 
 static uint32_t vsp_fast_lift;
+/* Only the mission pickup-to-carrier transition stages absolute targets. */
+static uint32_t vsp_return_pending;
+volatile uint32_t g_low_return_cache_ms,g_low_return_sync_ms;
+static uint32_t vsp_pick_x_origin_cycle;
 static uint32_t vsp_pick_lead_ms;
 static uint32_t vsp_pick_sync,vsp_pick_queued,vsp_observe_handoff;
 static uint32_t vsp_loaded_sync_sent,vsp_loaded_z_cycle,vsp_loaded_dm_stop;
@@ -127,6 +131,9 @@ volatile uint32_t g_vsp_prepare_miss,g_vsp_prepare_nonzero,g_vsp_prepare_speed_r
 static uint32_t vsp_dm_posted,vsp_dm_cycle,vsp_owned,vsp_dm_hold_tick,vsp_storage_exit_sequence;
 static uint32_t VSP_Query(uint8_t address,uint8_t command,uint8_t count)
 {uint8_t q[2];q[0]=command;q[1]=0x6b;return VehicleArm_Exchange(address,q,2,count,&s_rx)==1;}
+#define VSP_LEGACY_X_SCALE 0x100U
+static float VSP_PositionScale(const VSP_Axis *a)
+{return (a->options&(0x80U|VSP_LEGACY_X_SCALE))==0x80U?100.0f:10.0f;}
 static uint32_t VSP_Position(uint8_t address,VSP_Axis *a)
 {
  uint32_t raw;if(!VSP_Query(address,0x36,7) || s_rx.Data[1]>1)return 0;
@@ -136,7 +143,7 @@ static uint32_t VSP_Position(uint8_t address,VSP_Axis *a)
   * 3200 units = 320.0 deg. The 0x36 readback uses the same 0.1 deg scale, so the
   * old *360/3200 inflated every position by 1.125x. */
  a->current=(s_rx.Data[1]?-1.0f:1.0f)*(float)raw/
-  ((address==5U && (a->options&0x80U))?100.0f:10.0f);
+  VSP_PositionScale(a);
  a->position_raw=s_rx.Data[1]?-(int64_t)raw:(int64_t)raw;
  a->position_tick=(uint32_t)xTaskGetTickCount();a->position_cycle++;
  if(address==5){g_vehicle_lift_current_deg=a->current;g_vehicle_lift_feedback_valid=1;}
@@ -213,6 +220,12 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
 {
  VSP_Axis *a;uint8_t address,enable[5]={0xf3,0xab,1,0,0x6b};uint32_t units,speed,absolute;float delta;
  (void)context;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(Low_CompetitionPickActive()){
+  uint32_t side=SC_SidePreparePickup();
+  if(side!=1U)return side;
+ }
+#endif
  if(bit==SPF_DM){
   const uint32_t source_yaw_handoff=vsp_observe_handoff || Low_LegacyDeparture();
   if(VehicleArm_Stage3GroupStopPending())return 2U;
@@ -252,12 +265,14 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
    g_dm_can2_read_cycle!=vsp_dm_cycle && (uint32_t)xTaskGetTickCount()-g_dm_can2_feedback_tick<100;
  }
  address=bit==SPF_EXT?6:5;a=&vsp_axis[bit==SPF_EXT?0:1];
- absolute=address==6U && VehicleArm_PositionChainActive();
+ absolute=vsp_return_pending || (address==6U && VehicleArm_PositionChainActive());
  switch(a->phase){
  case 0:
   if(!VSP_Query(address,0x1a,4))return 0;
   if(s_rx.Data[2]&3)return 2;
   a->options=s_rx.Data[2];
+  /* Latch the legacy X scale with the command so its later watch uses it too. */
+  if(address==6U && !Stage3_Owns())a->options|=VSP_LEGACY_X_SCALE;
   if((vsp_fast_lift || c->kind==SPF_CMD_STAGE3_TOUCHDOWN ||
       c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
       c->kind==SPF_CMD_STAGE3_CARRY_RISE || c->kind==SPF_CMD_STAGE3_CARRY_PLACE ||
@@ -265,14 +280,21 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
    ((a->options&0x80U)?100U:10U)!=g_lift_ruler_controller.top_scale)return 2;
   a->phase=1;return 0;
  case 1:
-  if(!VSP_Position(address,a))return 0;a->before=a->current;
+  if(vsp_return_pending){
+   /* Use the commanded stroke for the motion envelope and duration only.
+    * The absolute destination does not depend on a fresh position sample. */
+   a->before=a->goal;
+  }else{
+   if(!VSP_Position(address,a))return 0;
+   a->before=a->current;
+  }
   if(c->kind==SPF_CMD_STAGE3_CARRY_PLACE && !VSP_TimedMotion(&vsp_group) &&
     (address==6U?fabsf(a->current-g_extension_home_reference_deg)>SOURCE_EXTENSION_ZERO_DONE_DEG:
      fabsf(a->current-(float)g_lift_ruler_controller.safe_position_raw/
           (float)g_lift_ruler_controller.top_scale)>SOURCE_TOP_TOLERANCE_DEG))return 2U;
   a->goal=address==6?g_extension_home_reference_deg+STARTUP_EXTENSION_EXTEND_SIGN*c->goal.extension_mm*VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f:
    SingleTeach_TopDeg()+VEHICLE_LIFT_DOWN_SIGN*c->goal.lift_pulses*360.0f/3200.0f;
-  delta=a->goal-a->current;
+  delta=a->goal-a->before;
   if(c->kind==SPF_CMD_STAGE3_TOUCHDOWN &&
      !VSP_TouchdownDelta(delta,VEHICLE_LIFT_DOWN_SIGN,(a->options&0x80U)?100U:10U))return 2;
   /* 2026-11-08: the old 612.1 deg cap was 170mm at the wrong 32 pulses/mm scale.
@@ -287,7 +309,7 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   /* 2026-11-08 (ZDT X42S manual 5.3.10): X-firmware trapezoid position mode takes the
    * position field in 0.1 deg, so 360.0 deg -> 3600. The previous deg*3200/360 sent
    * only 3200 for the same 360 deg target, i.e. 320.0 deg, an 11.1% shortfall. */
-  units=(uint32_t)(fabsf(absolute?a->goal:delta)*((address==5U && (a->options&0x80U))?100.0f:10.0f)+0.5f);
+  units=(uint32_t)(fabsf(absolute?a->goal:delta)*VSP_PositionScale(a)+0.5f);
   speed=(uint32_t)((address==6?c->extension_rpm:c->lift_rpm)*10.0f+.5f);
 
   memset(a->move,0,15);a->move[0]=0xfd;a->move[1]=(absolute?a->goal:delta)<0;
@@ -327,7 +349,9 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
   else {g_arm_lift_speed_raw=speed;g_arm_lift_direction=a->goal<a->before;g_arm_lift_accel_raw=((uint32_t)a->move[2]<<8)|a->move[3];}
   a->move[6]=(uint8_t)(speed>>8);a->move[7]=(uint8_t)speed;
   a->move[8]=(uint8_t)(units>>24);a->move[9]=(uint8_t)(units>>16);a->move[10]=(uint8_t)(units>>8);a->move[11]=(uint8_t)units;
-  a->move[12]=absolute?1U:2U;a->move[14]=0x6b;a->phase=2;return 0;
+  a->move[12]=absolute?1U:2U;a->move[14]=0x6b;
+  if(vsp_return_pending){a->phase=0U;return 1U;}
+  a->phase=2;return 0;
  case 2:
   if(absolute){a->phase=3U;return 0U;}
   if(!VSP_Query(address,0x35,5)){
@@ -401,13 +425,29 @@ static uint32_t VSP_StartQueuedPick(uint32_t bit,VSP_Axis *a,uint8_t address)
  }else if(r!=1U || (s_rx.Data[1]!=2U && s_rx.Data[1]!=0x9fU))return 0U;
  vsp_pick_queued|=bit;
  /* 第二段先缓存；仅在旋转反馈放行时广播。 */
- if(g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE)return 1U;
+ if(vsp_return_pending || g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE)return 1U;
  if(vsp_pick_queued==VSP_QueuedAxes(g)){
+  uint32_t mailbox_submitted;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  const uint32_t source_pick=Low_CompetitionPickActive();
+#endif
   if(VSP_Stage3SyncStopPending())return 0U;
-  if(CAN1_StartQueuedSourceAxes()!=1U)return 0U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(source_pick && !SC_SideReadyForPickup())return 0U;
+#endif
+  if(CAN1_StartQueuedSourceAxesTracked(&mailbox_submitted)!=1U){
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+   if(source_pick)SC_SideBroadcastFailed(mailbox_submitted);
+#endif
+   return 0U;
+  }
   vsp_watch_mask&=~VSP_QueuedAxes(g);
   g_source_parallel_sync_tick=(uint32_t)xTaskGetTickCount();
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(source_pick)SC_SidePickupReleased(g_source_parallel_sync_tick);
+#endif
   if(VSP_QueuedAxes(g)&SPF_LIFT)vsp_lift_start_cycle=vsp_axis[1].position_cycle;
+  if(VSP_QueuedAxes(g)&SPF_EXT)vsp_pick_x_origin_cycle=vsp_axis[0].position_cycle;
   if(vsp_group.command.kind==SPF_CMD_STAGE3_LOADED_RETURN){
    vsp_loaded_z_cycle=vsp_axis[1].position_cycle;vsp_loaded_sync_sent=1U;
   }
@@ -502,7 +542,7 @@ static uint32_t VSP_PollFailure(SPF_Group *g,uint32_t bit,uint32_t node,uint32_t
  if(!d->valid){
   d->sequence=g->command.sequence;d->run_id=g->command.run_id;d->item=g->command.item;
   d->kind=g->command.kind;d->axis=bit;d->node=node;d->reason=reason;
-  d->phase=a?a->phase:g_dm_jog_state;d->flags=flags;d->options=a?a->options:0U;
+  d->phase=a?a->phase:g_dm_jog_state;d->flags=flags;d->options=a?(a->options&0xffU):0U;
   d->position_tick=a?a->position_tick:g_dm_can2_feedback_tick;
   d->position_cycle=a?a->position_cycle:g_dm_can2_read_cycle;
   d->started_mask=g->started;d->done_mask=g->done;
@@ -584,12 +624,20 @@ static void VSP_RecordStationZ(const SPF_Group *g,const VSP_Axis *z)
 static uint32_t VSP_SourceCenterPick(const SPF_Group *g)
 {return g==&vsp_group && g->command.axes_mask==(SPF_EXT|SPF_LIFT) && Low_CompetitionPickActive();}
 
-static uint32_t VSP_SourceSidePick(const SPF_Group *g)
-{return g==&vsp_group && g->command.axes_mask==(SPF_EXT|SPF_LIFT|SPF_DM) && Low_CompetitionPickActive();}
+volatile uint32_t g_rough_z_pick_estimate_ms,g_rough_z_pick_arrival_ms;
+volatile uint32_t g_rough_z_place_estimate_ms,g_rough_z_place_arrival_ms;
+static uint32_t VSP_RoughZFeedback(const SPF_Group *g)
+{
+ return S3_StationWorkOwned() && VSP_ZDescending(&vsp_axis[1]) &&
+  ((g_stage3_cycle_mode==1U && g_stage3_phase==19U && g==&vsp_group) ||
+   g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE ||
+   (g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER && g_stage3_phase==S3_SYNC_PLACE_PHASE) ||
+   (g->command.kind==SPF_CMD_TRANSFER && g==&vsp_group && S3_StationTrayPickupOwned()));
+}
 
 static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
 {
- VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z,station_descent_z;(void)context;
+ VSP_Axis *a;uint8_t address;uint32_t zero_return,confirmed_z,station_descent_z,rough_feedback;(void)context;
  SPF_Group *g=bit==SPF_DM?&vsp_group:VSP_StepperGroup();
  if(g==&vsp_carry_place && !vsp_carry_sent)return 0U;
  if(bit==SPF_DM){
@@ -598,12 +646,13 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
   return ((VehicleArm_PositionChainActive() && !Low_LegacyDeparture() && g_dm_can2_motor_state==1U) ||
     (g_dm_jog_state==7 && g_dm_jog_result==1 && g_dm_posvel_holding)) &&
    (uint32_t)xTaskGetTickCount()-g_dm_can2_feedback_tick<100 && fabsf(g_dm_can2_logical_position_deg-vsp_group.command.goal.dm_deg)<=
-   (VSP_SourceSidePick(g)?1.0f:(g->command.carrier_yaw_arrival?VEHICLE_CARRIER_YAW_DONE_DEG:3.0f));
+   (g->command.carrier_yaw_arrival?VEHICLE_CARRIER_YAW_DONE_DEG:3.0f);
  }
  address=bit==SPF_EXT?6:5;a=&vsp_axis[bit==SPF_EXT?0:1];
  zero_return=(address==6U && g->command.goal.extension_mm==0.0f);
  confirmed_z=address==5U && VSP_PickZHeightConfirmed(g);
  station_descent_z=address==5U && S3_StationWorkOwned() && VSP_ZDescending(a);
+ rough_feedback=address==5U && VSP_RoughZFeedback(g);
  if(a->overshoot_active && !VSP_PickZAcceptHeight(g) &&
     (uint32_t)xTaskGetTickCount()-a->overshoot_ms>=VSP_PICK_Z_CONFIRM_MS)
   return VSP_PollFailure(g,bit,address,SPF_POLL_POSITION_WINDOW,a,a->flags);
@@ -660,7 +709,7 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
   /* A rough-station tray descent hands off at the measured pickup height. */
   if(address==5U && g==&vsp_group && g->command.kind==SPF_CMD_TRANSFER &&
      g->command.axes_mask==SPF_LIFT && station_descent_z && S3_StationTrayPickupOwned() &&
-     VSP_StationHeightReached(a))return 1U;
+     !rough_feedback && VSP_StationHeightReached(a))return 1U;
   if(!(station_descent_z && VSP_StationHeightReached(a)) &&
      !VSP_PositionWindow(a,zero_return || (address==6U && Low_ObserveReturnSettling()))){
    if(address==5U)return VSP_PickZConfirmBegin(g,a,previous,previous_tick,previous_cycle);
@@ -705,6 +754,23 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
   if(speed>g_lift_move_peak_speed_raw[direction])g_lift_move_peak_speed_raw[direction]=speed;
   g_lift_move_speed_tick[direction]=(uint32_t)xTaskGetTickCount();
  }
+ if(rough_feedback){
+  const uint32_t now=(uint32_t)xTaskGetTickCount();
+  const uint32_t arrived=s_rx.Data[1]<=1U && !s_rx.Data[2] && !s_rx.Data[3] &&
+   (a->flags&0x0dU)==1U && now-a->position_tick<=150U &&
+   fabsf(a->current-a->goal)<=22.5f;
+  if(arrived && !(g->done&SPF_LIFT)){
+   const uint32_t start=a->move[13]?g_source_parallel_sync_tick:vsp_z_start_ms;
+   if(g->command.kind==SPF_CMD_TRANSFER){
+    g_rough_z_pick_estimate_ms=VSP_AxisMotionMs(a);
+    g_rough_z_pick_arrival_ms=now-start;
+   }else{
+    g_rough_z_place_estimate_ms=VSP_AxisMotionMs(a);
+    g_rough_z_place_arrival_ms=now-start;
+   }
+  }
+  a->phase=0U;return arrived;
+ }
  /* Zero retraction must satisfy the same window used to admit rotation. */
  if(!s_rx.Data[2] && !s_rx.Data[3] && !(a->flags&0x0c) &&
     (vsp_group.command.kind==SPF_CMD_STAGE3_TOUCHDOWN?
@@ -717,9 +783,15 @@ static uint32_t VSP_PollFeedback(void *context,uint32_t bit)
 static uint32_t VSP_Poll(void *context,uint32_t bit)
 {
  SPF_Group *g=bit==SPF_DM?&vsp_group:VSP_StepperGroup();
- if(!VSP_TimedMotion(g) || VSP_SourceCenterPick(g) || VSP_SourceSidePick(g) ||
-    (g==&vsp_group && bit!=SPF_DM && Low_CompetitionReturnActive()))
+ if(bit==SPF_LIFT && VSP_RoughZFeedback(g)){
+  VSP_Axis *z=&vsp_axis[1];
+  const uint32_t start=z->move[13]?g_source_parallel_sync_tick:vsp_z_start_ms;
+  if(g==&vsp_carry_place && !vsp_carry_sent)return 0U;
+  if(!(g->done&SPF_LIFT) && (uint32_t)xTaskGetTickCount()-start>=5000U)
+   return VSP_PollFailure(g,bit,5U,SPF_POLL_POSITION_WINDOW,z,z->flags);
   return VSP_PollFeedback(context,bit);
+ }
+ if(!VSP_TimedMotion(g))return VSP_PollFeedback(context,bit);
  if(g==&vsp_carry_place && !vsp_carry_sent)return 0U;
  if(bit==SPF_DM){
   if(g_dm_jog_first_fault)return VSP_PollFailure(g,bit,0U,SPF_POLL_DM_FIRSTFAULT,0,0U);
@@ -905,7 +977,8 @@ static void VSP_CarryService(void)
    if((uint32_t)(now-z->position_tick)>150U || (uint32_t)(now-x->position_tick)>150U ||
       !VSP_CarryYawReady(now))return;
    if(!VSP_CarryOriginWithin(x,g_extension_home_reference_deg,SOURCE_EXTENSION_ZERO_DONE_DEG,
-       vsp_carry_place.command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG,10U)){
+       vsp_carry_place.command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG,
+       (x->options&0x80U)?100U:10U)){
     VSP_CarryFirst(VSP_CARRY_DIAG_ORIGIN,6U,0x36U,1U,0U,0U,0U);SPF_GroupCancel(&vsp_group,6U);return;
    }
    if((scale!=10U && scale!=100U) ||
@@ -942,6 +1015,28 @@ static void VSP_ObservePositionArrivals(void)
  for(bit=SPF_EXT;bit<=SPF_LIFT;bit<<=1)if((g->started&g->done&bit) &&
     VSP_Poll(NULL,bit)==2U){SPF_GroupCancel(&vsp_group,7U);return;}
 }
+#if APP_ZONE2_MISSION_ENABLE
+volatile uint32_t g_source_side_unsent_stop_mask;
+/* A wheel-staging failure precedes arm preparation; a pre-mailbox
+ * failure leaves X/Z queued but cannot release them. Do not infer
+ * non-transmission from a timeout after submission. Keep DM STOP. */
+static void VSP_CloseUnsentSourceSteppers(void)
+{
+ PowerCommandStatus power;
+ uint32_t skipped;
+ if(vsp_group.state!=4U || vsp_group.command.kind!=SPF_CMD_PICK ||
+    vsp_group.command.lift_limit_pulses!=SPF_SOURCE_TASK_MAX_LIFT_PULSES ||
+    g_startup_axes_vm_request)return;
+ if(!SC_SideBroadcastNotSubmitted() &&
+    (!SC_SideStagingFailed() || vsp_group.prepared || vsp_group.started))return;
+ Power_ReadCommandStatus(&power);
+ if(power.active)return;
+ skipped=vsp_group.stop_mask&(SPF_EXT|SPF_LIFT);
+ g_source_side_unsent_stop_mask|=skipped;
+ vsp_group.stop_mask&=~skipped;
+}
+#endif
+
 static void VehicleSourceParallel_Service(void)
 {
  uint32_t state;
@@ -976,7 +1071,19 @@ static void VehicleSourceParallel_Service(void)
  }
  VSP_ReleasePickDescent((uint32_t)xTaskGetTickCount());
  VSP_ObservePositionArrivals();
- SPF_GroupService(&vsp_group);
+#if APP_ZONE2_MISSION_ENABLE
+ VSP_CloseUnsentSourceSteppers();
+#endif
+ /* Cached return frames are not started. Keep fault sampling live, but
+  * do not poll them for completion or let the generic scheduler send twice. */
+ if(vsp_return_pending && vsp_group.state!=4U){
+  uint32_t bit;
+  for(bit=SPF_EXT;bit<=SPF_LIFT;bit<<=1)
+   if((vsp_pick_queued&bit) && VSP_Poll(NULL,bit)==2U){
+    SPF_GroupCancel(&vsp_group,7U);break;
+   }
+ }
+ if(!vsp_return_pending || vsp_group.state==4U)SPF_GroupService(&vsp_group);
  if(VehicleArm_Stage3CarryActive())VSP_CarryService();
  state=vsp_group.state;
  if(VehicleArm_Stage3CarryActive() && state==3U && vsp_carry_place.state!=3U)state=2U;
@@ -1011,7 +1118,9 @@ uint32_t VehicleArm_BeginSourceParallel(const SPF_Command *command,uint32_t swee
  (void)command;(void)sweep_verified;(void)driving_stow_verified;return 0;
 #else
  SPF_GroupIO io={0,VSP_Prepare,VSP_Start,VSP_Poll,VSP_Stop,VSP_Clock};ChassisAutoStatus body;
- if(!command || VehicleArm_Busy() || vsp_owned || !SingleTeach_ReferencesReady() ||
+ /* V5 sequence: finish the pickup group before starting the transfer. */
+ const uint32_t handoff=0U;
+ if(!command || (!handoff && (VehicleArm_Busy() || vsp_owned)) || !SingleTeach_ReferencesReady() ||
   !g_extension_home_reference_valid || !g_vehicle_lift_reference_valid)return 0;
  (void)ChassisAuto_ReadStatus(&body);
  if(body.active && !(command->kind==SPF_CMD_ROUTE_AND_STOW && driving_stow_verified==1)
@@ -1029,7 +1138,16 @@ uint32_t VehicleArm_BeginSourceParallel(const SPF_Command *command,uint32_t swee
  /* 2026-11-08: start skew was 20ms but a node6 frame + ack costs ~80ms, so every
  * transfer tripped SPF_GroupCancel(5). 90ms stays inside the SPF_GroupBegin limit
  * (<=100) while leaving room for the Emm_V5 ack. */
- if(!SPF_GroupBegin(&vsp_group,command,&io,sweep_verified,90,VEHICLE_AXIS_TIMEOUT_MS))return 0;
+ if(handoff){
+  SPF_Group next={0};
+  if(!SPF_GroupBegin(&next,command,&io,sweep_verified,90,VEHICLE_AXIS_TIMEOUT_MS))return 0;
+  /* Replace the current pickup in the same CAN owner without reporting it
+   * completed or releasing the mechanism between the two commands. */
+  if(vsp_owned)VSP_WatchReleased(&vsp_group);
+  vsp_group=next;
+  g_dm_parallel_group_active=g_dm_parallel_group_go=0U;
+ }else if(!SPF_GroupBegin(&vsp_group,command,&io,sweep_verified,90,VEHICLE_AXIS_TIMEOUT_MS))return 0;
+ vsp_return_pending=handoff;
 #if APP_ZONE2_MISSION_ENABLE
  if(AppZone2_StationApproaching()){
   extern volatile uint32_t g_region_prepare_started_ms;
@@ -1047,7 +1165,9 @@ uint32_t VehicleArm_BeginSourceParallel(const SPF_Command *command,uint32_t swee
  memset(&vsp_carry_place,0,sizeof(vsp_carry_place));
  if(command->kind==SPF_CMD_STAGE3_CARRY_RISE)g_dm_stage3_carry_target_feedback=0U;
  if(command->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF || command->kind==SPF_CMD_STAGE3_CARRY_RISE)g_dm_stage3_empty_target_sent=0U;
- vsp_pick_lead_ms=0U;memset(vsp_axis,0,sizeof(vsp_axis));vsp_dm_posted=0;vsp_fast_lift=0U;vsp_owned=1;
+ vsp_pick_lead_ms=0U;
+ if(!handoff)memset(vsp_axis,0,sizeof(vsp_axis));
+ vsp_dm_posted=0;vsp_fast_lift=0U;vsp_owned=1;
  g_source_parallel_state=1;g_source_parallel_cause=0;g_source_parallel_started_mask=0;
  g_source_parallel_done_mask=g_source_parallel_stop_mask=g_source_parallel_start_skew_ms=0;
  g_vehicle_arm_dm_owned=g_dm_integrated_owner=1;g_vehicle_arm_axis_owned=6;
@@ -1101,7 +1221,9 @@ uint32_t VehicleArm_SourceParallelCanAllowed(uint8_t address,const uint8_t *q,ui
  if((address==0U || q[0]==0xfdU) && VehicleArm_Stage3GroupStopPending())return 0U;
  if(address==0U)return vsp_pick_sync && vsp_pick_queued &&
   vsp_pick_queued==VSP_QueuedAxes(g) &&
-  ((g==&vsp_carry_place && !vsp_carry_sent && g->state==2U && g->started==(SPF_EXT|SPF_LIFT)) ||
+  ((vsp_return_pending && g==&vsp_group && g->state==1U && !g->started &&
+     g->prepared==VSP_QueuedAxes(g) && g->delayed_mask==SPF_DM) ||
+   (g==&vsp_carry_place && !vsp_carry_sent && g->state==2U && g->started==(SPF_EXT|SPF_LIFT)) ||
    (g->state==1U && g->started==g->command.axes_mask) ||
    ((vsp_group.state==2U || (vsp_group.state==1U &&
      vsp_group.command.kind==SPF_CMD_STAGE3_LOADED_RETURN)) &&
@@ -1114,6 +1236,9 @@ uint32_t VehicleArm_SourceParallelCanAllowed(uint8_t address,const uint8_t *q,ui
   return (g->state==1U || (g->delayed_mask && g->state==2U)) && a->phase==3U;
  if(address==6U && n==11U && q[0]==0xfdU)
   return g->state==1U && (g->started&bit) && !memcmp(q,a->move,11U);
+ if(vsp_return_pending && g==&vsp_group && g->state==1U && !g->started)
+  return n==15U && (g->prepared&bit) && !(vsp_pick_queued&bit) &&
+   q[12]==1U && q[13]==1U && !memcmp(q,a->move,15U);
  return n==15U && (g->state==1U || (g->delayed_mask && g->state==2U)) && (g->started&bit) && !memcmp(q,a->move,15U);
 #endif
 }

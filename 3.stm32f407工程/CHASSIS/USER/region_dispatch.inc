@@ -129,11 +129,33 @@ uint32_t RegionDispatch_Begin(const RegionModuleRequest *r)
  taskEXIT_CRITICAL();
  return ok;
 }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+static uint32_t RM_SourceSideFailure(void)
+{
+ return rm_task.module==REGION_MODULE_SOURCE && rm_task.run_id==g_source_cycle_run &&
+        SC_SideStartFailed();
+}
+/* A caller may request STOP before the normal source service sees Low_Fail. */
+static void RM_LatchSourceSideFault(void)
+{
+ if(rm_bound && (rm_status==REGION_MODULE_BUSY || rm_status==REGION_MODULE_STOPPING) &&
+    RM_SourceSideFailure()){
+  rm_fault_after_stop=1U;
+  rm_status=REGION_MODULE_STOPPING;
+ }
+}
+#endif
+
 RegionModuleStatus RegionDispatch_Poll(uint32_t run_id)
 {
  RegionModuleStatus state;
  taskENTER_CRITICAL();
  state=run_id && run_id==rm_task.run_id?rm_status:REGION_MODULE_UNKNOWN;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ /* Report the task failure without declaring the internal STOP drain settled. */
+ if(state==REGION_MODULE_STOPPING && rm_fault_after_stop && RM_SourceSideFailure())
+  state=REGION_MODULE_FAULT;
+#endif
  taskEXIT_CRITICAL();
  return state;
 }
@@ -188,7 +210,7 @@ static void RM_Start(uint32_t now)
   /* 复用首次按键建立的基准，同时转臂和伸缩，不再执行回零链。 */
   g_source_cycle_prep=4U;g_it_axes=SPF_DM|SPF_EXT;
   g_it_dm_deg=180.0f;g_it_extension_mm=65.0f;
-  if(jiazhua(208.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(193.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
   g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
@@ -199,6 +221,9 @@ static void RM_Start(uint32_t now)
 }
 static uint32_t RM_StopSettled(void)
 {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(SC_SideFaultStopPending())return 0U;
+#endif
  return !g_it_request && g_it_state!=1U && !g_low_request && !Low_Busy() &&
   !g_source_body_step_request && !SourceBodyStep_Busy() && !g_chassis_auto_active &&
   !g_lift_ruler_request && !g_lift_ruler_stop_pending && !VehicleArm_Busy() && !g_vehicle_arm_stop_pending &&
@@ -236,9 +261,18 @@ static void RegionDispatch_Service(uint32_t now)
   if(RM_Faulted() || !RM_Valid(&rm_task))rm_status=REGION_MODULE_FAULT;
   else if(RM_Idle())RM_Start(now);
  }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ RM_LatchSourceSideFault();
+#endif
  if(rm_status==REGION_MODULE_STOPPING && rm_bound==1U){
   rm_wait_dm_stop=g_dm_posvel_holding || DM_CAN2_JogIsBusy();
-  if(rm_task.module==REGION_MODULE_SOURCE){SC_Fail(2U);if(g_it_request)g_it_request=9U;}
+  if(rm_task.module==REGION_MODULE_SOURCE){
+   uint32_t cause=2U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+   if(RM_SourceSideFailure())cause=g_it_cause?g_it_cause:(g_low_fault?g_low_fault:8U);
+#endif
+   SC_Fail(cause);if(g_it_request)g_it_request=9U;
+  }
   else S3_Fail(2U);
   if(g_source_body_step_request || SourceBodyStep_WheelWindow())g_source_body_step_request=9U;
   if(rm_wait_dm_stop && g_it_request!=9U)g_it_request=9U;
@@ -272,7 +306,7 @@ static void RegionDispatch_Service(uint32_t now)
  }
  if(rm_status!=REGION_MODULE_BUSY || rm_bound!=1U)return;
  source=rm_task.module==REGION_MODULE_SOURCE;
- fault=source?(g_source_cycle_fault || g_source_cycle_state==9U):
+ fault=source?(g_source_cycle_fault || g_source_cycle_state==9U || g_low_fault || g_low_state==9U || g_it_cause):
        (g_stage3_fault || g_stage3_state==9U || g_stage3_run!=rm_task.run_id);
  done=source?(g_source_cycle_run==rm_task.run_id && g_source_cycle_state==8U && g_source_cycle_item==3U):
       (g_stage3_state==6U && g_stage3_locked_run==rm_task.run_id && g_stage3_placed_count==3U &&
@@ -322,7 +356,13 @@ uint32_t RegionDispatch_HealthSnapshot(uint32_t values[18])
 }
 uint32_t RegionDispatch_ParallelFaulted(void)
 {return (AppZone2_StationApproaching() || rm_departing) && RM_Faulted();}
-uint32_t RegionDispatch_StopServiceNeeded(void){return rm_status==REGION_MODULE_STOPPING;}
+uint32_t RegionDispatch_StopServiceNeeded(void)
+{
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(SC_SideFaultStopPending())return 1U;
+#endif
+ return rm_status==REGION_MODULE_STOPPING;
+}
 uint32_t RegionDispatch_SourceDepartureCommitted(void)
 {return rm_departing && rm_task.module==REGION_MODULE_SOURCE && map_ticket==g_source_cycle_run;}
 static uint32_t RM_SourceYawArrived(void)
@@ -406,7 +446,8 @@ uint32_t RegionDispatch_MotionRequestAllowed(uint32_t request)
 {
  if(!RegionDispatch_MotionAllowed())return 0U;
  if(!request || request==9U)return 1U;
- if(rm_departing)return request==3U;
+ if(rm_departing)return request==3U ||
+  (request==10U && rm_task.module!=REGION_MODULE_SOURCE);
  return request==3U || (!rm_preturn && (request==6U || request==7U ||
         (request==10U && rm_task.module!=REGION_MODULE_SOURCE)));
 }
@@ -554,10 +595,13 @@ void RegionDispatch_MapService(uint32_t now)
    g_source_cycle_state==7U && g_source_cycle_item==2U && Low_Busy() && low_last_piece &&
    g_low_phase==8U && RM_SourceYawArrived() && AppZone2_SourceHeadingReady() && Low_DepartureClear() &&
    g_low_release_wait_ms>=SOURCE_RELEASE_DWELL_MS;
+  const uint32_t tray_only=(!s3_pending || s3_pending==10U) &&
+   (!g_it_request || g_it_request==10U) &&
+   (g_it_state==2U || (g_it_state==1U && g_it_action==10U));
   uint32_t stage_clear=rm_task.module!=REGION_MODULE_SOURCE && g_stage3_state==5U &&
    g_stage3_phase==33U && g_stage3_placed_count==3U && g_stage3_item==3U &&
    (rm_task.module!=REGION_MODULE_ROUGH || g_stage3_recovered_count==3U) &&
-   !s3_pending && !g_it_request && g_it_state==2U && it_at_top();
+   tray_only && it_at_top();
   if(source_clear){
    uint8_t color=(uint8_t)g_source_cycle_colors[2];
    if(!AppZone2_StationConfirm(map_ticket,2U,APP_ZONE2_SOURCE_GRIP,color,0U) ||

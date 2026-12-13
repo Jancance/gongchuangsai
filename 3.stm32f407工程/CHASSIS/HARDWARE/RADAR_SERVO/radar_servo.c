@@ -56,6 +56,17 @@ uint32_t RadarServo_Init(void)
     g_radar_servo_state=1U;return 1U;
 #endif
 }
+void RadarServo_Release(void)
+{
+#if !APP_MOTOR_OFFLINE_ONLY
+    if(g_radar_servo_state!=1U)return;
+    /* PWM1, active high. Zero preload stops pulses at the next frame boundary.
+     * SetAngle restores each channel independently on the next deployment. */
+    TIM_SetCompare1(TIM4,0U);
+    TIM_SetCompare2(TIM4,0U);
+    g_radar_servo_pulse_us[0]=g_radar_servo_pulse_us[1]=0U;
+#endif
+}
 uint32_t RadarServo_SetAngle(uint32_t id, float angle_deg)
 {
     uint16_t pulse;

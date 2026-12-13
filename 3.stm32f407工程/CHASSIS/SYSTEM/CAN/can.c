@@ -562,6 +562,17 @@ uint32_t CAN1_ReadPosition(uint8_t address,CanRxMsg *reply,uint8_t *sign,uint32_
  if(result!=1U)CAN1_ResetSession();return result;
 }
 /* 控制应答统一处理：只接受02，其他应答保留并返回8 */
+/* Optional wheel observation: at most one existing CAN window, no session reset. */
+uint32_t CAN1_ReadWheelPositionDiagnostic(uint8_t address,uint8_t *sign,uint32_t *raw)
+{
+    static const uint8_t request[]={0x36U,0x6BU};
+    CanRxMsg reply;
+    CAN1_EmmSpeedReceipt receipt={0};
+    if(address<1U || address>4U || !sign || !raw)return 0U;
+    return CAN1_ExchangeSingleWindow(address,request,2U,7U,&reply,CAN1_NowMs(),&receipt)==1U &&
+           ZdtEmm_DecodePosition(reply.Data,reply.DLC,sign,raw);
+}
+
 static uint32_t CAN1_ControlSingleWindow(uint8_t address,
                                    const uint8_t *request,
                                    uint8_t request_length,
@@ -692,6 +703,16 @@ uint32_t CAN1_SetMotorEnable(uint8_t address, uint8_t enabled,
 }
 
 /* 立即停止：同步位固定0，不缓存停止命令 */
+uint32_t CAN1_SourceSideStopWheel(uint8_t address)
+{
+    const uint8_t request[]={0xFEU,0x98U,0U,0x6BU};
+    CanRxMsg reply;
+    CAN1_EmmSpeedReceipt receipt={0};
+    uint32_t result=CAN1_ControlSingleWindow(address,request,4U,&reply,CAN1_NowMs(),&receipt);
+    ChassisLoad_RecordCommand(address,0,CHASSIS_LOAD_STOP_ACK,result,CAN1_NowMs());
+    return result==1U && receipt.ack_valid;
+}
+
 uint32_t CAN1_StopMotor(uint8_t address, CanRxMsg *reply)
 {
     uint8_t request[4] = {0xFEU, 0x98U, 0U, 0x6BU};
@@ -968,6 +989,8 @@ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t length,uin
         ((q[0]==0x3f && address==5U && reply_length==4U) || (q[0]==0x3a && reply_length==3U)) || (q[0]==0x35 && reply_length==5U)))
         return CAN1_ExchangeSingle(address,q,length,reply_length,reply);
 #if (VEHICLE_EXTENSION_HOME_ONLY || VEHICLE_STARTUP_GROUP_ENABLE)
+    if(address==6U && length==2U && q[0]==0x27U && q[1]==0x6bU && reply_length==4U)
+        return CAN1_ExchangeSingle(6U,q,length,4U,reply);
     if(address==6U && length==2U && q[0]==0x3bU && q[1]==0x6bU && reply_length==3U)
         return CAN1_ExchangeSingle(6U,q,length,3U,reply);
     if(address==6U && length==3U && q[0]==0x9cU && q[1]==0x48U && q[2]==0x6bU && reply_length==3U)
@@ -1065,13 +1088,15 @@ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t length,uin
 #endif
 }
 
-uint32_t CAN1_StartQueuedSourceAxes(void)
+uint32_t CAN1_StartQueuedSourceAxesTracked(uint32_t *mailbox_submitted)
 {
 #if APP_MOTOR_OFFLINE_ONLY
+ if(mailbox_submitted)*mailbox_submitted=0U;
  return 9U;
 #else
  extern uint32_t VehicleArm_SourceParallelCanAllowed(uint8_t,const uint8_t*,uint32_t);
  uint8_t q[3]={0xffU,0x66U,0x6bU},mailbox,status;CanTxMsg tx;TickType_t start;
+ if(mailbox_submitted)*mailbox_submitted=0U;
  if(g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched ||
     !g_startup_axes_vm_request || !s_can1_normal_ready ||
     !VehicleArm_SourceParallelCanAllowed(0U,q,3U))return 9U;
@@ -1079,6 +1104,8 @@ uint32_t CAN1_StartQueuedSourceAxes(void)
  tx.ExtId=0U;tx.DLC=3U;memcpy(tx.Data,q,3U);
  if(VehicleArm_Stage3GroupStopPending())return 9U;
  mailbox=CAN_Transmit(CAN1,&tx);if(mailbox>2U)return 4U;
+ /* After submission, a failed/aborted status is not proof no node saw it. */
+ if(mailbox_submitted)*mailbox_submitted=1U;
  start=xTaskGetTickCount();
  for(;;){
   status=CAN_TransmitStatus(CAN1,mailbox);
@@ -1092,6 +1119,9 @@ uint32_t CAN1_StartQueuedSourceAxes(void)
  }
 #endif
 }
+
+uint32_t CAN1_StartQueuedSourceAxes(void)
+{return CAN1_StartQueuedSourceAxesTracked(NULL);}
 
 uint32_t StartupAxis_Exchange(const uint8_t *q,uint8_t n,uint8_t reply_n,void *out)
 {return VehicleArm_Exchange(6U,q,n,reply_n,out);}
@@ -1205,10 +1235,14 @@ uint32_t StartupAxis_SetHomeDirection(const uint8_t before[17],uint8_t after[17]
     HD_SET(stage,2U);if(!g_startup_axes_vm_request || g_startup_axes_state!=2U || g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched)return HomeDirectionDiag_Return(9U);
     HD_SET(stage,3U);result=StartupAxis_ReadHomeParameters(fresh);HD_SET(read_result,result);HD_COPY(fresh,fresh,17U);HD_SET(fresh_valid,result==1U);if(result!=1U)return HomeDirectionDiag_Return(result);
     HD_SET(stage,4U);if(memcmp(fresh,before,17U))return HomeDirectionDiag_Return(7U);
-    memcpy(expected,before,17U);expected[2]=VEHICLE_EXTENSION_HOME_DIRECTION;HD_COPY(expected,expected,17U);
-    if(before[2]!=VEHICLE_EXTENSION_HOME_DIRECTION){
-        q[0]=0x4cU;q[1]=0xaeU;q[2]=0U;q[3]=before[1];q[4]=VEHICLE_EXTENSION_HOME_DIRECTION;
-        memcpy(q+5,before+3,13U);q[18]=0x6bU;
+    memcpy(expected,before,17U);
+    expected[2]=VEHICLE_EXTENSION_HOME_DIRECTION;
+    expected[13]=(uint8_t)(VEHICLE_EXTENSION_HOME_DETECT_TIME_MS>>8);
+    expected[14]=(uint8_t)VEHICLE_EXTENSION_HOME_DETECT_TIME_MS;
+    HD_COPY(expected,expected,17U);
+    if(memcmp(before,expected,17U)!=0){
+        q[0]=0x4cU;q[1]=0xaeU;q[2]=0U; /* RAM only */
+        memcpy(q+3,expected+1,15U);q[18]=0x6bU;
         for(flush=0U;flush<3U && CAN_MessagePending(CAN1,CAN_FIFO0);flush++)StartupHome_Receive(&rx);
         while(offset<19U){
             HD_SET(stage,5U);HD_SET(packet,packet);HD_SET(offset,offset);

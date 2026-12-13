@@ -33,6 +33,35 @@ static uint32_t eh_begin,eh_motion,eh_poll,eh_seen,eh_phase;
 #if !APP_MOTOR_OFFLINE_ONLY
 static CanRxMsg eh_reply;
 static uint8_t eh_home_parameters[17];
+/* Node 6 observations. Publish each complete reply before advancing the count. */
+typedef struct {
+    uint32_t tick, sequence;
+    uint8_t command, result, phase, flags, data[6], reserved[2];
+} XHomeSample;
+volatile XHomeSample g_x_home_samples[32];
+volatile uint32_t g_x_home_count;
+static uint32_t eh_diag_index,eh_diag_last,eh_before_read;
+static void eh_record(uint8_t command,uint32_t result,const CanRxMsg *reply)
+{
+    uint32_t i,n=g_x_home_count;
+    volatile XHomeSample *s=&g_x_home_samples[n%32U];
+    s->sequence=0U;
+    s->tick=(uint32_t)xTaskGetTickCount();
+    s->command=command;s->result=(uint8_t)result;s->phase=(uint8_t)eh_phase;
+    s->flags=(uint8_t)(g_extension_home_done_notice | (eh_seen<<1) |
+        (g_startup_axes_state<<2) | ((eh_position_units_per_deg==100.0f)?128U:0U));
+    for(i=0U;i<6U;i++)s->data[i]=(result==1U && i+1U<reply->DLC)?reply->Data[i+1U]:0U;
+    s->sequence=n+1U;
+    g_x_home_count=n+1U;
+}
+static void eh_observe(uint8_t command,uint8_t length)
+{
+    uint8_t q[2]={command,0x6b};
+    CanRxMsg reply={0};
+    uint32_t result=StartupAxis_Exchange(q,2U,length,&reply);
+    eh_record(command,result,&reply);
+}
+
 uint32_t StartupAxis_SetHomeDirection(const uint8_t before[17],uint8_t after[17]);
 uint32_t StartupAxis_ReadHomeParameters(uint8_t out[17]);
 static uint32_t eh_query(uint8_t command,uint8_t length)
@@ -40,6 +69,7 @@ static uint32_t eh_query(uint8_t command,uint8_t length)
  eh_last_command=command;eh_last_exchange=0U;
  eh_last_exchange=StartupAxis_Exchange(q,2U,length,&eh_reply);
  eh_last_flags=eh_last_exchange==1U?(uint32_t)eh_reply.Data[1]:0xffffffffU;
+ if(g_startup_axes_state<4U)eh_record(command,eh_last_exchange,&eh_reply);
  if(command==0x35U){
      g_eh_speed_sign=eh_last_exchange==1U?(uint32_t)eh_reply.Data[1]:0xffffffffU;
      g_eh_speed_rpm=eh_last_exchange==1U?(((uint32_t)eh_reply.Data[2]<<8)|eh_reply.Data[3]):0xffffffffU;
@@ -49,6 +79,7 @@ static uint32_t eh_control(const uint8_t *q,uint8_t length)
 {eh_last_command=q[0];eh_last_exchange=0U;
  eh_last_exchange=StartupAxis_Exchange(q,length,3U,&eh_reply);
  eh_last_flags=eh_last_exchange==1U?(uint32_t)eh_reply.Data[1]:0xffffffffU;
+ eh_record(q[0],eh_last_exchange,&eh_reply);
  return eh_last_exchange==1U && (eh_reply.Data[1]==2U || (q[0]==0x9aU && eh_reply.Data[1]==0x9fU));}
 static uint32_t eh_u16(const uint8_t *p){return ((uint32_t)p[0]<<8)|p[1];}
 #endif
@@ -90,7 +121,7 @@ uint32_t StartupAxes_Begin(void)
     if(VEHICLE_EXTENSION_HOME_DIRECTION!=(STARTUP_EXTENSION_EXTEND_SIGN>0?1U:0U) || VEHICLE_EXTENSION_HOME_RPM!=30U ||
        VEHICLE_EXTENSION_HOME_DRIVER_TIMEOUT_MS!=10000U ||
        VEHICLE_EXTENSION_HOME_DETECT_RPM!=300U || VEHICLE_EXTENSION_HOME_DETECT_CURRENT_MA!=800U ||
-       VEHICLE_EXTENSION_HOME_DETECT_TIME_MS!=60U){eh_fail(7U);return 0U;}
+       VEHICLE_EXTENSION_HOME_DETECT_TIME_MS!=120U){eh_fail(7U);return 0U;}
     if(VEHICLE_EXTENSION_HOLD_CONFIRM_SAMPLES<1U || VEHICLE_EXTENSION_HOLD_CONFIRM_SAMPLES>5U ||
        VEHICLE_EXTENSION_HOLD_TIMEOUT_MS<500U || VEHICLE_EXTENSION_HOLD_TIMEOUT_MS>5000U ||
        !(VEHICLE_EXTENSION_HOLD_POSITION_TOL_DEG>0.0f && VEHICLE_EXTENSION_HOLD_POSITION_TOL_DEG<=5.0f))
@@ -98,6 +129,7 @@ uint32_t StartupAxes_Begin(void)
     g_eh_first_step=0U;g_eh_speed_sign=g_eh_speed_rpm=0xffffffffU;
     g_extension_hold_enable_count=g_extension_hold_samples=g_extension_hold_confirmed=0U;
     g_extension_hold_ready_tick=g_extension_hold_delta_mdeg=eh_hold_begin=0U;
+    eh_diag_index=eh_before_read=eh_diag_last=0U;
     eh_begin=eh_last=(uint32_t)xTaskGetTickCount();eh_phase=eh_started=eh_seen=eh_stop_pending=0U;eh_hold_base_locked=0U;
     g_extension_home_capture=g_extension_home_done_notice=g_extension_home_reported=0U;
     g_extension_home_reference_valid=0U;
@@ -154,12 +186,13 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         case 0U:
             if(!eh_query(0x1a,4U) || (eh_reply.Data[2]&3U)){eh_fail(4U);return;}eh_position_units_per_deg=(eh_reply.Data[2]&0x80U)?100.0f:10.0f;break;
         case 1U:
+            if(!eh_before_read){eh_before_read=1U;eh_observe(0x36U,7U);return;}
             if(StartupAxis_ReadHomeParameters(p)!=1U){eh_fail(4U);return;}
             if(p[0]!=0x22 || p[16]!=0x6b || p[2]>1U ||
                eh_u16(p+3)!=VEHICLE_EXTENSION_HOME_RPM ||
                (((uint32_t)p[5]<<24)|((uint32_t)p[6]<<16)|((uint32_t)p[7]<<8)|p[8])!=VEHICLE_EXTENSION_HOME_DRIVER_TIMEOUT_MS ||
                eh_u16(p+9)!=VEHICLE_EXTENSION_HOME_DETECT_RPM || eh_u16(p+11)!=VEHICLE_EXTENSION_HOME_DETECT_CURRENT_MA ||
-               eh_u16(p+13)!=VEHICLE_EXTENSION_HOME_DETECT_TIME_MS || p[15]!=0U){eh_fail(7U);return;}
+               (eh_u16(p+13)!=60U && eh_u16(p+13)!=VEHICLE_EXTENSION_HOME_DETECT_TIME_MS) || p[15]!=0U){eh_fail(7U);return;}
             memcpy(eh_home_parameters,p,17U);break;
         case 2U:
             if(!eh_query(0x3a,3U) || (eh_reply.Data[1]&0x0cU)){eh_fail(5U);return;}
@@ -171,7 +204,7 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         case 4U:
             if(!eh_query(0x35,5U)){eh_fail(4U);return;}
             if(eh_reply.Data[2] || eh_reply.Data[3]){eh_fail(5U);return;}
-            /* Direction-only, RAM-only change after the existing exact-zero check.
+            /* RAM-only direction and collision detection time update after the existing exact-zero check.
              * The node6 helper always performs fresh complete parameter readback. */
             raw=StartupAxis_SetHomeDirection(eh_home_parameters,p);
             if(g_startup_axes_state!=2U || !g_startup_axes_vm_request)return;
@@ -194,7 +227,18 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
     }
     if(g_startup_axes_state==3U && eh_phase>=3U && now-eh_hold_begin>=VEHICLE_EXTENSION_HOLD_TIMEOUT_MS)
     {eh_fail(3U);return;}
-    if(now-eh_poll<50U)return;eh_poll=now;
+    if(now-eh_poll<50U){
+        /* Leave the regular 50 ms homing-status poll first priority. */
+        if(g_startup_axes_state==3U && eh_phase==0U && now-eh_poll>=10U &&
+           now-eh_poll<=30U && now-eh_diag_last>=10U && !g_chassis_auto_active){
+            static const uint8_t cmd[3]={0x36U,0x35U,0x27U},len[3]={7U,5U,4U};
+            eh_observe(cmd[eh_diag_index],len[eh_diag_index]);
+            eh_diag_index=(eh_diag_index+1U)%3U;
+            eh_diag_last=now;
+        }
+        return;
+    }
+    eh_poll=now;
     if(g_startup_axes_state==3U && eh_phase>=3U){
         g_extension_home_state=9U;
         switch(eh_phase){
