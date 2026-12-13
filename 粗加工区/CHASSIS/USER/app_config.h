@@ -44,6 +44,9 @@
 #if APP_ZONE2_RADAR_CALIBRATION_TEST > 1U || (APP_ZONE2_RADAR_CALIBRATION_TEST && !APP_ZONE2_NAV_ENABLE)
 #error Zone2_radar_calibration_test_requires_navigation
 #endif
+#ifndef APP_ROUGH_AXIS_DEBUG
+#define APP_ROUGH_AXIS_DEBUG 0U
+#endif
 #ifndef APP_ZONE2_CHASSIS_ONLY
 #define APP_ZONE2_CHASSIS_ONLY 0
 #endif

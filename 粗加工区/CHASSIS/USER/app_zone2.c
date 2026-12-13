@@ -217,7 +217,7 @@ void BootReady_BeepStep(void)
         g_boot_app_init_done=0U;s_boot_beeped=0U;
         s_boot_last_sequence=0U;s_boot_rx_length=0U;
     }
-#if APP_ZONE2_CHASSIS_ONLY
+#if APP_ZONE2_CHASSIS_ONLY || APP_ROUGH_AXIS_DEBUG
     g_boot_app_init_done=(selected==1U || selected==2U) && g_safety_ready &&
         g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;
 #else
@@ -225,6 +225,10 @@ void BootReady_BeepStep(void)
 #endif
     if(g_boot_app_init_done && !s_boot_beeped){Buzzer_Start(1U);s_boot_beeped=1U;}
 }
+#if APP_ROUGH_AXIS_DEBUG
+volatile uint32_t g_axis_debug_ready;
+extern volatile uint32_t g_it_request;
+#endif
 volatile Zone2Phase g_zone2_phase;
 volatile Zone2Fault g_zone2_fault;
 volatile uint32_t g_zone2_reference_fault_line;
@@ -2724,6 +2728,9 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
 void AppZone2_RequestStart(void)
 {
     taskENTER_CRITICAL();
+#if APP_ROUGH_AXIS_DEBUG
+    if(g_axis_debug_ready){g_it_request=9U;taskEXIT_CRITICAL();return;}
+#endif
     if (g_boot_app_init_done==1U && g_zone2_phase==ZONE2_IDLE && !s_start_request) {
         uint32_t zone=RadarZoneSwitch_Lock();
         if (zone==1U || zone==2U) {
@@ -2784,7 +2791,8 @@ void AppZone2_Step(void)
         }
         taskEXIT_CRITICAL();
 #if APP_ZONE2_MISSION_ENABLE
-        if(g_zone2_phase==ZONE2_WAIT_READY && !APP_ZONE2_CHASSIS_ONLY && !CarrierPwm_SetTravel(1U)){
+        if(!APP_ROUGH_AXIS_DEBUG && g_zone2_phase==ZONE2_WAIT_READY &&
+           !APP_ZONE2_CHASSIS_ONLY && !CarrierPwm_SetTravel(1U)){
             fail(ZONE2_FAULT_STATION);
             return;
         }
@@ -2847,6 +2855,13 @@ void AppZone2_Step(void)
                 s_radar_configured=RadarObserver_ConfigureCompetition((uint8_t)s_zone_locked);
             if (!s_radar_configured) return;
 #endif
+#if APP_ROUGH_AXIS_DEBUG
+            /* Keep the existing homing and CAN services, with no station or route. */
+            g_it_request=0U;
+            g_zone2_phase=ZONE2_MISSION_DONE;
+            g_axis_debug_ready=1U;
+            return;
+#else
             if (!Zone2NavSchedule_Start(&s_schedule,ZONE2_RUN_ID,(uint8_t)s_zone_locked,
                 VEHICLE_MAP_VERSION,true,&s_config,2000.0f)) {
                 if(!APP_ZONE2_CHASSIS_ONLY)StartupAxes_Cancel();
@@ -2859,6 +2874,7 @@ void AppZone2_Step(void)
 #endif
             g_zone2_phase=ZONE2_PREPARE;
             return;
+#endif
         }
 #if !APP_ZONE2_MISSION_ENABLE
         /* Startup readiness has no business total-duration deadline. */

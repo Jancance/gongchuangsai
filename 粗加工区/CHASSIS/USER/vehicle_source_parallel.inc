@@ -239,7 +239,7 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
    if(!g_dm_can2_feedback_valid || (uint32_t)xTaskGetTickCount()-g_dm_can2_feedback_tick>=100)return 0;
    g_dm_carrier_yaw_arrival=c->carrier_yaw_arrival;
    g_dm_parallel_group_active=1;g_dm_parallel_group_go=0;
-   g_dm_source_smooth=0;g_dm_point_enable=1;g_dm_posvel_speed_deg_s=c->dm_deg_s;
+   g_dm_source_smooth=0;g_dm_point_enable=1;g_dm_posvel_speed_deg_s=APP_ROUGH_AXIS_DEBUG?30.0f:c->dm_deg_s;
    g_dm_pick_target_deg=g_dm_place_target_deg=c->goal.dm_deg;
    vsp_yaw_motion_ms=(uint32_t)ceilf(1000.0f*
     fabsf(c->goal.dm_deg-g_dm_can2_logical_position_deg)/c->dm_deg_s);
@@ -339,6 +339,11 @@ static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
     g_lift_move_speed_tick[a->goal<a->before]=0U;
    }
   }
+#if APP_ROUGH_AXIS_DEBUG
+  speed=address==6U?350U:2500U;
+  a->move[2]=a->move[4]=0U;
+  a->move[3]=a->move[5]=200U;
+#endif
   g_arm_command_tick=(uint32_t)xTaskGetTickCount();
   if(address==6U){g_arm_extension_speed_raw=speed;g_arm_extension_accel_raw=((uint32_t)a->move[2]<<8)|a->move[3];}
   else {g_arm_lift_speed_raw=speed;g_arm_lift_direction=a->goal<a->before;g_arm_lift_accel_raw=((uint32_t)a->move[2]<<8)|a->move[3];}

@@ -495,6 +495,10 @@ uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
 uint32_t RegionDispatch_WantsService(void)
 {
  AppZone2Station station;
+#if APP_ROUGH_AXIS_DEBUG
+ extern volatile uint32_t g_axis_debug_ready;
+ if(g_axis_debug_ready)return 1U;
+#endif
  return g_region_startup_reference_state==1U || map_ticket || AppZone2_StationRead(&station);
 }
 
