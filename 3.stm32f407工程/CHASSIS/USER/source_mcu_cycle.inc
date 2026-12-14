@@ -160,7 +160,7 @@ static uint16_t SC_Crc(const char *p,uint32_t n)
   for(j=0;j<8;j++)c=(uint16_t)((c&0x8000U)?((uint32_t)c<<1)^0x1021U:(uint32_t)c<<1);}
  return c;
 }
-#define SC_VISION_MAX_AGE_MS 160U
+#define SC_VISION_MAX_AGE_MS 200U
 volatile uint32_t g_source_edge_turn_present;
 volatile int32_t g_source_edge_turn_mdeg;
 /* The final comma is part of the protected payload. Exclude the CRC from field parsing. */
@@ -190,15 +190,28 @@ static uint32_t SC_VisionFresh(uint32_t now,uint32_t rx,uint32_t age)
  const uint32_t limit=g_source_cycle_state==2U?APP_ZONE2_SOURCE_XY_VISION_AGE_MS:SC_VISION_MAX_AGE_MS;
  return age<=limit && (uint32_t)(now-rx)<=limit-age;
 }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+static uint32_t sc_side_retry_frame,sc_side_retry_start;
+#endif
 static void SC_Pose(void)
 {
  if(++g_source_cycle_pose==0U)g_source_cycle_pose=1U;
  sc_valid=sc_frame=0U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ sc_side_retry_frame=0U;
+#endif
  g_source_edge_turn_present=0U;
  g_source_edge_turn_mdeg=0;
 }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+#include "source_side_position10.inc"
+#endif
+
 static void SC_Fail(uint32_t why)
 {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ SC_SideAbort();
+#endif
  if(!g_source_cycle_fault)g_source_cycle_fault=why;
  g_source_cycle_scheduled=0U;
  g_source_cycle_state=9U;
@@ -334,9 +347,9 @@ static uint32_t SC_FirstGateValid(uint32_t now)
 {
  return (sc_gate==1U || sc_gate==2U) && SC_ObservationValid(now) && sc_stop_age<=1500U &&
   (sc_gate==1U?sc_stable_ms>=SOURCE_FIRST_PICK_STABLE_MS:
-   (sc_rotation_mdeg>=30000U && g_source_cycle_beep_started));
+   sc_rotation_mdeg>=5000U);
 }
-static void SourceCycle_Service(uint32_t now)
+static void SC_Service(uint32_t now)
 {
  uint32_t request=g_source_cycle_request;g_source_cycle_request=0U;
  if(request==9U && g_source_cycle_state && g_source_cycle_state!=8U &&
@@ -388,12 +401,13 @@ static void SourceCycle_Service(uint32_t now)
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
-        observed_ms,7U,0U,0.0f)!=2U ||
-        !AppZone2_StationVisualAligned(g_source_cycle_run,g_source_cycle_run,
-         g_source_cycle_pose,sc_frame,observed_ms))return;
+        observed_ms,7U,0U,0.0f)!=2U)return;
      sc_stream_started=0U;
     }
-    SC_Pose();g_source_cycle_state=5U;return;
+    /* Keep this one accepted frame through wheel hold and asynchronous sound. */
+    g_source_cycle_state=5U;
+    if(g_chassis_auto_active)return;
+    goto wheel_hold;
    }
    if(SourceBodyStep_StreamXY(g_source_cycle_run,g_source_cycle_pose,sc_frame,
        sc_rx_tick-sc_frame_age,(float)right/1000.0f,(float)forward/1000.0f)){
@@ -425,16 +439,26 @@ static void SourceCycle_Service(uint32_t now)
   if(g_source_body_step_request || g_source_align_chain_active)return;
   g_source_cycle_state=5U;return;
  }
+#if APP_ZONE2_MISSION_ENABLE
+wheel_hold:
+#endif
  if(g_source_cycle_state==5U){
   if(!g_low_wheel_hold_ready){if(!g_low_wheel_hold_request && !g_low_wheel_hold_stage)g_low_wheel_hold_request=1U;
    if(g_low_wheel_hold_stage==99U)SC_Fail(12U);return;}
   if(!sc_beep_started){Buzzer_StartTimed(2U,80U,80U);sc_beep_started=1U;
    g_source_cycle_beeps=2U;g_source_cycle_beep_started=now;}
-  /* First beep releases pickup; remaining beeps continue independently. */
-  g_source_cycle_state=6U;SC_Pose();return;
+  g_source_cycle_state=6U;
+  /* A combined OC3 is also the first stopped pickup observation. */
+  now=(uint32_t)xTaskGetTickCount();
+  if(!sc_bound_batch || g_source_cycle_item || !sc_target_ready || !SC_FirstGateValid(now)){
+   SC_Pose();return;
+  }
  }
  if(g_source_cycle_state==6U){
   uint32_t i,region=0U,color;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(!SC_SideRetryFrameUsable())return;
+#endif
   if(g_it_state!=2U || g_low_request || Low_Busy())return;
   color=g_source_cycle_colors[g_source_cycle_item];
   SC_PrepareForecast();if(g_source_cycle_state==9U)return;
@@ -451,18 +475,26 @@ static void SourceCycle_Service(uint32_t now)
    if(match!=1U)return;
    for(j=0U;j<i;j++)if(sc_colors[j]==sc_colors[i])return;
   }
-  /* Only the piece named by this observation may be started. */
-  if(sc_bound_batch && sc_colors[region]!=color)return;
-  g_low_sequence=g_low_accepted_sequence+1U;if(!g_low_sequence)g_low_sequence=1U;
   if(!g_source_plan_ready || sc_plan_run!=g_source_cycle_run ||
      sc_plan_item!=g_source_cycle_item || sc_plan[g_source_cycle_item][region].color!=color)return;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(sc_bound_batch && sc_side_offset!=(region<2U)){
+   const uint32_t side=SC_SidePlan(sc_side_offset);
+   if(side==APP_SOURCE_SIDE_REJECT){SC_Fail(21U);return;}
+   if(side==APP_SOURCE_SIDE_TRANSIENT){SC_SideRetryRemember(now);return;}
+  }
+#endif
+  g_low_sequence=g_low_accepted_sequence+1U;if(!g_low_sequence)g_low_sequence=1U;
   g_low_slot=sc_plan[g_source_cycle_item][region].slot;g_low_color=color;g_low_region=region;
   g_low_target_yaw=sc_plan[g_source_cycle_item][region].yaw;
   g_low_target_extension_mm=sc_plan[g_source_cycle_item][region].extension;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  /* Keep the V5 visual arm target. Per-item chassis side offsets are disabled. */
+#endif
   g_source_plan_hits++;
   g_low_pose_version=g_low_scene_id=1U;g_low_confirm_pose_sequence=g_low_sequence;
   g_low_confirm_frame_cycle=sc_frame;sc_pending=g_low_sequence;
-  g_source_cycle_planned_region=region;g_source_cycle_due_tick=now; /* Two stopped frames commit an immediate start. */
+  g_source_cycle_planned_region=region;g_source_cycle_due_tick=now; /* A stopped candidate commits an immediate start. */
   g_source_cycle_scheduled=1U;
   /* MCU owns the future start. No host timer or later image can issue it. */
   g_source_cycle_state=7U;SC_Pose(); /* Fall through: start in this CAN service. */
@@ -472,6 +504,9 @@ static void SourceCycle_Service(uint32_t now)
    if((int32_t)(now-g_source_cycle_due_tick)<0)return;
    g_source_cycle_scheduled=0U;
    if(!Low_TryStartForPiece(now,sc_bound_batch?g_source_cycle_item+1U:0U)){
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+    SC_SideDiscardPlan();
+#endif
     g_source_cycle_rejected++;g_source_cycle_state=6U;SC_Pose();return;
    }
    if(g_low_state==1U){g_source_cycle_pick_beep_pending++;SC_PickBeep(now);}
@@ -518,4 +553,13 @@ static void SourceCycle_Service(uint32_t now)
   }
   sc_transport++;
  }
+}
+
+/* Give an on-time new frame the normal checks before closing the retry window. */
+static void SourceCycle_Service(uint32_t now)
+{
+ SC_Service(now);
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(g_source_cycle_state==6U && SC_SideRetryExpired(now))SC_Fail(21U);
+#endif
 }

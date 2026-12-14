@@ -1,4 +1,5 @@
 #include "zone2_nav_path.h"
+#include "v9.h"
 #include "field_map.h"
 #if APP_ZONE2_RADAR_NAV_ENABLE
 #include "radar_zone_config.h"
@@ -371,9 +372,11 @@ Zone2NavPathResult Zone2NavPath_PrepareGridLeg(const Zone2NavMap *map,const Zone
        !(g->speed_mm_s>0.0f && g->speed_mm_s<=2000.0f)) return ZONE2_NAV_INPUT;
     if(map->valid!=1U || (map->occupied_mask&~ZONE2_GRID_MASK) ||
        !map->context.run_id || !map->context.layout_id || !map->context.map_generation ||
-       !map->context.link_generation || (map->context.start_id!=1U && map->context.start_id!=2U) ||
+       (VEHICLE_RADAR_SCAN_ENABLE && !map->context.link_generation) || (map->context.start_id!=1U && map->context.start_id!=2U) ||
        map->context.zone!=map->context.start_id ||
-       map->context.node_id!=RADAR_COMPETITION_NODE_ID) return ZONE2_NAV_STALE_MAP;
+       (VEHICLE_RADAR_SCAN_ENABLE?map->context.node_id!=RADAR_COMPETITION_NODE_ID:
+       (!v9_locked||!V9_MapReady(map->context.start_id)||map->context.map_generation!=v9_revision||
+        map->occupied_mask!=v9_committed))) return ZONE2_NAV_STALE_MAP;
     if(path->start!=leg->start || path->goal!=leg->goal) return ZONE2_NAV_IDENTITY;
     if(path->status)return ZONE2_NAV_STATUS;
     if(path_id==1U && (map->context.start_id==2U || (g->terminal.y_mm==ZONE2_QR_Y_MM || g->terminal.y_mm==FIELD_SCAN_Y_MM))) {

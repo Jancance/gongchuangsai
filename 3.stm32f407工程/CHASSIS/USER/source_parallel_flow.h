@@ -7,7 +7,7 @@
  * One batch means parallel axes, not a list of single-axis rows. */
 /* Aligned to the already measured source commissioning target. */
 #define SPF_MAX_LIFT_PULSES 29700U
-#define SPF_SOURCE_TASK_MAX_LIFT_PULSES 33700U
+#define SPF_SOURCE_TASK_MAX_LIFT_PULSES 35700U
 #define SPF_STAGE3_MAX_LIFT_PULSES 82000U
 #define SPF_CARRIER_EXTRA_DOWN_PULSES 4000U /* User carrier release: 10mm at 400p/mm. */
 #define SPF_STAGE3_EXT_RPM VEHICLE_EXTENSION_RPM
@@ -18,7 +18,7 @@
 #define SPF_STOW 16U
 #define SPF_DM_DEG_S 300.0f
 #define SPF_STAGE3_DM_DEG_S (SPF_DM_DEG_S / 2.0f)
-#define SPF_STORAGE_RETURN_DM_DEG_S 200.0f
+#define SPF_STORAGE_RETURN_DM_DEG_S 300.0f
 #define SPF_EXT_RPM VEHICLE_EXTENSION_RPM /* v1.11：指令值，沿用现有乘10编码；待载物实测。 */
 #define SPF_LIFT_RPM VEHICLE_LIFT_RPM /* v1.11：普通升降候选；回零速度保持。 */
 #define SPF_STAGE3_CARRY_RISE_LIFT_RPM VEHICLE_LIFT_RPM

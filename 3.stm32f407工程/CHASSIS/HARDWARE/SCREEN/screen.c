@@ -206,4 +206,20 @@ uint32_t Screen_ShowTaskCode(const char *task_code)
     return Screen_SendCommand(command);
 }
 
+/* HMI stays powered across an MCU-only reset. Clear the two dynamic
+ * fields on each page and leave the task page visible. */
+uint32_t Screen_ClearMission(void)
+{
+    static const char *const commands[]={
+        "page 1", "page1.t0.txt=\"\"", "page1.t1.txt=\"\"",
+        "page 0", "page0.t0.txt=\"\"", "page0.t1.txt=\"\""};
+    uint32_t i,result;
+    for(i=0U;i<sizeof(commands)/sizeof(commands[0]);i++){
+        result=Screen_SendCommand(commands[i]);
+        if(result!=SCREEN_OK)return result;
+        if(i==0U || i==3U)vTaskDelay(pdMS_TO_TICKS(20U));
+    }
+    return SCREEN_OK;
+}
+
 #include "screen_result.inc"

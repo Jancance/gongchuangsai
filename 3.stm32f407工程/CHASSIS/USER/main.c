@@ -58,6 +58,7 @@ extern volatile RouteCheck g_route_check;
 #include "safety.h"
 #include "watchdog.h"
 #include "screen.h"
+#include "v9.h"
 #include "saoma.h"
 #include <stdio.h>
 #include <string.h>
@@ -199,7 +200,7 @@ static void App_CanTask(void *argument)
 static void App_UartLinkTestTask(void *argument)
 {
     (void)argument;
-    if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
+    if ((APP_IS_DEBUG || APP_ZONE2_MISSION_ENABLE) && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
     HWT101_EnableReceive();
 #if !APP_ZONE2_NAV_ENABLE
     Buzzer_Start(APP_INIT_BEEP_COUNT);
@@ -232,7 +233,7 @@ static void App_TestTaskA(void *argument)
 #endif
     (void)argument;
     /* FreeRTOS运行后才开启接收中断 */
-    if (APP_IS_DEBUG && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
+    if ((APP_IS_DEBUG || APP_ZONE2_MISSION_ENABLE) && !APP_ZONE2_CHASSIS_ONLY) USART1_EnableReceive();
     /* 启动时只请求发送一次基础平台就绪信息 */
     if (!APP_ZONE2_CHASSIS_ONLY &&
         (APP_ZONE2_MISSION_ENABLE || (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE))) SAOMA_EnableReceive();
@@ -327,11 +328,16 @@ static void App_TestTaskB(void *argument)
     {
         g_test_count_b++;
         /* 每500毫秒翻转一次，完整亮灭周期约1秒 */
+#if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
+        {static TickType_t last;
+         if(xTaskGetTickCount()-last>=pdMS_TO_TICKS(500U)){last=xTaskGetTickCount();LED_Turn();}}
+#else
         LED_Turn();
+#endif
         /* 查询任务B自己的最小剩余栈 */
 #if APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY
         {
-            const TickType_t period=pdMS_TO_TICKS(500U);
+            const TickType_t period=pdMS_TO_TICKS(25U);
             const TickType_t begin=xTaskGetTickCount();
             TickType_t elapsed;
             do {
@@ -361,6 +367,9 @@ static void App_UartRxTask(void *argument)
         {
             g_serial_rx_count++;
             g_serial_rx_last = data;
+#if APP_ZONE2_MISSION_ENABLE
+            V9_PcByte(data);
+#endif
 #if APP_UART_LINK_TEST
             App_UartLinkByte(data);
 #elif APP_SERIAL_MOTION_CONTROL && !APP_ZONE2_NAV_ENABLE
@@ -510,7 +519,7 @@ int main(void)
                                      (APP_SERIAL_MOTION_CONTROL ? 512U : 256U), NULL, 2U, NULL);
     configASSERT(g_test_create_a == pdPASS);
     g_test_create_b = xTaskCreate(App_TestTaskB, "TestB",
-                                 256U, NULL, 1U,
+                                 512U, NULL, 1U,
 #if APP_ZONE2_MISSION_ENABLE
                                  &g_zone2_display_task);
 #else

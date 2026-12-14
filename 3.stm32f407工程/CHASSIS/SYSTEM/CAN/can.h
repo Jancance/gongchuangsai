@@ -58,6 +58,7 @@ uint32_t CAN1_SetMotorEnable(uint8_t address, uint8_t enabled,
 
 /* 立即停止；地址限定1～4 */
 uint32_t CAN1_StopMotor(uint8_t address, CanRxMsg *reply);
+uint32_t CAN1_SourceSideStopWheel(uint8_t address);
 
 /* Emm速度控制：输入缩小10倍，加速度为0..255档。 */
 uint32_t CAN1_SetEmmSpeedRaw(uint8_t address, uint8_t direction,
@@ -67,6 +68,11 @@ uint32_t CAN1_StageEmmSpeedRaw(uint8_t address,uint8_t direction,uint16_t speed_
     uint16_t acceleration,CanRxMsg *reply);
 uint32_t CAN1_ReadExtensionConfiguration(uint8_t out[36]);
 uint32_t CAN1_ApplyExtensionClog3000(uint8_t before[36],uint8_t after[36],uint32_t *ack);
+uint32_t CAN1_ReadWheelPositionDiagnostic(uint8_t address,uint8_t *sign,uint32_t *raw);
 uint32_t CAN1_HoldWheelCurrentPosition(uint8_t address,CanRxMsg *reply);
+uint32_t CAN1_SourceSideStage(uint8_t address,uint8_t reverse,CanRxMsg *reply);
+uint32_t CAN1_SourceSideStart(void);
+void CAN1_SourceSideAbort(void);
 uint32_t CAN1_StartQueuedSourceAxes(void);
+uint32_t CAN1_StartQueuedSourceAxesTracked(uint32_t *mailbox_submitted);
 #endif

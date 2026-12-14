@@ -114,7 +114,7 @@ uint32_t SPF_GroupBegin(SPF_Group *g,const SPF_Command *c,const SPF_GroupIO *io,
   (c->lift_limit_pulses && c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES &&
    !(c->lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES &&
      ((c->kind==SPF_CMD_PICK && (c->axes_mask&(SPF_EXT|SPF_LIFT))==(SPF_EXT|SPF_LIFT) &&
-       (c->goal.lift_pulses==29700.0f || c->goal.lift_pulses==33700.0f)) ||
+       (c->goal.lift_pulses==29700.0f || c->goal.lift_pulses==(float)SPF_SOURCE_TASK_MAX_LIFT_PULSES)) ||
       (c->kind==SPF_CMD_TRANSFER && (c->axes_mask&(SPF_DM|SPF_LIFT))==(SPF_DM|SPF_LIFT) &&
        c->carrier_yaw_arrival && c->goal.extension_mm==0.0f &&
        c->goal.lift_pulses==(float)SOURCE_RETURN_PULSES)))) ||
@@ -132,13 +132,13 @@ uint32_t SPF_GroupBegin(SPF_Group *g,const SPF_Command *c,const SPF_GroupIO *io,
    (c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES ||
     (c->axes_mask!=(SPF_EXT|SPF_LIFT) &&
      !(c->axes_mask==SPF_LIFT && c->goal.extension_mm==0.0f) &&
-     !(c->axes_mask==(SPF_DM|SPF_EXT) && c->goal.lift_pulses==0.0f)))) ||
+     !(c->axes_mask==(SPF_DM|SPF_EXT) && c->goal.lift_pulses==0.0f) &&
+     !(c->axes_mask==(SPF_DM|SPF_EXT|SPF_LIFT) && c->goal.extension_mm==0.0f)))) ||
   (c->kind==SPF_CMD_STAGE3_CARRY_PLACE &&
    (c->axes_mask!=(SPF_EXT|SPF_LIFT) || c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES)) ||
   ((c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
     c->kind==SPF_CMD_STAGE3_CARRY_RISE || c->kind==SPF_CMD_STAGE3_STORAGE_EXIT) &&
-   (c->axes_mask!=(c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF?
-                   (SPF_DM|SPF_LIFT):(SPF_DM|SPF_EXT|SPF_LIFT)) ||
+   (c->axes_mask!=(SPF_DM|SPF_EXT|SPF_LIFT) ||
     c->goal.extension_mm!=0.0f || c->lift_limit_pulses!=SPF_STAGE3_MAX_LIFT_PULSES)) ||
   (c->kind==SPF_CMD_SOURCE_EMPTY_OBSERVE_RETURN &&
    (c->axes_mask!=SPF_LIFT || c->lift_limit_pulses!=0U ||
@@ -160,10 +160,9 @@ uint32_t SPF_GroupBegin(SPF_Group *g,const SPF_Command *c,const SPF_GroupIO *io,
   !c->keep_vm_on || skew<1 || skew>100 || (timeout && timeout<100) || timeout>15000)return 0;
  memset(g,0,sizeof(*g));g->command=*c;g->io=*io;g->max_start_skew_ms=skew;
  if(c->kind==SPF_CMD_STAGE3_LOADED_RETURN || c->kind==SPF_CMD_STAGE3_CARRY_RISE ||
-    c->kind==SPF_CMD_STAGE3_STORAGE_EXIT){
+    c->kind==SPF_CMD_STAGE3_STORAGE_EXIT || c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
+    (c->kind==SPF_CMD_STAGE3_FAST_TRANSFER && c->axes_mask==(SPF_DM|SPF_EXT|SPF_LIFT))){
   g->delayed_mask=SPF_DM;g->release_mask=SPF_EXT|SPF_LIFT;
- }else if(c->kind==SPF_CMD_STAGE3_EMPTY_HANDOFF){
-  g->delayed_mask=SPF_DM;g->release_mask=SPF_LIFT;
  }
  g->timeout_ms=timeout;g->progress_ms=g->begin_ms=io->clock_ms(io->context);g->state=1;return 1;
 }
@@ -186,7 +185,8 @@ void SPF_GroupService(SPF_Group *g)
  if(g->delayed_mask &&
     !((g->command.kind==SPF_CMD_STAGE3_LOADED_RETURN ||
        g->command.kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
-       g->command.kind==SPF_CMD_STAGE3_CARRY_RISE || g->command.kind==SPF_CMD_STAGE3_STORAGE_EXIT) && g->state==1U)){
+       g->command.kind==SPF_CMD_STAGE3_CARRY_RISE || g->command.kind==SPF_CMD_STAGE3_STORAGE_EXIT ||
+       g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER) && g->state==1U)){
   /* Prepare only released axes: preparing DM can queue a retarget. */
   for(bit=1U;bit<=4U;bit<<=1)if((g->command.axes_mask&bit) && !(g->started&bit) &&
      (g->release_mask&bit)){
@@ -217,7 +217,8 @@ void SPF_GroupService(SPF_Group *g)
   if(g->command.kind==SPF_CMD_STAGE3_LOADED_RETURN ||
      g->command.kind==SPF_CMD_STAGE3_EMPTY_HANDOFF ||
      g->command.kind==SPF_CMD_STAGE3_CARRY_RISE ||
-     g->command.kind==SPF_CMD_STAGE3_STORAGE_EXIT)initial_mask&=~g->delayed_mask;
+     g->command.kind==SPF_CMD_STAGE3_STORAGE_EXIT ||
+     g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER)initial_mask&=~g->delayed_mask;
   for(bit=1;bit<=4;bit<<=1)if((initial_mask&bit) && !(g->prepared&bit)){
    result=g->io.prepare(g->io.context,bit,&g->command);
    if(result==2){SPF_GroupCancel(g,4);return;}

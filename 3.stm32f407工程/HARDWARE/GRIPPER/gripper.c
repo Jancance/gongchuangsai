@@ -4,9 +4,9 @@
 #include "gripper_config.h"
 #include "app_config.h"
 
-#define GRIPPER_GPIO GPIOA
-#define GRIPPER_PIN GPIO_Pin_0
-#define GRIPPER_GPIO_CLOCK RCC_AHB1Periph_GPIOA
+#define GRIPPER_GPIO GPIOB
+#define GRIPPER_PIN GPIO_Pin_9
+#define GRIPPER_GPIO_CLOCK RCC_AHB1Periph_GPIOB
 
 /* 集中参数：标称映射起点，后续按真实开合位置调整。 */
 
@@ -38,11 +38,11 @@ void Gripper_Init(void)
     Gripper_PinMode(GPIO_Mode_OUT);
     s_ready = 0U;
     s_running = 0U;
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
-    TIM_DeInit(TIM2);
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM11, ENABLE);
+    TIM_DeInit(TIM11);
     RCC_GetClocksFreq(&clocks);
-    timer_hz = clocks.PCLK1_Frequency;
-    if ((RCC->CFGR & RCC_CFGR_PPRE1) != 0U)
+    timer_hz = clocks.PCLK2_Frequency;
+    if ((RCC->CFGR & RCC_CFGR_PPRE2_2) != 0U)
     {
         timer_hz *= 2U;
     }
@@ -50,7 +50,7 @@ void Gripper_Init(void)
         ((timer_hz / 1000000U) > 65536U) ||
         (JIAZHUA_PULSE_MIN_US >= JIAZHUA_PULSE_MAX_US) ||
         (JIAZHUA_PULSE_MAX_US >= JIAZHUA_PERIOD_US) ||
-        !(JIAZHUA_ANGLE_MAX_DEG > 0.0f))
+        !(JIAZHUA_SERVO_RANGE_DEG > 0.0f))
     {
         return;
     }
@@ -59,19 +59,19 @@ void Gripper_Init(void)
     timer.TIM_Period = JIAZHUA_PERIOD_US - 1U;
     timer.TIM_CounterMode = TIM_CounterMode_Up;
     timer.TIM_ClockDivision = TIM_CKD_DIV1;
-    TIM_TimeBaseInit(TIM2, &timer);
+    TIM_TimeBaseInit(TIM11, &timer);
     TIM_OCStructInit(&channel);
     channel.TIM_OCMode = TIM_OCMode_PWM1;
     channel.TIM_OutputState = TIM_OutputState_Enable;
     channel.TIM_OCPolarity = TIM_OCPolarity_High;
     channel.TIM_Pulse = 0U;
-    TIM_OC1Init(TIM2, &channel);
-    TIM_OC1PreloadConfig(TIM2, TIM_OCPreload_Enable);
-    TIM_ARRPreloadConfig(TIM2, ENABLE);
+    TIM_OC1Init(TIM11, &channel);
+    TIM_OC1PreloadConfig(TIM11, TIM_OCPreload_Enable);
+    TIM_ARRPreloadConfig(TIM11, ENABLE);
     /* Only a natural timer wrap can acknowledge a new PWM pulse. */
-    TIM_UpdateRequestConfig(TIM2, TIM_UpdateSource_Regular);
-    TIM_ClearFlag(TIM2, TIM_FLAG_Update);
-    GPIO_PinAFConfig(GPIOA, GPIO_PinSource0, GPIO_AF_TIM2);
+    TIM_UpdateRequestConfig(TIM11, TIM_UpdateSource_Regular);
+    TIM_ClearFlag(TIM11, TIM_FLAG_Update);
+    GPIO_PinAFConfig(GPIOB, GPIO_PinSource9, GPIO_AF_TIM11);
     /* 默认不输出位置脉冲，显式调用jiazhua后才开始。 */
     s_ready = 1U;
 #endif
@@ -83,19 +83,19 @@ uint8_t jiazhua(float angle_deg)
 
     /* 此写法同时拒绝越界、NaN和无穷值，不把错误角度夹到端点。 */
     if ((s_ready == 0U) ||
-        !(angle_deg >= 0.0f && angle_deg <= JIAZHUA_ANGLE_MAX_DEG))
+        !(angle_deg >= JIAZHUA_ANGLE_MIN_DEG && angle_deg <= JIAZHUA_ANGLE_MAX_DEG))
     {
         return 0U;
     }
     pulse_us = JIAZHUA_PULSE_MIN_US + (uint32_t)(
-        angle_deg * (float)(JIAZHUA_PULSE_MAX_US - JIAZHUA_PULSE_MIN_US)
-        / JIAZHUA_ANGLE_MAX_DEG + 0.5f);
-    TIM_SetCompare1(TIM2, pulse_us);
-    TIM_ClearFlag(TIM2, TIM_FLAG_Update);
+        (angle_deg - JIAZHUA_ANGLE_MIN_DEG) * (float)(JIAZHUA_PULSE_MAX_US - JIAZHUA_PULSE_MIN_US)
+        / JIAZHUA_SERVO_RANGE_DEG + 0.5f);
+    TIM_SetCompare1(TIM11, pulse_us);
+    TIM_ClearFlag(TIM11, TIM_FLAG_Update);
     if (s_running == 0U)
     {
-        TIM_GenerateEvent(TIM2, TIM_EventSource_Update);
-        TIM_Cmd(TIM2, ENABLE);
+        TIM_GenerateEvent(TIM11, TIM_EventSource_Update);
+        TIM_Cmd(TIM11, ENABLE);
         Gripper_PinMode(GPIO_Mode_AF);
         s_running = 1U;
     }
@@ -108,13 +108,13 @@ void Gripper_Stop(void)
     if (s_ready != 0U)
     {
         Gripper_PinMode(GPIO_Mode_OUT);
-        TIM_Cmd(TIM2, DISABLE);
-        TIM_SetCompare1(TIM2, 0U);
+        TIM_Cmd(TIM11, DISABLE);
+        TIM_SetCompare1(TIM11, 0U);
         s_running = 0U;
     }
 }
 
 uint8_t Gripper_PulseApplied(void)
 {
-    return s_running && TIM_GetFlagStatus(TIM2, TIM_FLAG_Update) != RESET;
+    return s_running && TIM_GetFlagStatus(TIM11, TIM_FLAG_Update) != RESET;
 }

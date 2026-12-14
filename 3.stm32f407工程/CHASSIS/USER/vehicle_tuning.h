@@ -27,14 +27,14 @@
 #define FIELD_SCAN_X_MM ((FIELD_START1_X_MM+FIELD_START2_X_MM)*0.5f)
 #define FIELD_SCAN_Y_MM (FIELD_START1_Y_MM+VEHICLE_STAGE1_FORWARD_CM*10.0f)
 /* ������λĬ��ȡ�����ģ������ֳ��ڴ˶����޸�ͣ�����ꡣ */
-#define FIELD_RAW_X_MM 2120.0f
-#define FIELD_RAW_Y_MM 1200.0f
+#define FIELD_RAW_X_MM 2090.0f
+#define FIELD_RAW_Y_MM 1220.0f
 #define FIELD_COARSE_X_MM 350.0f
 #define FIELD_COARSE_Y_MM 1200.0f
 #define FIELD_COARSE_ANCHOR_X_MM FIELD_COARSE_X_MM
 #define FIELD_COARSE_ANCHOR_Y_MM FIELD_COARSE_Y_MM
-#define FIELD_STORAGE_X_MM 1190.0f
-#define FIELD_STORAGE_Y_MM 2062.0f
+#define FIELD_STORAGE_X_MM 1160.0f
+#define FIELD_STORAGE_Y_MM 2030.0f
 /* ��һ�׶α��ֳ�ͷ��+Y��ǰ��=+Y������=-X��ֻ֧��PA1��ͣ��1�� */
 #define VEHICLE_STAGE1_ZONE 1U
 #define VEHICLE_STAGE1_ENTRY_SPEED_CM_S 5.0f
@@ -47,7 +47,7 @@
  * ���������Ҿ��е�X������ࡣ�������û�ȷ��ΪY=0��
  * Ĭ��ͣ��Y=300�����崰��Y=300-141.5=158.5mm�����ܳ�ʵ�⡣ */
 #define VEHICLE_BODY_LENGTH_MM 283.0f
-#define VEHICLE_BODY_WIDTH_MM 254.0f
+#define VEHICLE_BODY_WIDTH_MM 253.0f
 #define FIELD_SCANNER_REAR_OFFSET_MM (VEHICLE_BODY_LENGTH_MM*0.5f)
 #define FIELD_QR_PLANE_Y_MM 0.0f
 #define VEHICLE_SCAN_MIN_STANDOFF_MM 100.0f

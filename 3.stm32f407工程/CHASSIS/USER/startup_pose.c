@@ -2,6 +2,7 @@
 #include "app_config.h"
 #include "../../USER/startup_pose_config.h"
 #include "gripper.h"
+#include "gripper_config.h"
 #include "carrier_pwm.h"
 #include "carrier_config.h"
 volatile uint32_t g_startup_gripper_result=0U,g_startup_carrier_result=0U;
@@ -23,7 +24,8 @@ void StartupPose_Init(void)
 
 uint32_t StartupPose_GroupValid(void)
 {
-    return STARTUP_GROUP_GRIPPER_ANGLE_DEG>=0.0f && STARTUP_GROUP_GRIPPER_ANGLE_DEG<=270.0f &&
+    return STARTUP_GROUP_GRIPPER_ANGLE_DEG>=JIAZHUA_ANGLE_MIN_DEG &&
+        STARTUP_GROUP_GRIPPER_ANGLE_DEG<=JIAZHUA_ANGLE_MAX_DEG &&
         STARTUP_GROUP_CARRIER_ANGLE_DEG>=0.0f && STARTUP_GROUP_CARRIER_ANGLE_DEG<=CARRIER_ANGLE_MAX_DEG &&
         s_group_hardware_ready==1U && g_startup_gripper_result==1U;
 }

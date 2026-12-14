@@ -101,16 +101,18 @@ static uint32_t RM_Valid(const RegionModuleRequest *r)
  if(r->module==REGION_MODULE_SOURCE)return 1U;
  if(!(g_stage3_pick_depth>=3200.0f && g_stage3_pick_depth<=SPF_STAGE3_MAX_LIFT_PULSES &&
       g_stage3_carrier_yaw>=0.0f && g_stage3_carrier_yaw<=270.0f))return 0U;
+ const uint32_t storage=r->module!=REGION_MODULE_ROUGH;
+ const uint32_t mode=r->module==REGION_MODULE_STACK?2U:(storage?0U:1U);
  for(i=0U;i<3U;i++){
   j=r->rings[i]-1U;
-  if(!(g_stage3_target_yaw[j]>=0.0f && g_stage3_target_yaw[j]<=270.0f &&
+  const float yaw=S3_RingYaw(j,storage),ring_depth=S3_RingDepth(j,storage);
+  if(!(yaw>=0.0f && yaw<=270.0f &&
        g_stage3_target_x[j]>=0.0f && g_stage3_target_x[j]<=170.0f &&
-       g_stage3_target_depth[j]>=3200.0f && g_stage3_target_depth[j]<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
+       ring_depth>=3200.0f && ring_depth<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   if(r->module==REGION_MODULE_ROUGH &&
      !(g_stage3_recovery_depth[j]>=3200.0f && g_stage3_recovery_depth[j]<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   {
-   const uint32_t mode=r->module==REGION_MODULE_STACK?2U:(r->module==REGION_MODULE_ROUGH?1U:0U);
-   const float depth=S3_PlaceDepth(j,mode);
+   const float depth=S3_PlaceDepth(j,mode,storage);
    if(!(depth>=3200.0f && depth<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   }
  }
@@ -129,11 +131,33 @@ uint32_t RegionDispatch_Begin(const RegionModuleRequest *r)
  taskEXIT_CRITICAL();
  return ok;
 }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+static uint32_t RM_SourceSideFailure(void)
+{
+ return rm_task.module==REGION_MODULE_SOURCE && rm_task.run_id==g_source_cycle_run &&
+        SC_SideStartFailed();
+}
+/* A caller may request STOP before the normal source service sees Low_Fail. */
+static void RM_LatchSourceSideFault(void)
+{
+ if(rm_bound && (rm_status==REGION_MODULE_BUSY || rm_status==REGION_MODULE_STOPPING) &&
+    RM_SourceSideFailure()){
+  rm_fault_after_stop=1U;
+  rm_status=REGION_MODULE_STOPPING;
+ }
+}
+#endif
+
 RegionModuleStatus RegionDispatch_Poll(uint32_t run_id)
 {
  RegionModuleStatus state;
  taskENTER_CRITICAL();
  state=run_id && run_id==rm_task.run_id?rm_status:REGION_MODULE_UNKNOWN;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ /* Report the task failure without declaring the internal STOP drain settled. */
+ if(state==REGION_MODULE_STOPPING && rm_fault_after_stop && RM_SourceSideFailure())
+  state=REGION_MODULE_FAULT;
+#endif
  taskEXIT_CRITICAL();
  return state;
 }
@@ -160,6 +184,9 @@ static void RM_Start(uint32_t now)
  uint32_t i;
  if(rm_task.module==REGION_MODULE_SOURCE){
   g_region_dispatch_area=1U;sc_bound_batch=rm_task.batch_id;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  sc_side_offset=0U;
+#endif
   s3_departure_tray_ticket=0U;
   for(i=0U;i<3U;i++){g_source_cycle_colors[i]=rm_task.colors[i];sc_bound_slots[i]=rm_task.slots[i];}
   g_source_cycle_run=rm_task.run_id;g_source_cycle_prep=g_source_cycle_item=sc_pending=0U;
@@ -185,10 +212,10 @@ static void RM_Start(uint32_t now)
   /* 复用首次按键建立的基准，同时转臂和伸缩，不再执行回零链。 */
   g_source_cycle_prep=4U;g_it_axes=SPF_DM|SPF_EXT;
   g_it_dm_deg=180.0f;g_it_extension_mm=65.0f;
-  if(jiazhua(208.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(143.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
-  g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
+  g_it_axes=SPF_DM;g_it_dm_deg=S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH);g_it_extension_mm=0.0f;
   if(jiazhua(S3_TASK_OPEN_DEG)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=3U;g_region_approach_turn_ms=now;
  }
@@ -196,6 +223,9 @@ static void RM_Start(uint32_t now)
 }
 static uint32_t RM_StopSettled(void)
 {
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(SC_SideFaultStopPending())return 0U;
+#endif
  return !g_it_request && g_it_state!=1U && !g_low_request && !Low_Busy() &&
   !g_source_body_step_request && !SourceBodyStep_Busy() && !g_chassis_auto_active &&
   !g_lift_ruler_request && !g_lift_ruler_stop_pending && !VehicleArm_Busy() && !g_vehicle_arm_stop_pending &&
@@ -233,9 +263,18 @@ static void RegionDispatch_Service(uint32_t now)
   if(RM_Faulted() || !RM_Valid(&rm_task))rm_status=REGION_MODULE_FAULT;
   else if(RM_Idle())RM_Start(now);
  }
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ RM_LatchSourceSideFault();
+#endif
  if(rm_status==REGION_MODULE_STOPPING && rm_bound==1U){
   rm_wait_dm_stop=g_dm_posvel_holding || DM_CAN2_JogIsBusy();
-  if(rm_task.module==REGION_MODULE_SOURCE){SC_Fail(2U);if(g_it_request)g_it_request=9U;}
+  if(rm_task.module==REGION_MODULE_SOURCE){
+   uint32_t cause=2U;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+   if(RM_SourceSideFailure())cause=g_it_cause?g_it_cause:(g_low_fault?g_low_fault:8U);
+#endif
+   SC_Fail(cause);if(g_it_request)g_it_request=9U;
+  }
   else S3_Fail(2U);
   if(g_source_body_step_request || SourceBodyStep_WheelWindow())g_source_body_step_request=9U;
   if(rm_wait_dm_stop && g_it_request!=9U)g_it_request=9U;
@@ -269,7 +308,7 @@ static void RegionDispatch_Service(uint32_t now)
  }
  if(rm_status!=REGION_MODULE_BUSY || rm_bound!=1U)return;
  source=rm_task.module==REGION_MODULE_SOURCE;
- fault=source?(g_source_cycle_fault || g_source_cycle_state==9U):
+ fault=source?(g_source_cycle_fault || g_source_cycle_state==9U || g_low_fault || g_low_state==9U || g_it_cause):
        (g_stage3_fault || g_stage3_state==9U || g_stage3_run!=rm_task.run_id);
  done=source?(g_source_cycle_run==rm_task.run_id && g_source_cycle_state==8U && g_source_cycle_item==3U):
       (g_stage3_state==6U && g_stage3_locked_run==rm_task.run_id && g_stage3_placed_count==3U &&
@@ -319,21 +358,25 @@ uint32_t RegionDispatch_HealthSnapshot(uint32_t values[18])
 }
 uint32_t RegionDispatch_ParallelFaulted(void)
 {return (AppZone2_StationApproaching() || rm_departing) && RM_Faulted();}
-uint32_t RegionDispatch_StopServiceNeeded(void){return rm_status==REGION_MODULE_STOPPING;}
+uint32_t RegionDispatch_StopServiceNeeded(void)
+{
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+ if(SC_SideFaultStopPending())return 1U;
+#endif
+ return rm_status==REGION_MODULE_STOPPING;
+}
 uint32_t RegionDispatch_SourceDepartureCommitted(void)
 {return rm_departing && rm_task.module==REGION_MODULE_SOURCE && map_ticket==g_source_cycle_run;}
+#if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t RM_SourceYawArrived(void)
 {
-#if !APP_MOTOR_OFFLINE_ONLY
  return !VehicleSourceParallel_Owns() && vsp_group.command.sequence==low_group_sequence &&
   g_source_parallel_state==3U && g_source_parallel_done_mask==SPF_DM &&
   g_dm_point_latched_deg==0.0f && g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
   g_dm_can2_motor_state==1U && it_dm_fresh() &&
   fabsf(g_dm_can2_logical_position_deg)<=3.0f;
-#else
- return 0U;
-#endif
 }
+#endif
 static uint32_t RM_PrefetchDepartureTray(void)
 {
  uint32_t slot=0U;
@@ -377,9 +420,6 @@ void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms,uint32_t reply_ms)
   Low_Fail(RM_SOURCE_WHEEL_ACK_TIMEOUT);return;
  }
  g_region_source_departure_ack_ms=now;
-
- if(!RM_PrefetchDepartureTray()){Low_Fail(RM_SOURCE_TRAY_PREFETCH_FAILED);return;}
- g_region_source_departure_pwm_ms=(uint32_t)xTaskGetTickCount();
 }
 #endif
 uint32_t RegionDispatch_MotionAllowed(void)
@@ -403,13 +443,14 @@ uint32_t RegionDispatch_MotionRequestAllowed(uint32_t request)
 {
  if(!RegionDispatch_MotionAllowed())return 0U;
  if(!request || request==9U)return 1U;
- if(rm_departing)return request==3U;
+ if(rm_departing)return request==3U ||
+  (request==10U && rm_task.module!=REGION_MODULE_SOURCE);
  return request==3U || (!rm_preturn && (request==6U || request==7U ||
         (request==10U && rm_task.module!=REGION_MODULE_SOURCE)));
 }
 uint32_t RegionDispatch_ParallelAxesAllowed(uint32_t axes,float yaw,float extension)
 {
- float observe=rm_task.module==REGION_MODULE_SOURCE?180.0f:g_stage3_observe_yaw;
+ float observe=rm_task.module==REGION_MODULE_SOURCE?180.0f:S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH);
  if(!RegionDispatch_MotionAllowed() || !it_at_top() || !axes || (axes&~(SPF_DM|SPF_EXT)))return 0U;
  if(rm_departing)return (!(axes&SPF_DM) || yaw==0.0f) &&
                             (!(axes&SPF_EXT) || extension==0.0f);
@@ -430,7 +471,7 @@ uint32_t RegionDispatch_StoppedObservationOwned(void)
    rm_task.module==REGION_MODULE_STORAGE_BASE) &&
   !g_chassis_auto_active && !SourceBodyStep_Busy() && !AppZone2_StationApproaching() &&
   g_it_action==3U && g_it_axes==SPF_DM &&
-  g_it_dm_deg==g_stage3_observe_yaw && g_it_extension_mm==0.0f && it_at_top();
+  g_it_dm_deg==S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH) && g_it_extension_mm==0.0f && it_at_top();
 }
 uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
 {
@@ -441,7 +482,7 @@ uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
   (g_source_cycle_state==2U && g_source_cycle_prep>=5U && g_source_cycle_run==ticket):
   (g_stage3_state==2U && s3_module_run==ticket);
  if(!ready || !it_at_top() || !it_dm_fresh() || !g_dm_posvel_holding ||
-    fabsf(g_dm_can2_logical_position_deg-(rm_task.module==REGION_MODULE_SOURCE?180.0f:g_stage3_observe_yaw))>3.0f ||
+    fabsf(g_dm_can2_logical_position_deg-(rm_task.module==REGION_MODULE_SOURCE?180.0f:S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH)))>3.0f ||
     fabsf(g_startup_extension_current_deg-g_extension_home_reference_deg-
       STARTUP_EXTENSION_EXTEND_SIGN*(rm_task.module==REGION_MODULE_SOURCE?65.0f:0.0f)*
       VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f)>
@@ -485,7 +526,7 @@ void RegionDispatch_MapService(uint32_t now)
 #if !APP_MOTOR_OFFLINE_ONLY
  if(RM_SourceDepartureWaiting()){
   uint32_t tick=(uint32_t)xTaskGetTickCount();
-  if(!rm_departing && VehicleSourceParallel_Owns() && !(vsp_group.prepared&SPF_DM) &&
+  if(VehicleSourceParallel_Owns() && !(vsp_group.prepared&SPF_DM) &&
      tick-low_phase_tick>=pdMS_TO_TICKS(SOURCE_DEPARTURE_YAW_PREP_MS)){
    Low_Fail(RM_SOURCE_YAW_PREP_TIMEOUT);
   }else if(!rm_departing && tick-low_phase_tick>=pdMS_TO_TICKS(SOURCE_DEPARTURE_COMMIT_MS)){
@@ -494,6 +535,12 @@ void RegionDispatch_MapService(uint32_t now)
    uint32_t fault=RM_SourceDepartureTimeout(tick);
    if(fault)Low_Fail(fault);
   }
+ }
+ /* Wheels may leave during arm stow. Keep tray rotation clear of the arm. */
+ if(RegionDispatch_SourceDepartureCommitted() && !RM_Faulted() &&
+    g_region_source_departure_ack_ms && !g_region_source_departure_pwm_ms && RM_SourceYawArrived()){
+  if(!RM_PrefetchDepartureTray()){Low_Fail(RM_SOURCE_TRAY_PREFETCH_FAILED);return;}
+  g_region_source_departure_pwm_ms=(uint32_t)xTaskGetTickCount();
  }
 #endif
  if(rm_departing){
@@ -549,12 +596,15 @@ void RegionDispatch_MapService(uint32_t now)
  if(!rm_departing && !RM_Faulted() && !SourceBodyStep_Busy()){
   uint32_t source_clear=rm_task.module==REGION_MODULE_SOURCE && sc_bound_batch &&
    g_source_cycle_state==7U && g_source_cycle_item==2U && Low_Busy() && low_last_piece &&
-   g_low_phase==8U && RM_SourceYawArrived() && AppZone2_SourceHeadingReady() && Low_DepartureClear() &&
-   g_low_release_wait_ms>=SOURCE_RELEASE_DWELL_MS;
+   g_low_phase==8U && AppZone2_SourceHeadingReady() && Low_DepartureClear() &&
+   g_low_release_wait_ms>=Low_ReleaseDwellMs();
+  const uint32_t tray_only=(!s3_pending || s3_pending==10U) &&
+   (!g_it_request || g_it_request==10U) &&
+   (g_it_state==2U || (g_it_state==1U && g_it_action==10U));
   uint32_t stage_clear=rm_task.module!=REGION_MODULE_SOURCE && g_stage3_state==5U &&
    g_stage3_phase==33U && g_stage3_placed_count==3U && g_stage3_item==3U &&
    (rm_task.module!=REGION_MODULE_ROUGH || g_stage3_recovered_count==3U) &&
-   !s3_pending && !g_it_request && g_it_state==2U && it_at_top();
+   tray_only && it_at_top();
   if(source_clear){
    uint8_t color=(uint8_t)g_source_cycle_colors[2];
    if(!AppZone2_StationConfirm(map_ticket,2U,APP_ZONE2_SOURCE_GRIP,color,0U) ||
@@ -572,6 +622,10 @@ void RegionDispatch_MapService(uint32_t now)
 #if APP_ZONE2_UNVERIFIED_TRIAL_ENABLE
    if(rm_task.module==REGION_MODULE_STORAGE_BASE || rm_task.module==REGION_MODULE_STACK)
     accepted=AppZone2_StationCompleteUnverified(map_ticket);
+   else
+#endif
+#if !APP_MOTOR_OFFLINE_ONLY
+   if(source_clear && sc_side_offset)accepted=AppZone2_SourceSideComplete(map_ticket);
    else
 #endif
     accepted=AppZone2_StationComplete(map_ticket,1U);

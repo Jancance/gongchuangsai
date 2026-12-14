@@ -6,6 +6,7 @@ extern volatile uint32_t g_radar_servo_state;
 extern volatile float g_radar_servo_angle_deg[2];
 extern volatile uint32_t g_radar_servo_pulse_us[2];
 uint32_t RadarServo_Init(void);
+void RadarServo_Release(void);
 /* id为1或2；只更新对应通道，返回1仅表示PWM命令写入，不是到位反馈。 */
 uint32_t RadarServo_SetAngle(uint32_t id, float angle_deg);
 /* 首次空转调试邮箱：仅0～180度，request=1只消费一次；最后写request。

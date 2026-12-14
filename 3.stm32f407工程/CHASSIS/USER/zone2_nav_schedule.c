@@ -1,5 +1,6 @@
 #include "app_config.h"
 #include "zone2_nav_schedule.h"
+#include "v9.h"
 #include "vehicle_tuning.h"
 #if APP_ZONE2_RADAR_NAV_ENABLE
 #include "radar_zone_config.h"
@@ -127,7 +128,9 @@ bool Zone2NavSchedule_MapCurrent(const Zone2NavSchedule *s)
     return s && s->map.valid==1U && s->map.context.run_id==s->run_id &&
         s->map.context.layout_id==s->layout_id && s->map.context.start_id==s->start_id &&
         s->map.context.zone==s->start_id && s->map.context.map_generation &&
-        s->map.context.link_generation && s->map.context.node_id==RADAR_COMPETITION_NODE_ID;
+        (VEHICLE_RADAR_SCAN_ENABLE?(s->map.context.link_generation && s->map.context.node_id==RADAR_COMPETITION_NODE_ID):
+        (v9_locked && V9_MapReady(s->start_id) && s->map.context.map_generation==v9_revision &&
+         s->map.occupied_mask==v9_committed));
 #elif APP_ZONE2_RADAR_NAV_ENABLE
     RadarObserverMap observed;
     return s && s->map.valid==1U && RadarObserver_GetMap(s->run_id,&observed) &&
@@ -157,7 +160,7 @@ bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id
        !config->max_age_ms || config->max_age_ms>=0x80000000U || !(speed_mm_s>0.0f && speed_mm_s<=2000.0f))
         return false;
 #if APP_ZONE2_RADAR_NAV_ENABLE
-    {
+    if(VEHICLE_RADAR_SCAN_ENABLE){
         RadarObserverStatus status;
         RadarObserver_GetStatus(&status);
         if(!RadarObserver_StartScan(run_id,start_id,layout_id)) return false;
@@ -169,6 +172,18 @@ bool Zone2NavSchedule_Start(Zone2NavSchedule *s,uint32_t run_id,uint8_t start_id
     s->plan.valid=0U;
 #if APP_ZONE2_RADAR_NAV_ENABLE
     s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
+    if(!VEHICLE_RADAR_SCAN_ENABLE){
+        if(!V9_MapReady(start_id))return false;
+        memset(&s->map,0,sizeof(s->map));
+        s->map.context.run_id=run_id;s->map.context.layout_id=layout_id;
+        s->map.context.start_id=s->map.context.zone=start_id;
+        s->map.context.map_generation=v9_revision;
+        s->map.occupied_mask=v9_committed;s->map.valid=1U;
+        s->phase=ZONE2_SCHEDULE_REQUEST;
+#if APP_ZONE2_POSE_TRACE_ENABLE
+        trace_map(&s->map);
+#endif
+    }
     s->qr_prefetch=0U;s->qr_retried=0U;s->qr_returning=0U;
     s->path_retries=0U;
 #else
@@ -238,17 +253,8 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     if(!path_id) return fail(s,ZONE2_NAV_INPUT);
 #if APP_ZONE2_LOCAL_ASTAR
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
-        result=Zone2NavPath_Search(s->map.occupied_mask,leg.start,leg.goal,&s->path);
-        if(result==ZONE2_NAV_OCCUPIED && !s->leg && !s->qr_prefetch && !s->qr_returning &&
-           s->path_retries<ZONE2_PATH_DIRECT_RETRIES) {
-            RadarObserverStatus status;
-            RadarObserver_GetStatus(&status);
-            if(RadarObserver_RequestOpeningRescan(&s->map.context)) {
-                s->path_retries++;s->radar_status_sequence=status.sequence;
-                s->map.valid=0U;s->phase=ZONE2_SCHEDULE_SCAN;
-                return s->phase;
-            }
-        }
+        result=VEHICLE_RADAR_SCAN_ENABLE?Zone2NavPath_Search(s->map.occupied_mask,leg.start,leg.goal,&s->path):
+            (V9_Path(leg.start,leg.goal,&s->path)?ZONE2_NAV_OK:ZONE2_NAV_GEOMETRY);
         if(result!=ZONE2_NAV_OK)return fail(s,result);
 #else
     if(s->phase==ZONE2_SCHEDULE_REQUEST) {
@@ -309,6 +315,8 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     if(!s->qr_returning)
 #endif
         if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
+    /* First material batch only. Keep grid 10's surveyed anchor and second park. */
+    if(s->leg==2U && leg.goal==10U)s->geometry.terminal=(FusionPoint){330.0f,1200.0f};
     /* Plan the nominal turn and swept envelope from the stage heading.
      * Keep the measured position and check its heading against that envelope. */
     s->geometry.config.start_heading_deg=leg.start_heading_deg;
