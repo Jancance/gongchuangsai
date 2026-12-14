@@ -226,7 +226,6 @@ uint32_t BootReady_SharedByte(uint8_t byte,uint32_t now,uint32_t binary_active)
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
 static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
 {
-    if(selected!=1U && selected!=2U)return 0U;
     if(g_boot_hwt_cal_state==4U)return 0U;
     if(g_boot_hwt_cal_state==0U) {
         if(g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched ||
@@ -234,16 +233,15 @@ static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
             g_boot_hwt_cal_state=4U;
             return 0U;
         }
-        if(!g_safety_ready || g_can_test_result!=1U)return 0U;
-        if(g_hwt_version_result!=0U && g_hwt_version_result!=1U) {
-            g_boot_hwt_cal_state=3U;
-            return 1U;
-        }
-        if(g_hwt_version_result!=1U)return 0U;
+        if(xTaskGetTickCount()<pdMS_TO_TICKS(500U))return 0U;
         g_hwt_cal_request=3U;
         g_boot_hwt_cal_state=1U;
     }
+    if((selected!=1U && selected!=2U) || !g_safety_ready || g_can_test_result!=1U ||
+       g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched)return 0U;
     if(g_boot_hwt_cal_state==1U) {
+        /* Wait for a terminal version result, including query timeout. */
+        if(g_hwt_version_result==0U)return 0U;
         if(g_hwt_cal_result==1U && g_hwt_cal_state==8U && g_hwt_cal_mode==2U &&
            g_hwt_cal_start_tx_result==1U && g_hwt_cal_end_tx_result==1U)
             g_boot_hwt_cal_state=2U;

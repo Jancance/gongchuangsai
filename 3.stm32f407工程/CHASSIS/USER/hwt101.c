@@ -412,6 +412,10 @@ static uint32_t Hwt_CalTx(uint8_t value, uint32_t now)
     taskEXIT_CRITICAL();
     return 1U;
 }
+static uint32_t Hwt_MissionCal(void)
+{
+    return APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE && s_cal_register == 0x48U;
+}
 static void Hwt_CalFinish(uint32_t failed)
 {
     USART_ITConfig(USART2, USART_IT_TXE, DISABLE);
@@ -437,12 +441,13 @@ static void Hwt_CalUpdate(uint32_t now)
     {
         if ((event != 1U) && (event != 3U)) return;
         /* 请求1或3表示操作者确认整车没有搬动/滑动；软件不能单独证明静止。 */
-        /* Competition preparation uses the same stationary 0x48 procedure before VM enable. */
+        /* Mission 0x48 runs before the initial version query. */
         if ((!APP_HWT_STATIC_TEST && !(event == 3U && APP_ZONE2_MISSION_ENABLE &&
               APP_ZONE2_NAV_MOTION_ENABLE)) || (g_vm_test_request != 0U) ||
             (g_rtos_fault != 0U) || (g_safety_fault != 0U) ||
-            (g_hwt_version_state != 0U) || (g_hwt_version_request != 0U) ||
-            (g_hwt_version_result != 1U) || (g_hwt_valid_mask != 3U) ||
+            (g_hwt_version_state != 0U) || (g_hwt_valid_mask != 3U) ||
+            (!(event == 3U && APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE) &&
+             (g_hwt_version_request != 0U || g_hwt_version_result != 1U)) ||
             (g_hwt_cal_end_tx_result == 2U))
         { g_hwt_cal_result = 9U; g_hwt_cal_cause = 1U; return; }
         s_cal_register = (event == 3U) ? 0x48U : 0xA6U;
@@ -464,6 +469,11 @@ static void Hwt_CalUpdate(uint32_t now)
         s_cal_last_yaw = s_cal_still_yaw = g_hwt_yaw_deg;
         s_cal_failed = s_cal_started = 0U;
         g_hwt_cal_state = 1U; g_hwt_cal_active = 1U;
+        if (Hwt_MissionCal())
+        {
+            g_hwt_cal_state = 3U; s_cal_started = 1U;
+            (void)Hwt_CalTx(1U, now);
+        }
     }
     g_hwt_cal_elapsed_ms = now - s_cal_total_tick;
     /* 退出发送优先；即使RX坏了也不能省略退出尝试。最多两次，均有截止。 */
@@ -472,7 +482,7 @@ static void Hwt_CalUpdate(uint32_t now)
         if ((s_version_index == 5U) && (USART_GetFlagStatus(USART2, USART_FLAG_TC) != RESET))
         {
             g_hwt_cal_end_tx_result = 1U; s_tx_owner = 0U;
-            if (s_cal_failed) Hwt_CalFinish(1U);
+            if (s_cal_failed || Hwt_MissionCal()) Hwt_CalFinish(s_cal_failed);
             else { g_hwt_cal_state = 6U; s_cal_tick = now; }
         }
         else if ((uint32_t)(now - s_cal_tick) >= 200U)
@@ -747,6 +757,7 @@ void HWT101_Update(void)
     for (i = 0U; i < 11U; i++) g_hwt_last_frame[i] = s_parser.last_frame[i];
     taskEXIT_CRITICAL();
     Hwt_Rate50Update(now);
-    Hwt_VersionUpdate(now);
+    /* Keep the startup query pending until the calibration TX has finished. */
+    if (!g_hwt_cal_active || !Hwt_MissionCal()) Hwt_VersionUpdate(now);
     Hwt_CalUpdate(now);
 }
