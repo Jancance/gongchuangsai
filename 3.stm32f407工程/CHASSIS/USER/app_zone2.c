@@ -239,8 +239,7 @@ static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
             g_boot_hwt_cal_state=3U;
             return 1U;
         }
-        if(g_hwt_version_result!=1U || g_hwt_valid_mask!=3U ||
-           g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U)return 0U;
+        if(g_hwt_version_result!=1U)return 0U;
         g_hwt_cal_request=3U;
         g_boot_hwt_cal_state=1U;
     }

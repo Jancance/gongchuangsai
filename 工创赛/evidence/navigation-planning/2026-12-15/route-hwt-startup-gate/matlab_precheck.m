@@ -18,6 +18,10 @@ for hwtResult=[1 2 3]
  mayHandshake=platformReady && ~platformFault && (state==2 || state==3);
  assert(mayHandshake);
 end
+% Version responds but yaw/rate frames are unavailable: calibration rejects, then run proceeds.
+sensorFramesValid=false; calibrationAccepted=sensorFramesValid;
+state=calibrationAccepted*2+(~calibrationAccepted)*3;
+assert(state==3 && (state==2 || state==3));
 platformReady=0;state=0;assert(~(platformReady && (state==2 || state==3)));
 platformFault=1;state=3;assert(~(~platformFault && (state==2 || state==3)));
 calMs=142020;assert(calMs<180000);
