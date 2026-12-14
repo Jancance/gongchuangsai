@@ -401,12 +401,13 @@ static void SC_Service(uint32_t now)
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
-        observed_ms,7U,0U,0.0f)!=2U ||
-        !AppZone2_StationVisualAligned(g_source_cycle_run,g_source_cycle_run,
-         g_source_cycle_pose,sc_frame,observed_ms))return;
+        observed_ms,7U,0U,0.0f)!=2U)return;
      sc_stream_started=0U;
     }
-    SC_Pose();g_source_cycle_state=5U;return;
+    /* Keep this one accepted frame through wheel hold and asynchronous sound. */
+    g_source_cycle_state=5U;
+    if(g_chassis_auto_active)return;
+    goto wheel_hold;
    }
    if(SourceBodyStep_StreamXY(g_source_cycle_run,g_source_cycle_pose,sc_frame,
        sc_rx_tick-sc_frame_age,(float)right/1000.0f,(float)forward/1000.0f)){
@@ -438,13 +439,20 @@ static void SC_Service(uint32_t now)
   if(g_source_body_step_request || g_source_align_chain_active)return;
   g_source_cycle_state=5U;return;
  }
+#if APP_ZONE2_MISSION_ENABLE
+wheel_hold:
+#endif
  if(g_source_cycle_state==5U){
   if(!g_low_wheel_hold_ready){if(!g_low_wheel_hold_request && !g_low_wheel_hold_stage)g_low_wheel_hold_request=1U;
    if(g_low_wheel_hold_stage==99U)SC_Fail(12U);return;}
   if(!sc_beep_started){Buzzer_StartTimed(2U,80U,80U);sc_beep_started=1U;
    g_source_cycle_beeps=2U;g_source_cycle_beep_started=now;}
-  /* First beep releases pickup; remaining beeps continue independently. */
-  g_source_cycle_state=6U;SC_Pose();return;
+  g_source_cycle_state=6U;
+  /* A combined OC3 is also the first stopped pickup observation. */
+  now=(uint32_t)xTaskGetTickCount();
+  if(!sc_bound_batch || g_source_cycle_item || !sc_target_ready || !SC_FirstGateValid(now)){
+   SC_Pose();return;
+  }
  }
  if(g_source_cycle_state==6U){
   uint32_t i,region=0U,color;
@@ -467,8 +475,6 @@ static void SC_Service(uint32_t now)
    if(match!=1U)return;
    for(j=0U;j<i;j++)if(sc_colors[j]==sc_colors[i])return;
   }
-  /* Only the piece named by this observation may be started. */
-  if(sc_bound_batch && sc_colors[region]!=color)return;
   if(!g_source_plan_ready || sc_plan_run!=g_source_cycle_run ||
      sc_plan_item!=g_source_cycle_item || sc_plan[g_source_cycle_item][region].color!=color)return;
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
@@ -488,7 +494,7 @@ static void SC_Service(uint32_t now)
   g_source_plan_hits++;
   g_low_pose_version=g_low_scene_id=1U;g_low_confirm_pose_sequence=g_low_sequence;
   g_low_confirm_frame_cycle=sc_frame;sc_pending=g_low_sequence;
-  g_source_cycle_planned_region=region;g_source_cycle_due_tick=now; /* Two stopped frames commit an immediate start. */
+  g_source_cycle_planned_region=region;g_source_cycle_due_tick=now; /* A stopped candidate commits an immediate start. */
   g_source_cycle_scheduled=1U;
   /* MCU owns the future start. No host timer or later image can issue it. */
   g_source_cycle_state=7U;SC_Pose(); /* Fall through: start in this CAN service. */

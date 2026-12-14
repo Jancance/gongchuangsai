@@ -639,7 +639,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     uint32_t line_failures=0U,attempt_failures;
     uint32_t *attempt_diagnostic=diagnostic?&attempt_failures:0;
     const uint32_t scan_node=qr_node?qr_node:(mode==RADAR_QR_ROUTE?stop_node:0U);
-    uint32_t lateral_scan=0U,curved_scan=0U,side_to_north=0U;
+    uint32_t lateral_scan=0U,through_stop=0U,curved_scan=0U,side_to_north=0U;
     if(!r) return 0U;
     r->section_count=0U;
     if(!p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
@@ -669,6 +669,9 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(scan_node && scan_node<n) {
         const FusionPoint scan=in->points[scan_node];
         const FusionPoint before=in->points[scan_node-1U],after=in->points[scan_node+1U];
+        /* Keep sweep checks when the two short scan guides are omitted. */
+        through_stop=stop_node && scan.y_mm==ZONE2_QR_Y_MM &&
+            (before.x_mm-scan.x_mm)*(after.x_mm-scan.x_mm)<0.0f;
         lateral_scan=before.y_mm==scan.y_mm && after.y_mm==scan.y_mm &&
             fabsf(before.x_mm-scan.x_mm)==ZONE2_QR_STRAIGHT_SIDE_MM &&
             before.x_mm-scan.x_mm==scan.x_mm-after.x_mm;
@@ -677,7 +680,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         float heading=edge_heading(p,i,hold,goal,station_end_turns);
         if(!(p->lengths[i]>=.01f && p->lengths[i]<=4000.0f) ||
            ((checked || (side_to_north && (i==qr_node || i+1U==qr_node)) ||
-             (lateral_scan && (i+1U>=scan_node-1U && i<=scan_node+1U))) &&
+             ((lateral_scan || through_stop) && (i+1U>=scan_node-1U && i<=scan_node+1U))) &&
             !clear_line(p,i,body_extent(&in->config,heading),astar) &&
             !record_sweep_failure(diagnostic?&line_failures:0,ZONE2_ASTAR_SWEEP_LINE))) return 0U;
     }
@@ -688,7 +691,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
         float after=edge_heading(p,i,hold,goal,station_end_turns);
         const uint32_t moving_qr=turn_node && qr_node;
         const uint32_t scan_corner=lateral_scan && (i+1U==scan_node || i==scan_node+1U);
-        const uint32_t checked_corner=checked || scan_corner || (qr_node && (i==qr_node || i+1U==qr_node)) ||
+        const uint32_t checked_corner=checked || scan_corner ||
+            (through_stop && (i+1U==scan_node || i==scan_node+1U)) || (qr_node && (i==qr_node || i+1U==qr_node)) ||
             (mode==RADAR_QR_ROUTE && i==turn_node);
         const float trim_limit=i==qr_node?(side_to_north?150.0f:80.0f):scan_corner?40.0f:
             (moving_qr && (i+1U==qr_node || i==qr_node+1U)?60.0f:160.0f);

@@ -10,6 +10,8 @@ import time
 import signal
 
 CODE=Path(os.environ.get('VISION_APP_CODE','/home/orangepi/p2-source-observer-20261106/vision_app/code'))
+SOURCE_RIM_MAX_RMS_PX = 5.0
+
 STATES={0:'Ready',1:'Preparing',2:'Aligning',3:'Moving chassis',4:'Finishing alignment',
         5:'Alignment complete',6:'Finding next material',7:'Picking and placing',8:'Batch complete',9:'Stopped'}
 
@@ -52,6 +54,7 @@ def main():
     from mcu_cycle_protocol import decode_status,observation,continuous_observation
     from continuous_turntable import rim_observation_valid
     from direct_frame_trigger_20261115 import DirectFrameTrigger
+    from source_inferred_pickup import MissingColorPickup
     from each_observation_rotation import EachObservationRotation
     from observation_frame_epoch import ObservationFrameEpoch,camera_metadata
     from source_cycle_dashboard_20261115 import compose
@@ -67,6 +70,7 @@ def main():
     orbit_config=json.loads(args.orbit_config.read_text())
     predictor=None
     direct=DirectFrameTrigger(pickup_config, required_frames=5)
+    missing_color=MissingColorPickup(pickup_config)
     initial_rotation=EachObservationRotation(orbit_config,pickup_config)
     frame_epoch=ObservationFrameEpoch();epoch_revision=frame_epoch.revision
     from region_desktop import RegionDesktop
@@ -131,6 +135,7 @@ def main():
                             station_gate.paired=False
                             continue
                         if station_gate.announce(station,received_at):
+                            missing_color.reset()
                             status=None;context=None;frame_epoch.invalidate();frame_epoch.latest=None
                             frame_epoch.pending_reboot=False
                             gate.reset();direct.reset();initial_rotation.reset();current_run=None
@@ -169,13 +174,15 @@ def main():
             ui=storage_ui if args.full_map and station.mode in (3,4) else region_ui
             if args.full_map and acquired_after is None:
                 ui.pipe.detector.reset()
+                ui.xy_filter=None
                 storage.reset_history()
                 show('比赛视觉 | 等待工位新帧',frame)
                 return dict(region=station.mode,recognition_enabled=False,motor_commands_sent=False),frame
             record,views=ui.process(frame,metadata,preview_only=args.preview_only,
                                     acquired_after=acquired_after,full_map=args.full_map,
                                     storage=bool(args.full_map and station.ring and station.color),
-                                    headless=args.headless)
+                                    headless=args.headless,
+                                    station_mode=station.mode if args.full_map else 0)
             wire=record.pop('_wire',None)
             if record.pop('_snapshot',False):cv2.imwrite(str(args.session_dir/'views-current.jpg'),views)
             if wire is not None:
@@ -217,13 +224,13 @@ def main():
                 source_wire_context=wire_context;sequence=0
             if predictor is not None:predictor.pause()
         frame_count+=1;alignment=frame.copy();pickup=frame.copy();body=None;detected=None
-        colors=[0,0,0];stopped=False;valid=False;prediction=None
+        colors=[0,0,0];stopped=False;valid=False;prediction=None;inferred_pickup=None
         stamp=getattr(app.camera,'last_read_completed_time',None)
         observed=acquired_after if args.full_map else (stamp if isinstance(stamp,(int,float)) and stamp<=now else None)
         if active and new_frame and status['state']==2:
             try:
                 body=rim.estimate(frame) if rim is not None else estimate(frame,profile)
-                body['observation_valid']=rim_observation_valid(body,3.0)
+                body['observation_valid']=rim_observation_valid(body,SOURCE_RIM_MAX_RMS_PX)
                 valid=frame_count>=2 and body['observation_valid']
                 if valid:initial_rotation.register_rim(body['center_px'])
                 center=tuple(round(x-1) for x in body['center_px'])
@@ -238,7 +245,7 @@ def main():
             if ready_frame and initial_rotation.previous is None and initial_rotation.branch is None:
                 try:
                     ready_body=rim.estimate(frame) if rim is not None else estimate(frame,profile)
-                    if rim_observation_valid(ready_body,3.0):initial_rotation.register_rim(ready_body['center_px'])
+                    if rim_observation_valid(ready_body,SOURCE_RIM_MAX_RMS_PX):initial_rotation.register_rim(ready_body['center_px'])
                 except (ValueError,ArithmeticError):pass
             detected=app.material_pickup_detector.detect(frame,timestamp=now)
             value=capture.json_value(detected);colors=value['slot_colors']
@@ -250,6 +257,8 @@ def main():
                 # Both gates observe every frame; do not short-circuit phase/stop history.
                 target=status['colors'][status['item']]
                 remaining=status['colors'][status['item']:]
+                if args.full_map:
+                    value,inferred_pickup=missing_color.observe(frame,value,status,observed)
                 was_rotation_open=initial_rotation.rotation.opened
                 rotation_ready=initial_rotation.update(value,observed,target,remaining)
                 if initial_rotation.branch=='initial_stopped' and not was_rotation_open and initial_rotation.rotation.opened:direct.reset()
@@ -270,17 +279,20 @@ def main():
         if send_phase and observed is not None and time.monotonic()-last_sent>=.10:
             elapsed=(time.monotonic()-observed)*1000
             age=math.ceil(elapsed) if args.full_map else int(elapsed)
-            if age<=200:
+            if age<=(160 if args.full_map else 200):
                 right,forward=body['right_forward_mm'] if body is not None else (0,0)
                 error=body['error_norm_mm'] if body is not None else 0
                 wire=None
                 if status['state']==2:
                     sequence+=1;wire=observation(status['run'],status['pose'],sequence,valid,right,forward,error,False,colors,age)
                 elif args.continuous_pick:
-                    if prediction is not None:
+                    if prediction is not None and (
+                            not args.full_map or status['item'] or prediction['stable_ms']>=500):
                         sequence+=1
                         delays=prediction['start_delay_ms']
-                        wire=continuous_observation(status['run'],status['pose'],sequence,True,colors,age,prediction['target_color'],delays)
+                        wire=continuous_observation(status['run'],status['pose'],sequence,True,colors,age,
+                                                   prediction['target_color'],delays,
+                                                   stopped_ms=prediction['stable_ms'] if args.full_map else None)
                 else:
                     sequence+=1;wire=observation(status['run'],status['pose'],sequence,valid,right,forward,error,stopped,colors,age)
                 if wire is not None:
@@ -296,7 +308,7 @@ def main():
             cv2.imwrite(str(args.session_dir/'views-current.jpg'),views)
         return dict(mode='M',mcu_status=status,body=body,detection=capture.json_value(detected),
             stop_confirmation=direct.diagnostic(),direct_frame_trigger=prediction,prediction_used=False,continuous_pick=args.continuous_pick,
-            initial_rotation=initial_rotation.diagnostic(),
+            initial_rotation=initial_rotation.diagnostic(),inferred_pickup=inferred_pickup,
             frame_epoch=frame_epoch.diagnostic(),prearrival_motion='UNKNOWN',premotion_exception_enabled=False,
             observation_host_timestamp=observed,exposure_timestamp_verified=False,
             observe_motion_only=args.observe_motion,recognition_enabled=detected is not None,

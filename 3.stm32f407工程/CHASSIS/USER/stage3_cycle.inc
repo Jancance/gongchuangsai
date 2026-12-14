@@ -81,6 +81,9 @@ volatile uint32_t g_stage3_locked_run;
 volatile uint32_t g_stage3_first_colors[3],g_stage3_first_positions[3],g_stage3_first_mapping_valid;
 static uint32_t s3_cycle_mode,s3_locked_top_scale,s3_module_run,s3_storage_exit_done;
 static uint32_t s3_stream_started;
+#if APP_ZONE2_MISSION_ENABLE
+#include "v9.h"
+#endif
 static int64_t s3_locked_top_raw;
 static float s3_locked_extension_home;
 volatile uint32_t g_stage3_placed_count,g_stage3_recovered_count;
@@ -92,11 +95,11 @@ static uint32_t s3_slot_lower_sequence,s3_slot_lower_item;
 static float S3_SafeTopPulses(void);
 #define S3_SYNC_RETURN_PHASE 12U
 #define S3_RECOVER_FIRST_PHASE 17U
-#define S3_TASK_OPEN_DEG 183.0f
-#define S3_TASK_PRECLOSE_DEG 147.0f
-#define S3_TASK_CLAMP_DEG 130.0f
-#define S3_TRAY_CLAMP_DEG 113.0f
-#define S3_TASK_RELEASE_DEG 133.0f
+#define S3_TASK_OPEN_DEG 133.0f
+#define S3_TASK_PRECLOSE_DEG 85.0f
+#define S3_TASK_CLAMP_DEG 63.0f
+#define S3_TRAY_CLAMP_DEG 63.0f
+#define S3_TASK_RELEASE_DEG 85.0f
 static char s3_input[192];
 #define S3_STATIC_XY_SPREAD_UM 2000U
 volatile uint32_t g_stage3_vision_quality_present,g_stage3_vision_xy_spread_um;
@@ -124,7 +127,7 @@ static uint32_t S3_PrecloseOnDmStarted(void)
 {
  if(!Stage3_Owns() || g_stage3_state!=5U || g_stage3_phase!=3U ||
     s3_pending!=3U || s3_preclose_started || s3_round_trip)return 1U;
- if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:143.0f)!=1U)return 0U;
+ if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:85.0f)!=1U)return 0U;
  s3_preclose_started=1U;s3_preclose_tick=(uint32_t)xTaskGetTickCount();return 1U;
 }
 static void S3_Pose(void)
@@ -219,10 +222,41 @@ static uint32_t S3_TargetPosition(uint32_t item)
   return g_stage3_first_positions[i];
  return 0U;
 }
-/* Ring is zero-based. Stack retains its separate height calibration. */
-static float S3_PlaceDepth(uint32_t ring,uint32_t mode)
+/* Storage presets are independent of rough and manual teaching targets. */
+#if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE
+static const float s3_storage_yaw[3]=VEHICLE_STAGE3_STORAGE_RING_YAW_DEG;
+static const float s3_storage_depth[3]=VEHICLE_STAGE3_STORAGE_PLACE_PULSES;
+#endif
+static float S3_ObserveYaw(uint32_t storage)
 {
- return g_stage3_target_depth[ring]-
+#if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE
+ if(storage)return VEHICLE_STAGE3_STORAGE_OBSERVE_DEG;
+#else
+ (void)storage;
+#endif
+ return g_stage3_observe_yaw;
+}
+static float S3_RingYaw(uint32_t ring,uint32_t storage)
+{
+#if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE
+ if(storage)return s3_storage_yaw[ring];
+#else
+ (void)storage;
+#endif
+ return g_stage3_target_yaw[ring];
+}
+static float S3_RingDepth(uint32_t ring,uint32_t storage)
+{
+#if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE
+ if(storage)return s3_storage_depth[ring];
+#else
+ (void)storage;
+#endif
+ return g_stage3_target_depth[ring];
+}
+static float S3_PlaceDepth(uint32_t ring,uint32_t mode,uint32_t storage)
+{
+ return S3_RingDepth(ring,storage)-
   (mode==2U?VEHICLE_STAGE3_STACK_HEIGHT_MM*SOURCE_LIFT_PULSES_PER_MM:0.0f);
 }
 static float S3_CarrierPickDepth(void)
@@ -233,6 +267,7 @@ static float S3_CarrierPickDepth(void)
 static uint32_t S3_Config(void)
 {
  uint32_t i,j,found,first=g_stage3_test_first_item,count=g_stage3_test_count;
+ const uint32_t storage=s3_module_run && g_stage3_cycle_mode!=1U;
  if(g_stage3_cycle_mode>2U)return 0U;
  if(g_stage3_task_run && (first!=0U || count!=3U ||
     g_stage3_task_batch<1U || g_stage3_task_batch>2U))return 0U;
@@ -257,12 +292,12 @@ static uint32_t S3_Config(void)
   j--;
   if(g_stage3_cycle_mode==1U && !(g_stage3_recovery_depth[j]>=3200.0f &&
     g_stage3_recovery_depth[j]<=(float)SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
-  if(!(S3_PlaceDepth(j,g_stage3_cycle_mode)>=3200.0f &&
-       S3_PlaceDepth(j,g_stage3_cycle_mode)<=(float)SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
-  /* Reuse the existing referenced geometry bounds below. */
-  if(!(g_stage3_target_yaw[j]>=0.0f && g_stage3_target_yaw[j]<=270.0f) ||
+  const float depth=S3_PlaceDepth(j,g_stage3_cycle_mode,storage);
+  const float ring_depth=S3_RingDepth(j,storage),yaw=S3_RingYaw(j,storage);
+  if(!(depth>=3200.0f && depth<=(float)SPF_STAGE3_MAX_LIFT_PULSES) ||
+     !(yaw>=0.0f && yaw<=270.0f) ||
      !(g_stage3_target_x[j]>=0.0f && g_stage3_target_x[j]<=170.0f) ||
-     !(g_stage3_target_depth[j]>=3200.0f && g_stage3_target_depth[j]<=(float)SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
+     !(ring_depth>=3200.0f && ring_depth<=(float)SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
  }
  return 1U;
 }
@@ -403,9 +438,10 @@ static void S3_LockConfig(void)
 {
  uint32_t i;
  s3_first=g_stage3_test_first_item;s3_count=g_stage3_test_count;
- s3_pick=S3_CarrierPickDepth();s3_carrier=g_stage3_carrier_yaw;
+ s3_pick=S3_CarrierPickDepth();s3_carrier=s3_module_run ? VEHICLE_CARRIER_ARM_DEG : g_stage3_carrier_yaw;
  s3_round_trip=g_stage3_task_run!=0U;
  s3_cycle_mode=g_stage3_cycle_mode;s3_low_handoff=s3_storage_exit_done=0U;
+ const uint32_t storage=s3_module_run && s3_cycle_mode!=1U;
  s3_slot_lower_sequence=s3_slot_lower_item=0U;s3_slot_release_base=0.0f;
  if(s3_cycle_mode==1U){
   if(!g_lift_ruler_controller.top_scale){S3_Fail(12U);return;}
@@ -422,7 +458,8 @@ static void S3_LockConfig(void)
  g_stage3_placed_count=g_stage3_recovered_count=0U;
  for(i=0U;i<3U;i++){
   s3_colors[i]=g_stage3_colors[i];s3_positions[i]=S3_TargetPosition(i);s3_slots[i]=g_stage3_slot_colors[i];
-  s3_yaw[i]=g_stage3_target_yaw[i];s3_x[i]=g_stage3_target_x[i];s3_depth[i]=S3_PlaceDepth(i,s3_cycle_mode);
+  s3_yaw[i]=S3_RingYaw(i,storage);s3_x[i]=g_stage3_target_x[i];
+  s3_depth[i]=S3_PlaceDepth(i,s3_cycle_mode,storage);
   s3_recovery_depth[i]=g_stage3_recovery_depth[i];
  }
  g_stage3_item=s3_first;g_stage3_phase=0U;g_stage3_state=5U;
@@ -638,11 +675,20 @@ static uint32_t S3_BeginRecoverPlaced(void)
  g_stage3_item=s3_first;g_stage3_phase=S3_RECOVER_FIRST_PHASE;g_stage3_state=5U;
  S3_Pose();return 1U;
 }
+#if APP_ZONE2_MISSION_ENABLE
+#include "v9_speed.inc"
+#endif
 static void Stage3_Line(uint32_t now)
 {
  uint32_t fields[14],crc=0U,i,n,count,age,valid,seq;
  if(s3_used && s3_input[s3_used-1U]=='\r')s3_used--;
  s3_input[s3_used]='\0';
+#if APP_ZONE2_MISSION_ENABLE
+ if(s3_module_run){
+  if(!strncmp(s3_input,"O91,",4))V9_Line(now);
+  return;
+ }
+#endif
  if(s3_used<=8U || strncmp(s3_input,"O31,",4U)){g_stage3_rx_bad++;return;}
  n=s3_used-4U;
  count=SC_ReadFields(s3_input+4,s3_input+n,
@@ -878,6 +924,10 @@ static void Stage3_Service(uint32_t now)
    /* ¸´ÓÃÒÑÓĞ»ù×¼£¬½öÔÊĞí¹¤×÷Î»ÖÃ»ØÉı£¬²»ÖØĞÂ»ØÁã¡£ */
    if(!it_at_top()){S3_Command(4U);return;}
    /* ÈÎÎñµ÷¶ÈÒÑÍê³É¹Û²ì×ª±Û£¬Ö±½Ó·¢²¼ĞÂ×ËÌ¬£»ÔØÅÌÔ¤È¡ÈÔÓÉÔ­×¥·ÅÁ÷³Ì´¦Àí¡£ */
+
+#if APP_ZONE2_MISSION_ENABLE
+   v9_cancel=0;
+#endif
    g_stage3_phase=6U;g_stage3_state=2U;s3_stream_started=0U;S3_Pose();return;
   }
   if(g_stage3_phase==1U && StartupAxes_Holding() && g_extension_home_reference_valid &&
@@ -896,7 +946,7 @@ static void Stage3_Service(uint32_t now)
    g_stage3_tray_prefetch_writes++;S3_Command(10U);return;
   }
   if(g_stage3_phase==4U){g_it_axes=SPF_EXT;g_it_extension_mm=0.0f;}
-  if(g_stage3_phase==5U){g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;}
+  if(g_stage3_phase==5U){g_it_axes=SPF_DM;g_it_dm_deg=S3_ObserveYaw(0U);}
   S3_Command(g_stage3_phase==0U && g_lift_ruler_controller.top_valid?4U:prep[g_stage3_phase]);return;
  }
  if(g_stage3_state==2U){
@@ -906,35 +956,26 @@ static void Stage3_Service(uint32_t now)
 #if APP_ZONE2_MISSION_ENABLE
   if(s3_module_run && !g_stage3_replay_state && s3_stream_started){
    if(g_source_align_command_seq!=s3_step_seq){s3_stream_started=0U;S3_Pose();return;}
-   /* A queued image can expire or be rejected before a movement starts. */
-   if(SourceBodyStep_Busy()){g_stage3_state=3U;return;}
+   /* Stay in observation state 2: moving frames may steer but never authorize placement. */
   }
 #endif
   {
    const uint32_t age_limit=s3_module_run && g_stage3_cycle_mode==2U?500U:160U;
    if(!s3_valid || !s3_seq || s3_age>age_limit || now-s3_rx_tick>age_limit-s3_age){
-#if APP_ZONE2_MISSION_ENABLE
-    if(s3_module_run && g_stage3_cycle_mode==2U &&
-       AppZone2_StackAlignAfterVisionLoss(s3_module_run,now)){
-     g_stage3_fast_align_tick=now;g_stage3_fast_timing_mask|=1U;
-     g_stage3_align_done=1U;S3_Pose();g_stage3_state=4U;
-    }
-#endif
     return;
    }
   }
 #if APP_ZONE2_MISSION_ENABLE
   if(s3_module_run && !g_stage3_replay_state){
    uint32_t submitted;
-   if(g_stage3_error_norm_um<=10000U && (s3_module_run || labs((long)g_stage3_error_yaw_mdeg)<=S3_STRICT_YAW_MDEG)){
+   if(v9_observation.lock && (!v9_observation.hwt || V9_HwtReady())){
     if(s3_stream_started || SourceBodyStep_Busy() || AppZone2_StationApproaching()){
      if(SourceBodyStep_Stream(s3_module_run,g_stage3_pose,s3_seq,s3_rx_tick-s3_age,7U,0U,0.0f)!=2U)return;
      s3_stream_started=0U;
     }
    }else{
-    /* The active mission sends camera XY while chassis yaw runs alongside. */
-    submitted=SourceBodyStep_StreamXY(s3_module_run,g_stage3_pose,s3_seq,s3_rx_tick-s3_age,
-      (float)right/1000.0f,(float)forward/1000.0f);
+    submitted=SourceBodyStep_StreamStack(s3_module_run,g_stage3_pose,s3_seq,s3_rx_tick-s3_age,
+      -(float)v9_observation.vy/1000.0f,(float)v9_observation.vx/1000.0f,(float)v9_observation.w/1000.0f);
     if(submitted){
      s3_step_seq=g_source_align_command_seq;
      s3_stream_started=1U;g_stage3_body_steps++;
@@ -943,7 +984,7 @@ static void Stage3_Service(uint32_t now)
    }
   }
 #endif
-  if(g_stage3_error_norm_um<=(s3_module_run?10000U:S3_STRICT_NORM_UM) && (s3_module_run || labs((long)g_stage3_error_yaw_mdeg)<=S3_STRICT_YAW_MDEG)){
+  if(s3_module_run || (g_stage3_error_norm_um<=S3_STRICT_NORM_UM && labs((long)g_stage3_error_yaw_mdeg)<=S3_STRICT_YAW_MDEG)){
    if(g_stage3_replay_state==1U){
     s3_replay_expected=0U;s3_replay_rejected=g_source_align_rejected;s3_replay_lock_cycle=g_low_wheel_hold_cycle;
     g_low_wheel_hold_ready=g_low_wheel_hold_stage=g_low_wheel_hold_request=0U;
@@ -956,7 +997,7 @@ static void Stage3_Service(uint32_t now)
    }
 #if APP_ZONE2_MISSION_ENABLE
    /* Motion-valid frames can finish braking, never certify static alignment. */
-   if(s3_module_run && s3_valid!=1U)return;
+   if(s3_module_run && (s3_valid!=1U || SourceBodyStep_Busy() || g_chassis_auto_active))return;
    if(s3_module_run && !AppZone2_StationVisualAligned(s3_module_run,g_stage3_run,
       g_stage3_pose,s3_seq,s3_rx_tick-s3_age))return;
 #endif
@@ -1057,7 +1098,7 @@ static void Stage3_Service(uint32_t now)
   case 3U:
    s3_preclose_started=0U;s3_preclose_tick=0U;s3_tray_grip_sent=s3_tray_grip_tick=0U;
    if(s3_round_trip){
-    if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:143.0f)!=1U){S3_Fail(7U);return;}
+    if(jiazhua(s3_module_run?S3_TASK_PRECLOSE_DEG:85.0f)!=1U){S3_Fail(7U);return;}
     s3_preclose_started=1U;s3_preclose_tick=now;
    }
    if(S3_RotateNeedsRehome()){s3_ext_rehome_pending=1U;S3_Axis(SPF_EXT,0.0f);break;}
@@ -1100,7 +1141,7 @@ static void Stage3_Service(uint32_t now)
    if(s3_round_trip)g_stage3_phase++;
    else S3_Axis(SPF_LIFT,s3_depth[target]);
    break;
-  case 11U:S3_Command(s3_round_trip?17U:6U);break; /* Place-only release uses the 160-degree command. */
+  case 11U:S3_Command(17U);break; /* Release for both round-trip and place-only tasks. */
   case S3_SYNC_RETURN_PHASE:
    if(S3_StorageExitScope()){
     g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;
@@ -1117,7 +1158,21 @@ static void Stage3_Service(uint32_t now)
       g_stage3_item+1U<s3_first+s3_count){
     if(!g_lift_ruler_controller.top_scale){S3_Fail(12U);return;}
     if(!S3_PrefetchNextTray(g_stage3_item+1U))return;
-    /* Return to the tested X/Z top before turning for the next tray slot. */
+    /* Retract X and raise Z together; release tray yaw during the rise. */
+    g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;g_it_dm_deg=S3_TrayPickupYaw();
+    g_it_extension_mm=0.0f;g_it_lift_pulses=S3_SafeTopPulses();
+    S3_Command(3U);break;
+   }
+   if(s3_module_run && s3_round_trip && s3_cycle_mode==1U &&
+      s3_first==0U && s3_count==3U && g_stage3_item==2U &&
+      g_stage3_placed_count==2U){
+    g_stage3_fast_place_tick=(uint32_t)xTaskGetTickCount();g_stage3_fast_timing_mask|=2U;
+    if(!S3_PrefetchNextTray(s3_first))return;
+    if(!g_lift_ruler_controller.top_scale){S3_Fail(12U);return;}
+    s3_low_handoff=1U;
+    g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;g_it_dm_deg=s3_yaw[s3_positions[s3_first]-1U];
+    g_it_extension_mm=0.0f;g_it_lift_pulses=s3_depth[target]-S3_FAST_HANDOFF_OFFSET_PULSES;
+    S3_Command(3U);break;
    }
    if(!s3_round_trip || (target!=1U && s3_cycle_mode!=1U)){S3_Command(4U);break;}
    g_it_axes=SPF_EXT|SPF_LIFT;
@@ -1199,7 +1254,7 @@ static void Stage3_Service(uint32_t now)
   /* Recover only after the three placement operations complete. */
   case S3_RECOVER_FIRST_PHASE:
    if(s3_low_handoff==2U && g_stage3_item==s3_first){
-    if(s3_module_run || S3_HandoffYawReady(target))g_stage3_phase=19U;
+    if(S3_HandoffYawReady(target))g_stage3_phase=19U;
     return;
    }
    if(S3_FirstRecoveryTransfer(S3_RECOVER_FIRST_PHASE)){
@@ -1228,16 +1283,32 @@ static void Stage3_Service(uint32_t now)
    if(s3_cycle_mode==1U){
     if(!S3_PrefetchNextTray(g_stage3_item))break;
    }
+#if !APP_MOTOR_OFFLINE_ONLY
+   if(s3_cycle_mode==1U && target==1U && g_stage3_item==s3_first && s3_low_handoff==2U &&
+      S3_ExtensionStoppedAtHome()){
+    S3_Axis(SPF_LIFT,s3_recovery_depth[target]);break;
+   }
+#endif
    if(s3_cycle_mode==1U && (target==0U || target==2U || s3_low_handoff==2U)){
     g_it_axes=SPF_EXT|SPF_LIFT;g_it_extension_mm=s3_x[target];
     g_it_lift_pulses=s3_recovery_depth[target];S3_Command(3U);
    }else S3_Axis(SPF_LIFT,s3_recovery_depth[target]);
    break;
   case 20U:
-   if(s3_module_run && s3_cycle_mode==1U && !s3_ring_grip_sent){S3_Fail(12U);return;}
+#if !APP_MOTOR_OFFLINE_ONLY
+   if(S3_FirstRecoveryGrip() && !s3_ring_grip_sent){
+    const float target_deg=g_extension_home_reference_deg+
+      STARTUP_EXTENSION_EXTEND_SIGN*s3_x[target]*VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f;
+    if(!g_extension_home_reference_valid || !VSP_Position(6U,&vsp_axis[0]) ||
+       !(fabsf(vsp_axis[0].current-target_deg)<=(s3_x[target]==0.0f?
+         SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG)) ||
+       !VSP_Query(6U,0x3a,3U) || (s_rx.Data[1]&0x09U)!=1U ||
+       !VSP_Query(6U,0x35,5U) || s_rx.Data[1]>1U || s_rx.Data[2] || s_rx.Data[3])break;
+   }
+#endif
    if(!S3_AnticipatoryOwned(20U)){S3_Command(5U);break;}
    if(!s3_ring_grip_sent){
-    if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:123.0f)!=1U){S3_Fail(7U);return;}
+    if(jiazhua(s3_module_run?S3_TASK_CLAMP_DEG:63.0f)!=1U){S3_Fail(7U);return;}
     s3_ring_grip_sent=1U;s3_ring_grip_tick=(uint32_t)xTaskGetTickCount();
    }
    if((uint32_t)((uint32_t)xTaskGetTickCount()-s3_ring_grip_tick)>=VEHICLE_PICKUP_CLAMP_TO_LIFT_MS)
@@ -1254,7 +1325,7 @@ static void Stage3_Service(uint32_t now)
   case 22U:
    if(s3_cycle_mode==1U){
     if(it_at_top() && s3_tray_valid && g_stage3_tray_prefetch_item==g_stage3_item){
-     g_stage3_phase=26U;return; /* v1.11ï¼šçœŸå®å›ç›˜DONEç›´æ¥æ¾çˆªï¼Œä¸é¢å¤–ä¸‹é™ã€‚ */
+     g_stage3_phase=26U;return; /* v1.11ï¼šçœŸå®å›ç›˜DONEç›´æ¥æ¾çˆªï¼Œä¸é¢å¤–ä¸‹é™ã€?*/
     }
     g_stage3_phase=24U;return;
    }

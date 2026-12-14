@@ -19,18 +19,11 @@ fields=('g_boot_app_init_done g_radar_zone_selected g_radar_zone_ready g_safety_
  'g_stage3_run g_stage3_state g_stage3_item g_stage3_phase g_stage3_fault g_stage3_rx g_stage3_rx_bad '
  'g_stage3_placed_count g_stage3_recovered_count g_low_wheel_hold_ready g_it_rejected g_it_cause '
  'g_startup_axes_state g_startup_axes_cause g_lift_ruler_cause g_dm_jog_first_fault '
- 'g_zone2_phase g_zone2_fault g_safety_fault g_rtos_fault g_can_ctrl_fault_latched '
- 'g_source_parallel_state g_source_parallel_cause g_source_parallel_started_mask '
- 'g_source_parallel_done_mask g_source_parallel_stop_mask g_source_parallel_start_skew_ms '
- 'g_vsp_watch_fault g_vsp_watch_fault_sequence g_vsp_watch_samples g_dm_jog_state '
- 'g_dm_jog_result g_dm_jog_stop_result g_stage3_tray_prefetch_item '
- 'g_stage3_tray_prefetch_writes g_it_action g_it_request g_it_state g_it_carrier_auto_done '
- 'g_startup_group_pwm_result g_startup_group_release_ms g_it_carrier_deg '
- 'g_it_carrier_auto_deg').split()
+ 'g_zone2_phase g_zone2_fault g_safety_fault g_rtos_fault g_can_ctrl_fault_latched').split()
 fields.extend(n for n in ('g_rough_z_pick_estimate_ms','g_rough_z_pick_arrival_ms',
  'g_rough_z_place_estimate_ms','g_rough_z_place_arrival_ms') if n in symbols)
 fields.extend(n for n in ('g_rough_x_scale','g_rough_precheck_detail') if n in symbols)
-for n in fields+['g_source_parallel_poll_first','g_rough_time','g_rough_point','g_rough_residual','g_rough_live']:
+for n in fields+['g_rough_time','g_rough_point','g_rough_residual','g_rough_live']:
  if n not in symbols:raise RuntimeError('Missing '+n)
 for n in fields:
  if sizes[n] not in (1,2,4) or symbols[n]%sizes[n]:raise RuntimeError('Invalid scalar '+n)
@@ -64,12 +57,6 @@ try:
  row={n:read(n) for n in fields}
  row.update(sha256=digest,time=datetime.now().isoformat(),action=args.action,
    residual=list(struct.unpack('<3i',bytes(ap.read_memory_block8(symbols['g_rough_residual'],12)))),
-   poll_first=dict(zip(
-    ['valid','sequence','run_id','item','kind','axis','node','reason','phase','flags','options',
-     'position_tick','position_cycle','started_mask','done_mask','dm_state','dm_result',
-     'dm_first_fault','dm_stop_result','now_ms','before','current','goal','reply'],
-    [*struct.unpack('<20I3f',bytes(ap.read_memory_block8(symbols['g_source_parallel_poll_first'],92))),
-     bytes(ap.read_memory_block8(symbols['g_source_parallel_poll_first']+92,8)).hex()])),
    live=point('g_rough_live'),points=[point('g_rough_point',i) for i in range(3)])
  events=['start','tray_turn','lower','clamp','rise','place_xz','teach_begin','teach_end','release','return_xz','end']
  pairs=[(0,1),(1,2),(2,3),(3,4),(4,5),(5,8),(4,6),(6,7),(7,8),(8,9),(9,10)]

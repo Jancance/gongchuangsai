@@ -3,6 +3,7 @@
 #include "app_config.h"
 #include "FreeRTOS.h"
 #include "queue.h"
+#include "v9.h"
 
 /* 当前只允许任务A提交请求，中断负责逐字节发送 */
 #if APP_SERIAL_MOTION_CONTROL
@@ -241,6 +242,9 @@ void USART6_IRQHandler(void)
     if(status & (USART_SR_RXNE|USART_SR_ORE|USART_SR_NE|USART_SR_FE|USART_SR_PE)){
         data=(uint8_t)USART_ReceiveData(USART6);
         if(status & (USART_SR_ORE|USART_SR_NE|USART_SR_FE|USART_SR_PE))g_uart6_rx_errors++;
+        #if APP_ZONE2_MISSION_ENABLE && !VEHICLE_RADAR_SCAN_ENABLE
+        else if(!v9_locked && V9_MapByte(data)){}
+#endif
         else if(s_vision_rx_queue==NULL || xQueueSendFromISR(s_vision_rx_queue,&data,&wake)!=pdPASS)
             g_uart6_rx_errors++;
     }

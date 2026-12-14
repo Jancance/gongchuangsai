@@ -1053,7 +1053,7 @@ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t length,uin
         if(address==5U){
             uint32_t ascent=(q[12]==1U && VehicleArm_SourceParallelCanAllowed(address,q,length))?
                 VehicleArm_SourceParallelAbsoluteAscent():q[1]==(VEHICLE_LIFT_DOWN_SIGN>0);
-            limit=(uint32_t)((ascent?VEHICLE_LIFT_ASCENT_RPM:VEHICLE_LIFT_RPM)*10.0f);
+            limit=(uint32_t)((ascent?VEHICLE_LIFT_ASCENT_CAN_MAX_RPM:VEHICLE_LIFT_RPM)*10.0f);
         }
         if(!speed || speed>limit || (!q[2] && !q[3]) || (!q[4] && !q[5]))return 7U;
     }

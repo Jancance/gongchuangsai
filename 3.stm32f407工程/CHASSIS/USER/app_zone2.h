@@ -61,7 +61,7 @@ uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action act
 uint32_t AppZone2_RoughAnchorReady(uint32_t ticket);
 uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
  uint32_t vision_pose,uint32_t vision_sequence,uint32_t observation_ms);
-uint32_t AppZone2_StackAlignAfterVisionLoss(uint32_t ticket,uint32_t now);
+
 uint32_t AppZone2_StationComplete(uint32_t ticket,uint32_t success);
 uint32_t AppZone2_StationCompleteUnverified(uint32_t ticket);
 #endif

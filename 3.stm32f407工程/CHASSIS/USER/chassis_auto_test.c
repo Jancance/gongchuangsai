@@ -479,8 +479,19 @@ void ChassisAuto_ReadFaultDiagnostic(ChassisAutoFaultDiagnostic *snapshot)
     taskEXIT_CRITICAL();
 }
 
+#if APP_ZONE2_NAV_MOTION_ENABLE
+static TickType_t s_verify_sample_tick[4];
+static uint8_t s_verify_nonzero[4];
+#endif
+
 static void Auto_EnterLocked(uint32_t state, TickType_t now)
 {
+#if APP_ZONE2_NAV_MOTION_ENABLE
+    if (state == CHASSIS_AUTO_VERIFY_ON) {
+        uint32_t i;
+        for (i=0U;i<4U;i++) s_verify_nonzero[i]=0U;
+    }
+#endif
     if (state == CHASSIS_AUTO_STOP) {
         Auto_BatchEndLocked(3U, now);
 #if APP_BASELINE40_ACTIVE
@@ -2069,6 +2080,7 @@ uint32_t ChassisAuto_Zone2ReleaseCompleted(uint32_t run_id,uint32_t session)
     return accepted;
 }
 
+volatile int32_t v9_cmd[4];
 static uint32_t Auto_NavSubmit(uint32_t run_id,uint32_t session,uint32_t generation,
     uint32_t batch_ms,uint32_t exact_time,const ChassisMotorCommand commands[4])
 {
@@ -2096,7 +2108,10 @@ static uint32_t Auto_NavSubmit(uint32_t run_id,uint32_t session,uint32_t generat
         (g_chassis_auto_state==CHASSIS_AUTO_START || g_chassis_auto_state==CHASSIS_AUTO_RUN) &&
         generation==s_nav.report.ack_generation+1U &&
         (s_nav.report.ack_generation || zero || s_nav.direct_start)) {
-        for (i=0U;i<4U;i++) s_nav.commands[i]=commands[i];
+        for (i=0U;i<4U;i++){
+            s_nav.commands[i]=commands[i];
+            v9_cmd[i]=(commands[i].direction==g_chassis_forward_direction[i]?1:-1)*(int32_t)commands[i].speed_raw;
+        }
         s_nav.report.attempt_generation=generation;
 #if APP_SPEED_TRIAL160
         s_nav.report.attempt_mask=0U;
@@ -2270,6 +2285,28 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
         }
     }
     taskEXIT_CRITICAL();
+}
+
+/* Enable only. Return 0 for ready, 1..4 for a fault, or wait for feedback. */
+#define AUTO_VERIFY_WAIT 5U
+static uint32_t Auto_NavVerifySpeedLocked(void)
+{
+    uint32_t i, result=0U;
+    for (i=0U;i<4U;i++) {
+        float rpm=g_chassis_auto_driver_rpm[i];
+        if (rpm==0.0f) {
+            s_verify_nonzero[i]=0U;
+            continue;
+        }
+        if (!(rpm>=-1.0f && rpm<=1.0f)) return i+1U;
+        /* Repeated scheduler visits to one CAN reply count only once. */
+        if (!s_verify_nonzero[i] || s_verify_sample_tick[i]!=s_speed_tick[i]) {
+            s_verify_sample_tick[i]=s_speed_tick[i];
+            if (++s_verify_nonzero[i]>=3U) return i+1U;
+        }
+        result=AUTO_VERIFY_WAIT;
+    }
+    return result;
 }
 
 static void Auto_NavCutOnWheelVerifyLocked(uint32_t check,uint32_t address,uint32_t io)
@@ -2502,9 +2539,11 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
             if (i<4U)
                 Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_STATUS,i+1U,0U);
             /* A continued session already passed STOP and encoder hold. */
-            else if (on && !s_nav.continued_after_stop && !Auto_ZeroSpeedLocked()) {
-                for (i=0U;i<4U;i++) if (g_chassis_auto_driver_rpm[i]!=0.0f) break;
-                Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_ZERO_SPEED,i+1U,0U);
+            else if (on && !s_nav.continued_after_stop) {
+                uint32_t wheel=Auto_NavVerifySpeedLocked();
+                if (!wheel) Auto_EnterLocked(CHASSIS_AUTO_START,now);
+                else if (wheel!=AUTO_VERIFY_WAIT)
+                    Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_ZERO_SPEED,wheel,0U);
             } else Auto_EnterLocked(on ? CHASSIS_AUTO_START : CHASSIS_AUTO_ENABLE,now);
         }
     }

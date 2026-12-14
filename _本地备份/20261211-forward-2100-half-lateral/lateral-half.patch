@@ -1,0 +1,7 @@
+--- a/_本地备份/20261211-forward-2100-distance-loop/test-project/3.stm32f407工程/CHASSIS/USER/app_speed_trial160.inc
++++ b/_本地备份/20261211-forward-2100-distance-loop/test-project/3.stm32f407工程/CHASSIS/USER/app_speed_trial160.inc
+@@ -369,3 +369,3 @@
+         const float heading_error=HeadingController_ErrorDeg(s_trial_target_yaw,heading.yaw_deg);
+-        const float offset=mean_rpm*sinf(heading_error*0.01745329252f);
++        const float offset=0.5f*mean_rpm*sinf(heading_error*0.01745329252f);
+         int32_t lateral_rpm=(int32_t)(offset+(offset<0.0f ? -.5f : .5f));

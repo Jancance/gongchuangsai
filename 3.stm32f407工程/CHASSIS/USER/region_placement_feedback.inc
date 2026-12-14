@@ -83,6 +83,14 @@ static uint8_t RegionPlacement_Send(const char *status,uint16_t length,uint32_t 
    (unsigned long)pose,(unsigned long)ring,(unsigned long)color);
  if(n<=0 || (uint32_t)n+7U+length>sizeof(wire))return 0U;
  snprintf(wire+n,7U,"%04X\r\n",SC_Crc(wire,(uint32_t)n));
+ if(mode==4U){
+  int q=snprintf(wire+n+6,sizeof(wire)-n-6,"B91,%lu,%c%c%c,%c%c%c,",(unsigned long)run,
+    station.task_code[0],station.task_code[1],station.task_code[2],
+    station.task_code[4],station.task_code[5],station.task_code[6]);
+  if(q<=0||n+q+12+length>sizeof(wire))return 0U;
+  snprintf(wire+n+6+q,7,"%04X\r\n",SC_Crc(wire+n+6,(uint32_t)q));
+  n+=q+6;
+ }
  if(mode){
   memcpy(wire+n+6,status,length);
  }else length=0U;

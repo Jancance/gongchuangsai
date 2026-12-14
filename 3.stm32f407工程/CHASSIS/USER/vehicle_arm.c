@@ -69,7 +69,6 @@ static float SingleTeach_TopDeg(void)
 #endif
 static uint32_t Low_Busy(void);
 static uint32_t Low_LegacyDeparture(void);
-static uint32_t Low_ObserveReturnSettling(void);
 #if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t Low_CompetitionPickActive(void);
 static uint32_t S3_StationTrayPickupOwned(void);
@@ -132,8 +131,7 @@ void VehicleArm_SourceParallelMonitorService(void)
    if(!VSP_PickZReachedHeight(a))reason=SPF_POLL_POSITION_WINDOW;
   }else if(station_descent_z){
    if(!VSP_StationHeightReached(a))reason=SPF_POLL_POSITION_WINDOW;
-  }else if(a->current<fminf(a->before,a->goal)-vsp_watch_corridor[k] ||
-           a->current>fmaxf(a->before,a->goal)+vsp_watch_corridor[k])reason=SPF_POLL_POSITION_WINDOW;
+  }else if(!VSP_PositionWindow(g,a,bit,vsp_watch_corridor[k]))reason=SPF_POLL_POSITION_WINDOW;
   a->phase=2U;
  }else{
   if(!VSP_Query((uint8_t)node,0x35U,5U))return;

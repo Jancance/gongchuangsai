@@ -101,16 +101,18 @@ static uint32_t RM_Valid(const RegionModuleRequest *r)
  if(r->module==REGION_MODULE_SOURCE)return 1U;
  if(!(g_stage3_pick_depth>=3200.0f && g_stage3_pick_depth<=SPF_STAGE3_MAX_LIFT_PULSES &&
       g_stage3_carrier_yaw>=0.0f && g_stage3_carrier_yaw<=270.0f))return 0U;
+ const uint32_t storage=r->module!=REGION_MODULE_ROUGH;
+ const uint32_t mode=r->module==REGION_MODULE_STACK?2U:(storage?0U:1U);
  for(i=0U;i<3U;i++){
   j=r->rings[i]-1U;
-  if(!(g_stage3_target_yaw[j]>=0.0f && g_stage3_target_yaw[j]<=270.0f &&
+  const float yaw=S3_RingYaw(j,storage),ring_depth=S3_RingDepth(j,storage);
+  if(!(yaw>=0.0f && yaw<=270.0f &&
        g_stage3_target_x[j]>=0.0f && g_stage3_target_x[j]<=170.0f &&
-       g_stage3_target_depth[j]>=3200.0f && g_stage3_target_depth[j]<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
+       ring_depth>=3200.0f && ring_depth<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   if(r->module==REGION_MODULE_ROUGH &&
      !(g_stage3_recovery_depth[j]>=3200.0f && g_stage3_recovery_depth[j]<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   {
-   const uint32_t mode=r->module==REGION_MODULE_STACK?2U:(r->module==REGION_MODULE_ROUGH?1U:0U);
-   const float depth=S3_PlaceDepth(j,mode);
+   const float depth=S3_PlaceDepth(j,mode,storage);
    if(!(depth>=3200.0f && depth<=SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
   }
  }
@@ -210,10 +212,10 @@ static void RM_Start(uint32_t now)
   /* 复用首次按键建立的基准，同时转臂和伸缩，不再执行回零链。 */
   g_source_cycle_prep=4U;g_it_axes=SPF_DM|SPF_EXT;
   g_it_dm_deg=180.0f;g_it_extension_mm=65.0f;
-  if(jiazhua(193.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
+  if(jiazhua(143.0f)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=1U;g_region_x_prepare_ms=g_region_approach_turn_ms=now;
  }else{
-  g_it_axes=SPF_DM;g_it_dm_deg=g_stage3_observe_yaw;g_it_extension_mm=0.0f;
+  g_it_axes=SPF_DM;g_it_dm_deg=S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH);g_it_extension_mm=0.0f;
   if(jiazhua(S3_TASK_OPEN_DEG)!=1U){rm_fault_after_stop=1U;rm_status=REGION_MODULE_STOPPING;return;}
   g_it_request=3U;rm_preturn=3U;g_region_approach_turn_ms=now;
  }
@@ -365,18 +367,16 @@ uint32_t RegionDispatch_StopServiceNeeded(void)
 }
 uint32_t RegionDispatch_SourceDepartureCommitted(void)
 {return rm_departing && rm_task.module==REGION_MODULE_SOURCE && map_ticket==g_source_cycle_run;}
+#if !APP_MOTOR_OFFLINE_ONLY
 static uint32_t RM_SourceYawArrived(void)
 {
-#if !APP_MOTOR_OFFLINE_ONLY
  return !VehicleSourceParallel_Owns() && vsp_group.command.sequence==low_group_sequence &&
   g_source_parallel_state==3U && g_source_parallel_done_mask==SPF_DM &&
   g_dm_point_latched_deg==0.0f && g_dm_posvel_holding && g_dm_jog_state==7U && g_dm_jog_result==1U &&
   g_dm_can2_motor_state==1U && it_dm_fresh() &&
   fabsf(g_dm_can2_logical_position_deg)<=3.0f;
-#else
- return 0U;
-#endif
 }
+#endif
 static uint32_t RM_PrefetchDepartureTray(void)
 {
  uint32_t slot=0U;
@@ -420,9 +420,6 @@ void RegionDispatch_SourceDepartureWheelAck(uint32_t tx_ms,uint32_t reply_ms)
   Low_Fail(RM_SOURCE_WHEEL_ACK_TIMEOUT);return;
  }
  g_region_source_departure_ack_ms=now;
-
- if(!RM_PrefetchDepartureTray()){Low_Fail(RM_SOURCE_TRAY_PREFETCH_FAILED);return;}
- g_region_source_departure_pwm_ms=(uint32_t)xTaskGetTickCount();
 }
 #endif
 uint32_t RegionDispatch_MotionAllowed(void)
@@ -453,7 +450,7 @@ uint32_t RegionDispatch_MotionRequestAllowed(uint32_t request)
 }
 uint32_t RegionDispatch_ParallelAxesAllowed(uint32_t axes,float yaw,float extension)
 {
- float observe=rm_task.module==REGION_MODULE_SOURCE?180.0f:g_stage3_observe_yaw;
+ float observe=rm_task.module==REGION_MODULE_SOURCE?180.0f:S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH);
  if(!RegionDispatch_MotionAllowed() || !it_at_top() || !axes || (axes&~(SPF_DM|SPF_EXT)))return 0U;
  if(rm_departing)return (!(axes&SPF_DM) || yaw==0.0f) &&
                             (!(axes&SPF_EXT) || extension==0.0f);
@@ -474,7 +471,7 @@ uint32_t RegionDispatch_StoppedObservationOwned(void)
    rm_task.module==REGION_MODULE_STORAGE_BASE) &&
   !g_chassis_auto_active && !SourceBodyStep_Busy() && !AppZone2_StationApproaching() &&
   g_it_action==3U && g_it_axes==SPF_DM &&
-  g_it_dm_deg==g_stage3_observe_yaw && g_it_extension_mm==0.0f && it_at_top();
+  g_it_dm_deg==S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH) && g_it_extension_mm==0.0f && it_at_top();
 }
 uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
 {
@@ -485,7 +482,7 @@ uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
   (g_source_cycle_state==2U && g_source_cycle_prep>=5U && g_source_cycle_run==ticket):
   (g_stage3_state==2U && s3_module_run==ticket);
  if(!ready || !it_at_top() || !it_dm_fresh() || !g_dm_posvel_holding ||
-    fabsf(g_dm_can2_logical_position_deg-(rm_task.module==REGION_MODULE_SOURCE?180.0f:g_stage3_observe_yaw))>3.0f ||
+    fabsf(g_dm_can2_logical_position_deg-(rm_task.module==REGION_MODULE_SOURCE?180.0f:S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH)))>3.0f ||
     fabsf(g_startup_extension_current_deg-g_extension_home_reference_deg-
       STARTUP_EXTENSION_EXTEND_SIGN*(rm_task.module==REGION_MODULE_SOURCE?65.0f:0.0f)*
       VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f)>
@@ -529,7 +526,7 @@ void RegionDispatch_MapService(uint32_t now)
 #if !APP_MOTOR_OFFLINE_ONLY
  if(RM_SourceDepartureWaiting()){
   uint32_t tick=(uint32_t)xTaskGetTickCount();
-  if(!rm_departing && VehicleSourceParallel_Owns() && !(vsp_group.prepared&SPF_DM) &&
+  if(VehicleSourceParallel_Owns() && !(vsp_group.prepared&SPF_DM) &&
      tick-low_phase_tick>=pdMS_TO_TICKS(SOURCE_DEPARTURE_YAW_PREP_MS)){
    Low_Fail(RM_SOURCE_YAW_PREP_TIMEOUT);
   }else if(!rm_departing && tick-low_phase_tick>=pdMS_TO_TICKS(SOURCE_DEPARTURE_COMMIT_MS)){
@@ -538,6 +535,12 @@ void RegionDispatch_MapService(uint32_t now)
    uint32_t fault=RM_SourceDepartureTimeout(tick);
    if(fault)Low_Fail(fault);
   }
+ }
+ /* Wheels may leave during arm stow. Keep tray rotation clear of the arm. */
+ if(RegionDispatch_SourceDepartureCommitted() && !RM_Faulted() &&
+    g_region_source_departure_ack_ms && !g_region_source_departure_pwm_ms && RM_SourceYawArrived()){
+  if(!RM_PrefetchDepartureTray()){Low_Fail(RM_SOURCE_TRAY_PREFETCH_FAILED);return;}
+  g_region_source_departure_pwm_ms=(uint32_t)xTaskGetTickCount();
  }
 #endif
  if(rm_departing){
@@ -593,8 +596,8 @@ void RegionDispatch_MapService(uint32_t now)
  if(!rm_departing && !RM_Faulted() && !SourceBodyStep_Busy()){
   uint32_t source_clear=rm_task.module==REGION_MODULE_SOURCE && sc_bound_batch &&
    g_source_cycle_state==7U && g_source_cycle_item==2U && Low_Busy() && low_last_piece &&
-   g_low_phase==8U && RM_SourceYawArrived() && AppZone2_SourceHeadingReady() && Low_DepartureClear() &&
-   g_low_release_wait_ms>=SOURCE_RELEASE_DWELL_MS;
+   g_low_phase==8U && AppZone2_SourceHeadingReady() && Low_DepartureClear() &&
+   g_low_release_wait_ms>=Low_ReleaseDwellMs();
   const uint32_t tray_only=(!s3_pending || s3_pending==10U) &&
    (!g_it_request || g_it_request==10U) &&
    (g_it_state==2U || (g_it_state==1U && g_it_action==10U));

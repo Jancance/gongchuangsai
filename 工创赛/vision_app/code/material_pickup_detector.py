@@ -3,7 +3,7 @@
 
 本模块只处理已经完成畸变矫正的 BGR 图像。低位转盘圆心不能在摄像头
 抬起后继续使用，因此高位视角单独保存一个物料活动区和左、右、下三个
-抓取区。检测器在活动区内识别全部物料，再用三个抓取区确定协议位置。
+抓取区。检测仅在三个抓取区内进行，活动区用于显示和标定布局。
 """
 
 from __future__ import annotations
@@ -370,10 +370,20 @@ class MaterialPickupDetector:
         return value if value % 2 else value + 1
 
     def _find_regions(self, frame: np.ndarray) -> tuple[MaterialRegion, ...]:
+        candidates = [
+            candidate
+            for name in SLOT_NAMES
+            for candidate in self._find_slot_regions(frame, self.config["regions"][name])
+        ]
+        return tuple(sorted(
+            candidates,
+            key=lambda item: (item.color_id, item.center_x_px, item.center_y_px),
+        ))
+
+    def _find_slot_regions(self, frame: np.ndarray, rectangle: dict) -> list[MaterialRegion]:
         detection = self.config["detection"]
-        workspace = self.config["regions"]["workspace"]
-        x0, y0 = workspace["x"], workspace["y"]
-        width, height = workspace["width"], workspace["height"]
+        x0, y0 = rectangle["x"], rectangle["y"]
+        width, height = rectangle["width"], rectangle["height"]
         cropped = frame[y0:y0 + height, x0:x0 + width]
         scale = float(detection["processing_scale"])
         if scale < 1.0:
@@ -466,10 +476,7 @@ class MaterialPickupDetector:
                     ),
                     contour=full_contour,
                 ))
-        return tuple(sorted(
-            candidates,
-            key=lambda item: (item.color_id, item.center_x_px, item.center_y_px),
-        ))
+        return candidates
 
     def _assign_slots(
         self, regions: tuple[MaterialRegion, ...]

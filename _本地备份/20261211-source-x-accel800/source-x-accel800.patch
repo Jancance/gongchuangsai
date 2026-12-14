@@ -1,0 +1,10 @@
+--- a/3.stm32f407工程/CHASSIS/USER/vehicle_source_parallel.inc
++++ b/3.stm32f407工程/CHASSIS/USER/vehicle_source_parallel.inc
+@@ -303,5 +303,6 @@
+     g_stage3_phase>=17U && g_stage3_phase<=19U;
++   const uint32_t source_pick=c==&vsp_group.command && c->kind==SPF_CMD_PICK && Low_CompetitionPickActive();
+    const uint32_t accel=observe?VEHICLE_SOURCE_OBSERVE_EXTENSION_ACCEL:
+     (rough_first?VEHICLE_ROUGH_RECOVERY_EXTENSION_ACCEL:
+-     (c->lift_limit_pulses?600U:VEHICLE_EXTENSION_ACCEL_RPM_S));
++     (source_pick?800U:(c->lift_limit_pulses?600U:VEHICLE_EXTENSION_ACCEL_RPM_S)));
+    const float rpm=observe?VEHICLE_SOURCE_OBSERVE_EXTENSION_RPM:
