@@ -5,7 +5,7 @@
 /* 用户确认的镜像安装：上电初始位置与出发目标分别配置。 */
 #define RADAR_SERVO1_INIT_DEG 0.0f
 #define RADAR_SERVO2_INIT_DEG 180.0f
-#define RADAR_SERVO1_DEPLOY_DEG 180.0f
+#define RADAR_SERVO1_DEPLOY_DEG 171.0f
 #define RADAR_SERVO2_DEPLOY_DEG 0.0f
 /* 用户明确要求手动180度命令；仅执行上层显式请求，不自动扫动。 */
 #define RADAR_SERVO_TEST_MAX_DEG 180.0f

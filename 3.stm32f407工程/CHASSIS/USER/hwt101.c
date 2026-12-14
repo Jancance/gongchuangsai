@@ -437,7 +437,8 @@ static void Hwt_CalUpdate(uint32_t now)
     {
         if ((event != 1U) && (event != 3U)) return;
         /* 请求1或3表示操作者确认整车没有搬动/滑动；软件不能单独证明静止。 */
-        if (!APP_HWT_STATIC_TEST || (g_vm_test_request != 0U) ||
+        if ((!APP_HWT_STATIC_TEST && !(event == 3U && APP_ZONE2_MISSION_ENABLE &&
+              APP_ZONE2_NAV_MOTION_ENABLE)) || (g_vm_test_request != 0U) ||
             (g_rtos_fault != 0U) || (g_safety_fault != 0U) ||
             (g_hwt_version_state != 0U) || (g_hwt_version_request != 0U) ||
             (g_hwt_version_result != 1U) || (g_hwt_valid_mask != 3U) ||

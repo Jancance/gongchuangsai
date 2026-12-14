@@ -484,11 +484,8 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                            fabsf(before.x_mm-scan.x_mm)>160.0f && fabsf(lane.x_mm-scan.x_mm)>160.0f &&
                            (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)>0.0f &&
                            (lane.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)>0.0f) {
-                            /* Stop at the scan point. Use the full lane on both sides when
-                             * both legs fit the ordinary lateral profile (within 5 degrees). */
-                            direct_stop=(before.x_mm-scan.x_mm)*(lane.x_mm-scan.x_mm)>0.0f ||
-                                (scan.y_mm-before.y_mm<=.08748866f*fabsf(before.x_mm-scan.x_mm) &&
-                                 scan.y_mm-lane.y_mm<=.08748866f*fabsf(lane.x_mm-scan.x_mm));
+                            /* Stop only for a same-side reversal; opposite-side passes continue. */
+                            direct_stop=(before.x_mm-scan.x_mm)*(lane.x_mm-scan.x_mm)>0.0f;
                             if(direct_stop)departure_index=lane_index;
                         }
                     }
