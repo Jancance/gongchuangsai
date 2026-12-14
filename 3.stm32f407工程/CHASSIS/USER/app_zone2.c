@@ -228,14 +228,14 @@ static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
 {
     if(selected!=1U && selected!=2U)return 0U;
     if(g_boot_hwt_cal_state==0U) {
-        if(!g_safety_ready || g_can_test_result!=1U || g_safety_fault || g_rtos_fault ||
-           g_can_ctrl_fault_latched || g_vm_test_request ||
+        if(g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched ||
+           g_can_test_result>1U || g_vm_test_request ||
            (g_hwt_version_result!=0U && g_hwt_version_result!=1U)) {
             g_boot_hwt_cal_state=3U;
             return 0U;
         }
-        if(g_hwt_version_result!=1U || g_hwt_valid_mask!=3U ||
-           g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U)return 0U;
+        if(!g_safety_ready || g_can_test_result!=1U || g_hwt_version_result!=1U ||
+           g_hwt_valid_mask!=3U || g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U)return 0U;
         g_hwt_cal_request=3U;
         g_boot_hwt_cal_state=1U;
     }

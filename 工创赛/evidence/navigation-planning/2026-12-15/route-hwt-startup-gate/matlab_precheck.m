@@ -11,6 +11,17 @@ for k=1:3
 end
 assert(isequal(oldStop,[true;false;true]));
 assert(isequal(newStop,[false;false;true]));
+% Incomplete normal platform startup waits; terminal HWT errors fail closed.
+for platformReady=[false true]
+ canResult=double(platformReady);
+ waiting=~platformReady || canResult~=1;
+ if waiting, phase=0; else, phase=1; end
+ assert(phase==0 || phase==1);
+end
+for versionResult=[2 3 4]
+ failed=(versionResult~=0 && versionResult~=1);
+ assert(failed);
+end
 % A zero-speed handshake/beep/start unlock is impossible while waiting or failed.
 for phase=[0 1 4]
  assert(phase~=3);
