@@ -611,6 +611,20 @@ static void Low_Service(uint32_t now)
    g_low_group_started_ms[low_group_record_index]=vsp_group.first_start_ms-low_begin;
    g_low_group_done_ms[low_group_record_index]=now-low_begin;
   }
+  now=(uint32_t)xTaskGetTickCount();
+  if(!Low_PickReadyForReturn(now))return;
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
+  if(low_mission_piece)SC_SidePickupHandoff();
+#endif
+  if(vsp_axis[1].position_cycle && now-vsp_axis[1].position_tick<=150U){
+   g_low_actual_pick_depth_pulses=(vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f);
+   Low_PublishLift(0U);
+  }else if(!low_mission_piece){Low_Fail(14U);return;}
+  if(vsp_group.state==3U && low_group_record_index<8U && !g_low_group_done_ms[low_group_record_index]){
+   g_low_group_skew_ms[low_group_record_index]=vsp_group.last_start_ms-vsp_group.first_start_ms;
+   g_low_group_started_ms[low_group_record_index]=vsp_group.first_start_ms-low_begin;
+   g_low_group_done_ms[low_group_record_index]=now-low_begin;
+  }
   g_low_lift_retract_axes=SPF_DM|SPF_LIFT|(low_extension>0.0f?SPF_EXT:0U);
   /* Source carrier placement: shared mission angle. */
   if(!Low_Group(5U,g_low_lift_retract_axes,low_mission_piece?VEHICLE_CARRIER_ARM_DEG:36.5f,

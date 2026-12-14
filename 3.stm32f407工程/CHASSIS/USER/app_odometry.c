@@ -74,7 +74,8 @@ static void AppOdometry_MapGap(uint32_t reason)
 }
 #endif
 uint32_t AppOdometry_RequestStationAnchor(uint32_t run,uint32_t start,uint32_t version,
- uint32_t power_epoch,uint32_t ticket,uint32_t cell)
+ uint32_t power_epoch,uint32_t ticket,uint32_t cell,
+ uint32_t visual_heading,float visual_offset_deg)
 {
  uint32_t sequence=0U;
 #if APP_CONTINUOUS_MAP_ENABLE
@@ -92,11 +93,13 @@ uint32_t AppOdometry_RequestStationAnchor(uint32_t run,uint32_t start,uint32_t v
   memset(&s_map_anchor,0,sizeof(s_map_anchor));s_map_anchor.sequence=sequence;
   s_map_anchor.ticket=ticket;s_map_anchor.run_id=run;s_map_anchor.start_id=start;
   s_map_anchor.map_version=version;s_map_anchor.power_epoch=power_epoch;s_map_anchor.cell=cell;
+  s_map_anchor.visual_heading=visual_heading && (cell==10U || cell==22U);
+  s_map_anchor.visual_offset_deg=visual_offset_deg;
   s_map_anchor.request_ms=(uint32_t)xTaskGetTickCount()*portTICK_PERIOD_MS;s_map_anchor.state=1U;
  }
  taskEXIT_CRITICAL();
 #else
- (void)run;(void)start;(void)version;(void)power_epoch;(void)ticket;(void)cell;
+ (void)run;(void)start;(void)version;(void)power_epoch;(void)ticket;(void)cell;(void)visual_heading;(void)visual_offset_deg;
 #endif
  return sequence;
 }
@@ -249,7 +252,10 @@ static void AppOdometry_MapAnchorStep(const AppHeadingSource *source,
   x=a.cell==10U?FIELD_COARSE_ANCHOR_X_MM:FIELD_STORAGE_X_MM;
   y=a.cell==10U?FIELD_COARSE_ANCHOR_Y_MM:FIELD_STORAGE_Y_MM;
  }
- heading=remainderf(source->yaw_deg+s_map_odometry.heading_offset,360.0f);
+ /* Apply the offset once at the existing quiet anchor. Storage may have
+  * moved since lock, so preserve any intervening HWT delta. */
+ heading=remainderf(source->yaw_deg+
+     (a.visual_heading?a.visual_offset_deg:s_map_odometry.heading_offset),360.0f);
  if(!ChassisOdometry_SetPose(&s_map_odometry,x,y,heading,source->yaw_deg)) {
   taskENTER_CRITICAL();s_map_anchor.state=4U;taskEXIT_CRITICAL();return;
  }

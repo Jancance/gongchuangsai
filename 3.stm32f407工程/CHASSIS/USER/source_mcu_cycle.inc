@@ -24,6 +24,7 @@ volatile int32_t g_source_cycle_right_milli_mm,g_source_cycle_forward_milli_mm;
 volatile uint32_t g_source_cycle_error_milli_mm;
 static uint32_t sc_pending,sc_step_sequence,sc_frame,sc_rx_tick,sc_frame_age;
 static uint32_t sc_stream_started;
+volatile uint32_t sc_pixel_milli; /* Diagnostic only. */
 static uint32_t sc_valid,sc_target_ready,sc_colors[3],sc_used,sc_active,sc_last_byte;
 static uint32_t sc_continuous,sc_target_color;
 static uint32_t SC_InitialObserveAllowed(void)
@@ -225,14 +226,28 @@ static void SC_Line(uint32_t now)
 {
  unsigned long run,pose,seq,valid,norm,ready,left,right,down,age,color=0,delay0=0,delay1=0,delay2=0;long dx,dy;
  unsigned long gate0=0,stable0=0,stop0=0,angle0=0;
+ uint32_t pixel_packet,pixel_milli=0U;
  int32_t edge_turn=0;
  int n=0,count;uint32_t crc,continuous,extended,heading;
  if(sc_used && sc_input[sc_used-1U]=='\r')sc_used--;
  sc_input[sc_used]='\0';
- extended=!strncmp(sc_input,"OC3,",4U);
+ pixel_packet=!strncmp(sc_input,"OA1,",4U)||!strncmp(sc_input,"OA3,",4U);
+ extended=!strncmp(sc_input,"OC3,",4U)||!strncmp(sc_input,"OA3,",4U);
  heading=!strncmp(sc_input,"OC4,",4U);
  continuous=extended || !strncmp(sc_input,"OC2,",4U);
- if(heading){
+ if(pixel_packet){
+  uint32_t f[21],size=extended?21U:13U;
+  if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,0x30U,f,size)!=size){
+   g_source_cycle_rx_bad++;return;
+  }
+  run=f[0];pose=f[1];seq=f[2];valid=f[3];dx=(int32_t)f[4];dy=(int32_t)f[5];norm=f[6];
+  ready=f[7];left=f[8];right=f[9];down=f[10];age=f[11];pixel_milli=f[size-1U];
+  if(extended){
+   color=f[12];delay0=f[13];delay1=f[14];delay2=f[15];gate0=f[16];stable0=f[17];
+   stop0=f[18];angle0=f[19];
+  }
+  count=(int)size-1;n=(int)(sc_used-4U);
+ }else if(heading){
   uint32_t fields[13];
   if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,
      (1UL<<4)|(1UL<<5)|(1UL<<12),fields,13U)!=13U){g_source_cycle_rx_bad++;return;}
@@ -264,6 +279,9 @@ static void SC_Line(uint32_t now)
  if(run!=g_source_cycle_run || pose!=g_source_cycle_pose ||
    (g_source_cycle_state!=2U && (heading || g_source_cycle_state!=6U)) ||
    (sc_frame && (int32_t)((uint32_t)seq-sc_frame)<=0) || age>0x7fffffffUL)return;
+ if(pixel_packet && g_source_cycle_state!=2U)return;
+ if(sc_bound_batch && g_source_cycle_state==2U && !pixel_packet)return;
+ sc_pixel_milli=pixel_milli;
  sc_frame=(uint32_t)seq;sc_rx_tick=now;sc_frame_age=(uint32_t)age;
  sc_continuous=continuous;sc_valid=(uint32_t)valid;sc_target_ready=sc_continuous?(uint32_t)ready:0U;
  g_source_edge_turn_present=heading;

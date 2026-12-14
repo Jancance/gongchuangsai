@@ -685,7 +685,7 @@ static void Stage3_Line(uint32_t now)
  s3_input[s3_used]='\0';
 #if APP_ZONE2_MISSION_ENABLE
  if(s3_module_run){
-  if(!strncmp(s3_input,"O91,",4))V9_Line(now);
+  if(!strncmp(s3_input,"O92,",4))V9_Line(now);
   return;
  }
 #endif
