@@ -153,7 +153,7 @@ static uint8_t s_radar_configured,s_radar_stow_requested;
 #endif
 volatile uint32_t g_boot_main_init_done=0U,g_boot_app_init_done=0U,g_boot_app_selftests_skipped=0U;
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
-volatile uint32_t g_boot_hwt_cal_state=0U; /* 0 wait, 1 calibrating, 2 ready, 3 failed */
+volatile uint32_t g_boot_hwt_cal_state=0U; /* 0 wait, 1 calibrating, 2 calibrated, 3 skipped, 4 platform fault */
 #endif
 static uint32_t s_boot_last_tx,s_boot_sequence,s_boot_last_sequence,s_boot_beeped;
 static uint32_t s_boot_ready_zone,s_boot_zone_epoch;
@@ -180,7 +180,7 @@ static void boot_parse_line(void)
     if(zone!=s_boot_ready_zone || epoch!=s_boot_zone_epoch || sequence!=s_boot_last_sequence ||
        received_crc!=boot_crc16((const uint8_t*)s_boot_rx,prefix_length))return;
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
-    if(g_boot_hwt_cal_state!=2U)return;
+    if(g_boot_hwt_cal_state!=2U && g_boot_hwt_cal_state!=3U)return;
 #endif
     g_boot_app_init_done=1U;
 }
@@ -227,15 +227,20 @@ uint32_t BootReady_SharedByte(uint8_t byte,uint32_t now,uint32_t binary_active)
 static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
 {
     if(selected!=1U && selected!=2U)return 0U;
+    if(g_boot_hwt_cal_state==4U)return 0U;
     if(g_boot_hwt_cal_state==0U) {
         if(g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched ||
-           g_can_test_result>1U || g_vm_test_request ||
-           (g_hwt_version_result!=0U && g_hwt_version_result!=1U)) {
-            g_boot_hwt_cal_state=3U;
+           g_can_test_result>1U || g_vm_test_request) {
+            g_boot_hwt_cal_state=4U;
             return 0U;
         }
-        if(!g_safety_ready || g_can_test_result!=1U || g_hwt_version_result!=1U ||
-           g_hwt_valid_mask!=3U || g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U)return 0U;
+        if(!g_safety_ready || g_can_test_result!=1U)return 0U;
+        if(g_hwt_version_result!=0U && g_hwt_version_result!=1U) {
+            g_boot_hwt_cal_state=3U;
+            return 1U;
+        }
+        if(g_hwt_version_result!=1U || g_hwt_valid_mask!=3U ||
+           g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U)return 0U;
         g_hwt_cal_request=3U;
         g_boot_hwt_cal_state=1U;
     }
@@ -246,7 +251,7 @@ static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
         else if(g_hwt_cal_result==2U || g_hwt_cal_result==9U || g_hwt_cal_state==9U)
             g_boot_hwt_cal_state=3U;
     }
-    return g_boot_hwt_cal_state==2U;
+    return g_boot_hwt_cal_state==2U || g_boot_hwt_cal_state==3U;
 }
 #endif
 
@@ -268,7 +273,8 @@ void BootReady_BeepStep(void)
         g_can_test_result==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;
 #else
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
-    if(g_boot_hwt_cal_state==2U)BootReady_LinkPoll((uint32_t)xTaskGetTickCount());
+    if(g_boot_hwt_cal_state==2U || g_boot_hwt_cal_state==3U)
+        BootReady_LinkPoll((uint32_t)xTaskGetTickCount());
 #else
     BootReady_LinkPoll((uint32_t)xTaskGetTickCount());
 #endif

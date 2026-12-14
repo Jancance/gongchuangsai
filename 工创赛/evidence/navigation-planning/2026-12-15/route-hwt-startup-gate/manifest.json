@@ -4,15 +4,15 @@
   "isolated_copy_build": true,
   "build_exit": "0 errors, 0 warnings",
   "source_sha256": {
-    "CHASSIS/USER/app_zone2.c": "cfb9d9880dee7f37221aa8b25a209020eabc8dc820ecd889eb2f642c1c72f99e",
+    "CHASSIS/USER/app_zone2.c": "67271c171d7a14350c4546059d28a76968d00578096913fb0606d668f1d2d9d1",
     "CHASSIS/USER/hwt101.c": "8ff85ec8252b5b1a23f08723d60611a8b2b47ef59d814818b54cfc52d3305bd6",
     "CHASSIS/USER/zone2_nav_path.c": "86f7272a8a378b513caa9f7670dae3542770941154ae322f6aa9ad54242377a5",
     "HARDWARE/RADAR_SERVO/radar_servo_config.h": "188770afb5f66b3682043ece39cb8fc10273a73f27dd2fa371444dfe793a51b2",
     "gongxun-f407.uvprojx": "a70a9084bce7f433c848230c6b5f1f81c7101f2b742b083a74cd43ca72e8fee8"
   },
   "axf": {
-    "bytes": 2378312,
-    "sha256": "b8f44879addf1460487e933f2335d3db158742ee3733f89d206c12f30340cff9"
+    "bytes": 2378408,
+    "sha256": "f77eeb6ad01efda728341ca97310f1cbd332b82d47a462de870a0d8f5b9aa09f"
   },
   "hardware_accessed": false
 }
