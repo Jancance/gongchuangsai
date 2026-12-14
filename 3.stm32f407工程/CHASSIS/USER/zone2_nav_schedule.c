@@ -315,8 +315,6 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     if(!s->qr_returning)
 #endif
         if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
-    /* First material batch only. Keep grid 10's surveyed anchor and second park. */
-    if(s->leg==2U && leg.goal==10U)s->geometry.terminal=(FusionPoint){330.0f,1200.0f};
     /* Plan the nominal turn and swept envelope from the stage heading.
      * Keep the measured position and check its heading against that envelope. */
     s->geometry.config.start_heading_deg=leg.start_heading_deg;
