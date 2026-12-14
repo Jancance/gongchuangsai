@@ -11,3 +11,9 @@
 
 # v1.13 source/firmware archive: preserve original GBK and line endings.
 工创赛/handoff/firmware_noradar_v1.13/** -text
+
+
+# Text extracts are normalized; captured MCU JSONL remains byte-exact.
+工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.md text eol=lf
+工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.txt text eol=lf
+工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.jsonl -text
