@@ -449,7 +449,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     inbound_corners=route->corner_mask;
     last=in->points[inbound_count-2U];
     for(attempt=0U;attempt<2U;attempt++) {
-        uint32_t departure_index=1U,approach_splice=0U,departure_splice=0U,direct_fold=0U;
+        uint32_t departure_index=1U,approach_splice=0U,departure_splice=0U,direct_stop=0U;
         float in_x,in_y,out_x,out_y,in_length,out_length,dot;
         join=in->count-1U;
         if(!attempt && first.x_mm!=scan.x_mm) {
@@ -473,7 +473,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                     in->count--;
                     if(last.x_mm==scan.x_mm && last.y_mm==0.5f*FIELD_GRID_SIZE_MM)in->count--;
                     before=in->points[in->count-1U];
-                    if(scan.y_mm==ZONE2_QR_Y_MM && (arrival.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)>0.0f) {
+                    if(scan.y_mm==ZONE2_QR_Y_MM) {
                         uint32_t lane_index=departure_index;
                         FusionPoint lane=departure_point;
                         if(lane.x_mm==scan.x_mm && lane.y_mm==.5f*FIELD_GRID_SIZE_MM &&
@@ -484,12 +484,15 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                            fabsf(before.x_mm-scan.x_mm)>160.0f && fabsf(lane.x_mm-scan.x_mm)>160.0f &&
                            (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)>0.0f &&
                            (lane.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)>0.0f) {
-                            /* A same-side stop can brake and accelerate along the full lane. */
-                            direct_fold=1U;
-                            departure_index=lane_index;
+                            /* Stop at the scan point. Use the full lane on both sides when
+                             * both legs fit the ordinary lateral profile (within 5 degrees). */
+                            direct_stop=(before.x_mm-scan.x_mm)*(lane.x_mm-scan.x_mm)>0.0f ||
+                                (scan.y_mm-before.y_mm<=.08748866f*fabsf(before.x_mm-scan.x_mm) &&
+                                 scan.y_mm-lane.y_mm<=.08748866f*fabsf(lane.x_mm-scan.x_mm));
+                            if(direct_stop)departure_index=lane_index;
                         }
                     }
-                    if(!direct_fold && (before.y_mm!=scan.y_mm ||
+                    if(!direct_stop && (before.y_mm!=scan.y_mm ||
                        (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)<=0.0f)) {
                         if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,arrival.x_mm-scan.x_mm),scan.y_mm}))
                             return ZONE2_NAV_CAPACITY;
@@ -499,7 +502,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                     join=in->count-1U;
                 }
             }
-            if(!direct_fold && (departure_point.y_mm!=scan.y_mm ||
+            if(!direct_stop && (departure_point.y_mm!=scan.y_mm ||
                (departure_point.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)<=0.0f)) {
                 if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,first.x_mm-scan.x_mm),scan.y_mm}))
                     return ZONE2_NAV_CAPACITY;
@@ -516,7 +519,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         }
         before=in->points[join-1U];
         after=in->points[join+1U];
-        route->qr_stop=attempt || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
+        route->qr_stop=attempt || direct_stop || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
                                   (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<0.0f;
         /* Leave room for the acceleration and braking outside the straight scan pass. */
         if(!route->qr_stop && approach_splice && departure_splice && before.y_mm==scan.y_mm &&
@@ -550,7 +553,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             }
         }
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
-        if(attempt || (!direct_fold && !approach_splice && departure_index==1U &&
+        if(attempt || (!direct_stop && !approach_splice && departure_index==1U &&
                        join==inbound_count-1U))
             return ZONE2_NAV_GEOMETRY;
         /* If the lateral splice is blocked, retain the checked radar centerlines. */
