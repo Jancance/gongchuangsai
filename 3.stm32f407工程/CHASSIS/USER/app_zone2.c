@@ -341,6 +341,8 @@ static struct {
  uint32_t ticket,vision_run,vision_pose,vision_sequence,observation_ms,translation_epoch;
  uint32_t anchor_sequence,request_ms;FusionPoint aligned;
     uint32_t source_side_departure;
+    uint32_t visual_heading;
+    float visual_offset_deg;
 } s_station_fixed;
 static struct {
     FusionPoint target;
@@ -967,6 +969,12 @@ uint32_t AppZone2_StationVisualAligned(uint32_t ticket,uint32_t vision_run,
   s_station_fixed.ticket=ticket;s_station_fixed.vision_run=vision_run;
   s_station_fixed.vision_pose=vision_pose;s_station_fixed.vision_sequence=vision_sequence;
   s_station_fixed.observation_ms=observation_ms;s_station_fixed.translation_epoch=s_station_translation_epoch;
+  /* O92 lock with hwt=0 has a measured three-point line. The route
+   * supplies -90 deg at rough and 180 deg at either storage visit. */
+  s_station_fixed.visual_heading=!v9_observation.hwt && heading.healthy &&
+      App_HeadingFrameAge(&heading,now,1U)<ODOM_YAW_MAX_AGE_MS;
+  s_station_fixed.visual_offset_deg=s_station_fixed.visual_heading?
+      remainderf(s_station_body.nominal_yaw-heading.yaw_deg,360.0f):0.0f;
   s_station_fixed.aligned=(FusionPoint){map.pose.x_mm,map.pose.y_mm};accepted=1U;
  }
  taskEXIT_CRITICAL();return accepted;
@@ -2622,7 +2630,8 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
                now-s_station_fixed.observation_ms>=2500U){fail(ZONE2_FAULT_SOURCE);return;}
             if(!observed || !can->feedback_ready || can->state!=CHASSIS_AUTO_IDLE)return;
             sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
-                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
+                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell,
+                s_station_fixed.visual_heading,s_station_fixed.visual_offset_deg);
             if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
             s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;
         } else if(!AppZone2_RoughAnchorReady(s_mission.station.ticket) &&
@@ -2671,7 +2680,8 @@ static void wait_at_station(const ChassisZone2CanStatus *can,const FusionObserva
         /* Rough already committed its anchor before manipulating the load. */
         if(!s_station_fixed.source_side_departure) {
             const uint32_t sequence=AppOdometry_RequestStationAnchor(s_schedule.run_id,s_schedule.start_id,
-                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell);
+                VEHICLE_MAP_VERSION,can->power_epoch,s_mission.station.ticket,s_mission.station.cell,
+                s_station_fixed.visual_heading,s_station_fixed.visual_offset_deg);
             if(!sequence){fail(ZONE2_FAULT_SOURCE);return;}
             s_station_fixed.anchor_sequence=sequence;s_station_fixed.request_ms=now;return;
         }
@@ -2694,7 +2704,13 @@ static uint32_t approach_service(const FusionObservation *pose,uint32_t now)
     uint32_t i,last_turn=0xffffffffU;
     float remaining;
     const uint32_t last=s_trajectory.section_count?s_trajectory.section_count-1U:0U;
-    if(s_schedule.leg<1U || s_schedule.leg>6U || !s_trajectory.section_count)return 0U;
+    uint32_t index=s_schedule.leg;
+#if APP_ZONE2_RADAR_NAV_ENABLE
+    /* The first path may include both the scanner and the raw station. */
+    if(s_schedule.qr_returning || !s_schedule.route.completed_legs)return 0U;
+    index+=s_schedule.route.completed_legs-1U;
+#endif
+    if(index<1U || index>6U || !s_trajectory.section_count)return 0U;
     if(!Zone2MotionReference_Sample(&s_trajectory,last,
          (int32_t)s_trajectory.sections[last].duration_ms,&endpoint))return 0U;
     remaining=hypotf(pose->position.x_mm-endpoint.x,pose->position.y_mm-endpoint.y);
@@ -2706,15 +2722,10 @@ static uint32_t approach_service(const FusionObservation *pose,uint32_t now)
         if(fabsf(remainderf(pose->heading_deg-turn->data.turn.start_rad/ZONE2_DEG_TO_RAD,360.0f))>0.1f)
             g_station_turn_started_ms=now;
     }
-    /* Keep the arm stowed during raw departure and the moving turn into rough processing. */
-    if(s_schedule.leg==1U || s_schedule.leg==4U ||
-       (APP_ZONE2_LOCAL_ASTAR && (s_schedule.leg==2U || s_schedule.leg==5U)))return 0U;
     if(!s_station_incoming) {
-        /* 到导航终点剩余30cm时准备；按真实反馈接入视觉，不以定时替代到位。 */
-        if(remaining>((s_schedule.leg==1U || s_schedule.leg==4U)?
-            VEHICLE_SOURCE_PREPARE_DISTANCE_MM:VEHICLE_STATION_PREPARE_DISTANCE_MM))return 0U;
+        if(remaining>VEHICLE_STATION_PREPARE_DISTANCE_MM || !scan_has_code())return 0U;
         if(last_turn!=0xffffffffU && s_section<last_turn)return 0U;
-        if(!offer_station(now,pose,s_schedule.leg,1U)){fail(ZONE2_FAULT_STATION);return 1U;}
+        if(!offer_station(now,pose,index,1U)){fail(ZONE2_FAULT_STATION);return 1U;}
         g_zone2_preparation_ms=g_zone2_approach_ms=g_station_prepare_publish_ms=now;
         g_station_prepare_publish_remaining_mm=remaining;
     }

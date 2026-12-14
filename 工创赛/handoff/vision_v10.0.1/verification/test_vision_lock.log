@@ -1,0 +1,13 @@
+test_incomplete_geometry_never_locks_even_with_small_pixel_error (__main__.AlignGateTests.test_incomplete_geometry_never_locks_even_with_small_pixel_error) ... ok
+test_initial_deadband_does_not_stall_and_retries_after_three_failed_final_frames (__main__.AlignGateTests.test_initial_deadband_does_not_stall_and_retries_after_three_failed_final_frames) ... ok
+test_metric_only (__main__.AlignGateTests.test_metric_only) ... ok
+test_xy_is_corrected_before_yaw (__main__.AlignGateTests.test_xy_is_corrected_before_yaw) ... ok
+test_yaw_hysteresis_and_three_frame_lock (__main__.AlignGateTests.test_yaw_hysteresis_and_three_frame_lock) ... ok
+test_v9_status2_does_not_overwrite_static_metric_validity (__main__.CaptureSemanticsTests.test_v9_status2_does_not_overwrite_static_metric_validity) ... ok
+test_new_window_still_rejects_unstable_xy (__main__.MetricJumpRecoveryTests.test_new_window_still_rejects_unstable_xy) ... ok
+test_reason7_discards_stale_anchor_then_reacquires_three_fresh_frames (__main__.MetricJumpRecoveryTests.test_reason7_discards_stale_anchor_then_reacquires_three_fresh_frames) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.011s
+
+OK

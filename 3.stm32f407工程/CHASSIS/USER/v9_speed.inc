@@ -1,12 +1,12 @@
-/* O91: run pose seq status mode age ex ey yaw vx vy w cx cy use_hwt.
+/* O92: run pose seq status mode age ex ey yaw vx vy w cx cy use_hwt xy_um consecutive_ok.
    Pixel errors are milli-px, angles milli-deg, speeds milli-mm/s and milli-deg/s. */
 static void V9_Line(uint32_t now){
- uint32_t f[15],i,n,crc=0;
+ uint32_t f[17],i,n,crc=0;
  V9Speed s={0};
  AppZone2Station st;
  if(s3_used<10||!s3_module_run||g_stage3_state!=2U)return;
  n=s3_used-4;
- if(SC_ReadFields(s3_input+4,s3_input+n,0x3fc0U,f,15U)!=15U)return;
+ if(SC_ReadFields(s3_input+4,s3_input+n,0x3fc0U,f,17U)!=17U)return;
  for(i=n;i<s3_used;i++){
   char h=s3_input[i];
   if(h>='0'&&h<='9')crc=crc*16+h-'0';
@@ -25,7 +25,7 @@ static void V9_Line(uint32_t now){
  s.valid=f[3];s.lock=f[3]==1U;
  if(f[3]>2U||f[5]>(s.mode==4?500U:160U)||s.hwt>1U||(s.hwt&&s.mode!=4)||
     hypotf((float)s.vx,(float)s.vy)>55001.0f||fabsf((float)s.w)>8000.0f||
-    (s.lock&&(fabsf((float)s.ex)>2000||fabsf((float)s.ey)>2000||
+    (s.lock&&(f[15]>10000U||f[16]<3U||
     fabsf((float)s.yaw)>1000||s.vx||s.vy||s.w)))s.valid=s.lock=0;
  s3_seq=s.seq;s3_rx_tick=now;s3_age=f[5];s3_valid=s.valid;
  taskENTER_CRITICAL();
