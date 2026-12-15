@@ -1,0 +1,50 @@
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_build_20261215_103500\CHASSIS\USER\../../USER/vehicle_parameters.h", line 11: Warning:  #47-D: incompatible redefinition of macro "VEHICLE_SPEED_TRIAL160_MODE" 
+  #define VEHICLE_SPEED_TRIAL160_MODE 0U
+          ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 175: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          CHECK(24,Zone2NavPath_PrepareQr(&map,1U,&s.qr_approach,&published_reply,
+          ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 178: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          CHECK(25,Zone2NavPath_PrepareQr(&map,1U,&s.qr_approach,&published_reply,
+          ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 240: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          const Zone2NavPathResult result=Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+                                                                         ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 240: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          const Zone2NavPathResult result=Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+                                                                                   ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 326: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          CHECK(21,Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+          ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 326: Error:  #167: argument of type "RadarObserverPathReply *" is incompatible with parameter of type "const radar_client_path_result_t *"
+          CHECK(21,Zone2NavPath_PrepareQr(&map,1U,&approach,&departure,
+          ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 378: Warning:  #223-D: function "Zone2NavPath_PrepareRadarLeg" declared implicitly
+          result=Zone2NavPath_PrepareRadarLeg(&map,&leg,3U,&reply,&geometry,&route,&plan);
+                 ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 378: Warning:  #188-D: enumerated type mixed with another type
+          result=Zone2NavPath_PrepareRadarLeg(&map,&leg,3U,&reply,&geometry,&route,&plan);
+                ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 465: Error:  #136: struct "<unnamed>"  has no field "path"
+              CHECK(25,s.qr_prefetch && s.qr_approach.path.waypoint_count==1U && !s.detour_tried);
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 465: Error:  #136: struct "<unnamed>"  has no field "detour_tried"
+              CHECK(25,s.qr_prefetch && s.qr_approach.path.waypoint_count==1U && !s.detour_tried);
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 467: Error:  #136: struct "<unnamed>"  has no field "detour_via"
+              CHECK(26,!s.qr_prefetch && s.detour_via==1U);
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 473: Error:  #136: struct "<unnamed>"  has no field "path"
+              CHECK(30,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST &&
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 473: Error:  #136: struct "<unnamed>"  has no field "path"
+              CHECK(30,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST &&
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 473: Error:  #136: struct "<unnamed>"  has no field "path"
+              CHECK(30,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST &&
+              ^
+"C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c", line 473: Error:  #136: struct "<unnamed>"  has no field "path"
+              CHECK(30,Zone2NavSchedule_Poll(&s,&pose,1000U)==ZONE2_SCHEDULE_REQUEST &&
+              ^
+C:\Users\lenovo\AppData\Local\Temp\qr_scan_continuous_arm_replay_20261215\unit.c: 3 warnings, 13 errors
+
