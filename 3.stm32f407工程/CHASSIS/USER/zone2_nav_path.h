@@ -68,7 +68,7 @@ uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
 #define ZONE2_QR_Y_MM 350.0f
 #define ZONE2_QR_BLOCKED_CELL 7U
 #define ZONE2_QR_SPEED_MM_S 400.0f
-#define ZONE2_QR_STRAIGHT_SIDE_MM 150.0f
+#define ZONE2_QR_STRAIGHT_SIDE_MM 480.0f
 #if APP_ZONE2_RADAR_NAV_ENABLE
 uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);
 uint32_t Zone2NavPath_ContextMatches(const Zone2NavContext *a,const Zone2NavContext *b);
