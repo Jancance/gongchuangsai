@@ -449,7 +449,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
     inbound_corners=route->corner_mask;
     last=in->points[inbound_count-2U];
     for(attempt=0U;attempt<2U;attempt++) {
-        uint32_t departure_index=1U,approach_splice=0U,departure_splice=0U,direct_stop=0U;
+        uint32_t departure_index=1U,approach_splice=0U,departure_splice=0U,direct_fold=0U;
         float in_x,in_y,out_x,out_y,in_length,out_length,dot;
         join=in->count-1U;
         if(!attempt && first.x_mm!=scan.x_mm) {
@@ -484,14 +484,15 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                            fabsf(before.x_mm-scan.x_mm)>160.0f && fabsf(lane.x_mm-scan.x_mm)>160.0f &&
                            (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)>0.0f &&
                            (lane.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)>0.0f) {
-                            /* Stop only for a same-side reversal; opposite-side passes continue. */
-                            direct_stop=(before.x_mm-scan.x_mm)*(lane.x_mm-scan.x_mm)>0.0f;
-                            if(direct_stop)departure_index=lane_index;
+                            /* Retain full-lane geometry for same-side returns; the final
+                             * direction test decides whether the scan point is a fold. */
+                            direct_fold=(before.x_mm-scan.x_mm)*(lane.x_mm-scan.x_mm)>0.0f;
+                            if(direct_fold)departure_index=lane_index;
                         }
                     }
-                    if(!direct_stop && (before.y_mm!=scan.y_mm ||
+                    if(!direct_fold && (before.y_mm!=scan.y_mm ||
                        (before.x_mm-scan.x_mm)*(arrival.x_mm-scan.x_mm)<=0.0f)) {
-                        if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,arrival.x_mm-scan.x_mm),scan.y_mm}))
+                        if(!append(in,(FusionPoint){scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,arrival.x_mm-scan.x_mm),scan.y_mm}))
                             return ZONE2_NAV_CAPACITY;
                         approach_splice=1U;
                     }
@@ -499,9 +500,9 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
                     join=in->count-1U;
                 }
             }
-            if(!direct_stop && (departure_point.y_mm!=scan.y_mm ||
+            if(!direct_fold && (departure_point.y_mm!=scan.y_mm ||
                (departure_point.x_mm-scan.x_mm)*(first.x_mm-scan.x_mm)<=0.0f)) {
-                if(!append(in,(FusionPoint){scan.x_mm+copysignf(160.0f,first.x_mm-scan.x_mm),scan.y_mm}))
+                if(!append(in,(FusionPoint){scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,first.x_mm-scan.x_mm),scan.y_mm}))
                     return ZONE2_NAV_CAPACITY;
                 departure_index=2U;
                 departure_splice=1U;
@@ -516,16 +517,6 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         }
         before=in->points[join-1U];
         after=in->points[join+1U];
-        route->qr_stop=attempt || direct_stop || (scan.x_mm-before.x_mm)*(after.x_mm-scan.x_mm)+
-                                  (scan.y_mm-before.y_mm)*(after.y_mm-scan.y_mm)<0.0f;
-        /* Leave room for the acceleration and braking outside the straight scan pass. */
-        if(!route->qr_stop && approach_splice && departure_splice && before.y_mm==scan.y_mm &&
-           after.y_mm==scan.y_mm) {
-            before.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,before.x_mm-scan.x_mm);
-            after.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,after.x_mm-scan.x_mm);
-            in->points[join-1U]=before;
-            in->points[join+1U]=after;
-        }
         in_x=scan.x_mm-before.x_mm;
         in_y=scan.y_mm-before.y_mm;
         out_x=after.x_mm-scan.x_mm;
@@ -533,9 +524,20 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
         in_length=hypotf(in_x,in_y);
         out_length=hypotf(out_x,out_y);
         dot=in_x*out_x+in_y*out_y;
-        /* An aligned pass also stops at the scan point during the initial route. */
-        if(startup && dot>0.0f && fabsf(in_x*out_y-in_y*out_x)<.0001f*in_length*out_length)
-            route->qr_stop=1U;
+        route->qr_stop=dot<0.0f && fabsf(in_x*out_y-in_y*out_x)<.0001f*in_length*out_length;
+        route->continuous_qr=!route->qr_stop;
+        /* Keep the distance-based scan profile centered on the through point. */
+        if(!route->qr_stop && approach_splice && departure_splice && before.y_mm==scan.y_mm &&
+           after.y_mm==scan.y_mm) {
+            before.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,before.x_mm-scan.x_mm);
+            after.x_mm=scan.x_mm+copysignf(ZONE2_QR_STRAIGHT_SIDE_MM,after.x_mm-scan.x_mm);
+            in->points[join-1U]=before;
+            in->points[join+1U]=after;
+            in_x=scan.x_mm-before.x_mm;
+            out_x=after.x_mm-scan.x_mm;
+            in_length=hypotf(in_x,in_y);
+            out_length=hypotf(out_x,out_y);
+        }
         in->speed_mm_s[join-1U]=route->qr_stop ||
             (!side_to_north && in_length>=ZONE2_QR_LONG_EDGE_MM)?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
         in->speed_mm_s[join]=route->qr_stop ||
@@ -550,7 +552,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
             }
         }
         if(FusionReference_PrepareRadar(plan,in,0U,0U))break;
-        if(attempt || (!direct_stop && !approach_splice && departure_index==1U &&
+        if(attempt || (!direct_fold && !approach_splice && departure_index==1U &&
                        join==inbound_count-1U))
             return ZONE2_NAV_GEOMETRY;
         /* If the lateral splice is blocked, retain the checked radar centerlines. */

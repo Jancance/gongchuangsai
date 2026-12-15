@@ -659,7 +659,7 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(qr_node) {
         const FusionPoint before=direction(p,qr_node-1U),after=direction(p,qr_node);
         const float dot=before.x_mm*after.x_mm+before.y_mm*after.y_mm;
-        if(dot<0.0f)return 0U;
+        if(dot<0.0f && fabsf(before.x_mm*after.y_mm-before.y_mm*after.x_mm)<.0001f)return 0U;
         curved_scan=dot<.9999f;
         side_to_north=curved_scan && fabsf(before.x_mm)>fabsf(before.y_mm) &&
             in->points[qr_node].y_mm==ZONE2_QR_Y_MM &&
@@ -705,7 +705,8 @@ static uint32_t prepare_with_stop(const FusionPlan *p,Zone2MotionReference *r,
     if(!stationary && ((turn_node && !corners[turn_node].duration_ms) ||
        (turn_node2 && !corners[turn_node2].duration_ms))) return 0U;
     if(curved_scan && !corners[qr_node].duration_ms)return 0U;
-    if(qr_node && !curved_scan)corners[qr_node].speed=ZONE2_QR_SPEED_MM_S;
+    if(qr_node)corners[qr_node].speed=curved_scan?
+        fminf(corners[qr_node].speed,ZONE2_QR_SPEED_MM_S):ZONE2_QR_SPEED_MM_S;
     for(;;) {
         uint32_t moving_yaw_tail=0U;
         attempt_failures=line_failures;
@@ -1079,7 +1080,9 @@ uint32_t Zone2MotionReference_PrepareRoute(FusionPlan *p,Zone2MotionReference *r
     r->section_count=0U;
     if(!route || !p || p->valid!=1U || p->input.count<2U || p->input.count>FUSION_POINTS ||
        (route->return_stop_node && !return_stop_valid(p,route->return_stop_node))) return 0U;
-    if(prepare_direct_qr(p,r,route) || prepare_route(p,r,route,0))return 1U;
+    if(route->continuous_qr && prepare_route(p,r,route,0))return 1U;
+    if(!route->continuous_qr && prepare_direct_qr(p,r,route))return 1U;
+    if(prepare_route(p,r,route,0))return 1U;
     /* Keep the A* waypoints and motion fit when only the sweep model rejects. */
     if(APP_ZONE2_LOCAL_ASTAR && route->visited_mask &&
        prepare_route(p,r,route,&diagnostic) && diagnostic) {

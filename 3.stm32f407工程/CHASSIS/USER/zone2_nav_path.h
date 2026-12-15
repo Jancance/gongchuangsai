@@ -51,6 +51,7 @@ typedef struct {
     uint8_t has_alternate;
     uint8_t return_stop_node; /* 0=none; 1=configured raw parking return. */
     uint8_t raw_direct; /* Validated raw-departure actual-to-terminal candidate. */
+    uint8_t continuous_qr; /* Scan-point path passes without a planned stop. */
     uint8_t entry_needed; /* Verified translation from actual pose to a turn-clear point. */
     FusionPoint entry_from,entry_to;
 } Zone2NavRoute;
@@ -64,9 +65,9 @@ typedef enum {
 
 uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
 uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
-#define ZONE2_QR_Y_MM 350.0f
+#define ZONE2_QR_Y_MM 300.0f
 #define ZONE2_QR_BLOCKED_CELL 7U
-#define ZONE2_QR_SPEED_MM_S 500.0f
+#define ZONE2_QR_SPEED_MM_S 400.0f
 #define ZONE2_QR_STRAIGHT_SIDE_MM 480.0f
 #if APP_ZONE2_RADAR_NAV_ENABLE
 uint32_t Zone2NavPath_GridCenter(uint8_t id,FusionPoint *point);

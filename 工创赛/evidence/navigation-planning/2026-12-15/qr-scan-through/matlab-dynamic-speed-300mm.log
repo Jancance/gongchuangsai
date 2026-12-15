@@ -1,0 +1,3 @@
+PASS: both radar selections use QR=(1200,300) mm; marker is exactly 150 mm before QR at 400 mm/s.
+PASS: event handoff preserves x=63.7 mm, v=400 mm/s; S-ramp reaches 1600 mm/s in 0.800 s without a speed jump.
+Model only: route geometry, compiled firmware, download, and vehicle behavior are not established.
