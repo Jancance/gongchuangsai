@@ -1007,7 +1007,8 @@ void Integration10_Service(void)
    }else if(!VehicleArm_BeginSourceParallel(&it_command,1U,0U)){it_fail(7U);return;}
 #if !APP_MOTOR_OFFLINE_ONLY
    /* Per-command stepper broadcast. The DM release still uses the Z threshold. */
-   if(it_stage3_ring_return_owned())vsp_pick_sync=1U;
+   if(it_stage3_ring_return_owned() ||
+      (it_command.kind==SPF_CMD_STAGE3_STORAGE_EXIT && !it_command.storage_return))vsp_pick_sync=1U;
    if(Stage3_Owns() && (it_command.axes_mask&SPF_LIFT) &&
       it_command.kind!=SPF_CMD_STAGE3_TOUCHDOWN)vsp_fast_lift=1U;
    if(S3_SyncPlaceOwned() && it_command.axes_mask==(SPF_EXT|SPF_LIFT))vsp_pick_sync=1U;

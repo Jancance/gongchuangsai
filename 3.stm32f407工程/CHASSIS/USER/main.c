@@ -161,12 +161,13 @@ int main(void)
 #endif
 #if !ICM45686_SAMPLE_ONLY
 #if !APP_ZONE2_RADAR_CALIBRATION_TEST
+volatile uint32_t g_control_cycles,g_control_skipped,g_control_max_ticks,g_control_overruns;
 static void App_CanTask(void *argument)
 {
 #if APP_ZONE2_NAV_ENABLE
-    const TickType_t period=pdMS_TO_TICKS(10U);
-    TickType_t slot;
-    uint32_t phase=0U;
+    const TickType_t period=pdMS_TO_TICKS(2U);
+    TickType_t slot,started,elapsed;
+    uint32_t subslot=0U;
 #endif
     (void)argument;
     AppChassis_CanInit();
@@ -177,15 +178,29 @@ static void App_CanTask(void *argument)
     {
         g_can_task_count++;
 #if APP_ZONE2_NAV_ENABLE
-        TickType_t missed=(xTaskGetTickCount()-slot)/period;
+        TickType_t missed;
+        uint32_t previous=subslot;
+        started=xTaskGetTickCount();
+        missed=(started-slot)/period;
         slot+=missed*period;
-        phase=(phase+missed)%8U;
-        AppChassis_Zone2CanStep((uint32_t)slot*portTICK_PERIOD_MS,phase);
-        phase=(phase+1U)%8U;
+        g_control_skipped+=missed;
+        subslot=(previous+missed)%40U;
+        /* Single owner. Never replay skipped control cycles or send a CAN burst. */
+        if(previous%5U==0U || missed>=5U-previous%5U){
+            AppChassis_Zone2CanStep((uint32_t)(slot-(subslot%5U)*period)*portTICK_PERIOD_MS,subslot/5U);
+            g_can_task_stack_words=uxTaskGetStackHighWaterMark(NULL);
+        }else AppChassis_ControlStep();
+        subslot=(subslot+1U)%40U;
+        elapsed=xTaskGetTickCount()-started;
+        if(elapsed>g_control_max_ticks)g_control_max_ticks=elapsed;
+        if(elapsed>=period)g_control_overruns++;
+        g_control_cycles++;
 #else
         AppChassis_CanStep();
 #endif
+#if !APP_ZONE2_NAV_ENABLE
         g_can_task_stack_words = uxTaskGetStackHighWaterMark(NULL);
+#endif
 #if APP_ZONE2_NAV_ENABLE
         vTaskDelayUntil(&slot,period);
 #else
@@ -228,6 +243,9 @@ static volatile uint32_t s_zone2_radar_test_beep_ms;
 static void App_TestTaskA(void *argument)
 {
     TickType_t screen_start_tick = xTaskGetTickCount();
+#if APP_ZONE2_NAV_ENABLE
+    TickType_t imu_slot,slow_tick;
+#endif
 #if APP_ZONE2_RADAR_CALIBRATION_TEST
     uint32_t radar_test_announced = 0U;
 #endif
@@ -261,10 +279,25 @@ static void App_TestTaskA(void *argument)
 #endif
 #endif
     if (!APP_BASELINE40_ACTIVE && !APP_ZONE2_NAV_ENABLE) AppMotion_InitStage1Plan();
+#if APP_ZONE2_NAV_ENABLE
+    imu_slot=xTaskGetTickCount();
+    slow_tick=imu_slot-pdMS_TO_TICKS(10U);
+#endif
     while (1)
     {
         g_test_count_a++;
-        
+#if APP_ZONE2_NAV_ENABLE
+        /* HWT stays single-writer. Keep display/radar/health on their old cadence. */
+        HWT101_Update();
+#if APP_HEADING_SESSION_TEST || (APP_HWT_STATIC_TEST && !APP_HWT_TURN_TEST)
+        App_HeadingSourcePublish();
+#endif
+        if((TickType_t)(xTaskGetTickCount()-slow_tick)<pdMS_TO_TICKS(10U)){
+            vTaskDelayUntil(&imu_slot,pdMS_TO_TICKS(2U));
+            continue;
+        }
+        slow_tick=xTaskGetTickCount();
+#endif
         /* Ã¿100ºÁÃë¸üÐÂÏìÍ£×´Ì¬ */
 #if APP_ZONE2_RADAR_CALIBRATION_TEST
         if (g_zone2_radar_calibration_requested && s_zone2_radar_test_beep_ms && !radar_test_announced)
@@ -280,9 +313,11 @@ static void App_TestTaskA(void *argument)
 #endif
 #endif
         Buzzer_Update();
+#if !APP_ZONE2_NAV_ENABLE
         HWT101_Update();
         #if APP_HEADING_SESSION_TEST || (APP_HWT_STATIC_TEST && !APP_HWT_TURN_TEST)
         App_HeadingSourcePublish();
+        #endif
         #endif
         #if APP_HWT_STATIC_TEST && !APP_HWT_TURN_TEST
         App_HeadingLiveStep();
@@ -315,7 +350,12 @@ static void App_TestTaskA(void *argument)
         Safety_Report(SAFETY_TASK_APP);
         
         
+#if APP_ZONE2_NAV_ENABLE
+        imu_slot+=((xTaskGetTickCount()-imu_slot)/pdMS_TO_TICKS(2U))*pdMS_TO_TICKS(2U);
+        vTaskDelayUntil(&imu_slot,pdMS_TO_TICKS(2U));
+#else
         vTaskDelay(pdMS_TO_TICKS(10U));
+#endif
     }
 }
 

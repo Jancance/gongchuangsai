@@ -21,6 +21,152 @@ volatile uint32_t g_heading_source_rate_age_ms = 0U;
 volatile float g_heading_source_yaw_deg = 0.0f;
 volatile float g_heading_source_rate_dps = 0.0f;
 
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
+#include <math.h>
+extern volatile uint32_t g_vm_test_request;
+
+/* Stationary at power-on. Estimate only before start, never learn a turn. */
+typedef struct {
+    uint32_t first, last, rate_ms, angles, rates, errors;
+    float low, high, sum_rate, last_yaw, travel;
+    float sum_t, sum_y, sum_tt, sum_ty;
+} HwtWindow;
+static HwtWindow window;
+
+/* Accumulate one uninterrupted stationary interval. Publish only at a
+ * complete window boundary. Double sums avoid long idle rounding drift. */
+typedef struct {
+    uint32_t first, angles, rates;
+    double travel, sum_rate, sum_t, sum_y, sum_tt, sum_ty;
+} HwtFit;
+static HwtFit fit;
+static uint32_t origin_ms, started;
+static float origin_yaw, published_raw_yaw;
+volatile uint32_t g_hwt_bias_ready, g_hwt_bias_reject, g_hwt_bias_samples;
+volatile float g_hwt_rate_bias_dps, g_hwt_yaw_drift_dps;
+
+static void reject_window(uint32_t reason)
+{
+    window.angles=0U;
+    /* Movement discards the pending fit, not the last usable calibration.
+     * A stale/invalid source still requires fresh acquisition as before. */
+    if (reason!=2U && reason!=3U) g_hwt_bias_ready=0U;
+    g_hwt_bias_reject=reason;
+}
+
+static void collect_bias(const AppHeadingSource *s)
+{
+    HwtWindow *w=&window;
+    float rate=s->rate_dps, t, slope, mean, n;
+    if (g_vm_test_request || s->valid_mask!=3U ||
+        s->sample_ms-s->angle_ms>=HEADING_SOURCE_FRESH_MS ||
+        s->sample_ms-s->rate_ms>=HEADING_SOURCE_FRESH_MS) {
+        reject_window(1U);
+        return;
+    }
+    if (g_hwt_bias_ready && fabsf(rate-g_hwt_rate_bias_dps)>0.5f) {
+        reject_window(2U);
+        return;
+    }
+    if (w->angles && (s->angle_ms-w->last>=HEADING_SOURCE_FRESH_MS ||
+        s->rate_ms-w->rate_ms>=HEADING_SOURCE_FRESH_MS ||
+        w->errors!=g_hwt_checksum_errors)) reject_window(1U);
+    if (!w->angles) {
+        *w=(HwtWindow){0};
+        fit=(HwtFit){0};
+        fit.first=s->angle_ms;
+        fit.angles=fit.rates=1U;
+        fit.sum_rate=rate;
+        w->errors=g_hwt_checksum_errors;
+        w->first=w->last=s->angle_ms;
+        w->last_yaw=s->yaw_deg;
+        w->angles=w->rates=1U;
+        w->rate_ms=s->rate_ms;
+        w->low=w->high=w->sum_rate=rate;
+        return;
+    }
+    if (s->rate_ms!=w->rate_ms) {
+        w->rate_ms=s->rate_ms;
+        if (rate<w->low) w->low=rate;
+        if (rate>w->high) w->high=rate;
+        if (w->high-w->low>0.5f) {reject_window(2U);return;}
+        fit.sum_rate+=rate;
+        fit.rates++;
+        w->sum_rate+=rate;
+        w->rates++;
+    }
+    if (s->angle_ms==w->last) return;
+    w->last=s->angle_ms;
+    {
+        float delta=remainderf(s->yaw_deg-w->last_yaw,360.0f);
+        double seconds=(double)(w->last-fit.first)*0.001;
+        fit.travel+=delta;
+        fit.sum_t+=seconds;
+        fit.sum_y+=fit.travel;
+        fit.sum_tt+=seconds*seconds;
+        fit.sum_ty+=seconds*fit.travel;
+        fit.angles++;
+        w->travel+=delta;
+    }
+    w->last_yaw=s->yaw_deg;
+    t=(float)(w->last-w->first)*0.001f;
+    w->sum_t+=t; w->sum_tt+=t*t;
+    w->sum_y+=w->travel; w->sum_ty+=t*w->travel;
+    w->angles++;
+    if (w->last-w->first<1000U) return;
+    n=(float)w->angles;
+    slope=(n*w->sum_ty-w->sum_t*w->sum_y)/(n*w->sum_tt-w->sum_t*w->sum_t);
+    mean=w->sum_rate/(float)w->rates;
+    if (fabsf(slope-mean)>0.5f) {reject_window(3U);return;}
+    if (fit.angles!=w->angles) {
+        double count=(double)fit.angles;
+        slope=(float)((count*fit.sum_ty-fit.sum_t*fit.sum_y)/
+                      (count*fit.sum_tt-fit.sum_t*fit.sum_t));
+        mean=(float)(fit.sum_rate/(double)fit.rates);
+        if (fabsf(slope-mean)>0.5f) {reject_window(3U);return;}
+    }
+    if (!g_hwt_bias_ready) {
+        origin_ms=w->last;
+        origin_yaw=w->last_yaw;
+    }
+    g_hwt_bias_samples=fit.angles;
+    g_hwt_rate_bias_dps=mean;
+    g_hwt_yaw_drift_dps=slope;
+
+    /* Reuse the boundary in the next local check, count it once in fit. */
+    w->first=w->last;
+    w->angles=w->rates=1U;
+    w->low=w->high=w->sum_rate=rate;
+    w->travel=w->sum_t=w->sum_y=w->sum_tt=w->sum_ty=0.0f;
+    g_hwt_bias_reject=0U;
+    g_hwt_bias_ready=1U;
+}
+
+/* Caller holds the start critical section. Keep the sensor's raw data intact. */
+uint32_t App_HeadingStartZero(uint32_t now)
+{
+    if (!g_hwt_bias_ready || !s_heading_source.healthy ||
+        now-s_heading_source.angle_ms>=HEADING_SOURCE_FRESH_MS ||
+        now-s_heading_source.rate_ms>=HEADING_SOURCE_FRESH_MS) return 0U;
+    origin_yaw=published_raw_yaw;
+    origin_ms=s_heading_source.angle_ms;
+    s_heading_source.yaw_deg=0.0f;
+    started=1U;
+    return 1U;
+}
+
+static void correct_heading(AppHeadingSource *s)
+{
+    published_raw_yaw=s->yaw_deg;
+    if (!started) collect_bias(s);
+    if (!g_hwt_bias_ready) {s->healthy=0U;return;}
+    s->rate_dps-=g_hwt_rate_bias_dps;
+    if (s->valid_mask & 1U)
+        s->yaw_deg=remainderf(s->yaw_deg-origin_yaw-
+            g_hwt_yaw_drift_dps*((float)(s->angle_ms-origin_ms)*0.001f),360.0f);
+}
+#endif
+
 /* Safe for task readers, including callers already in a critical section. */
 uint32_t App_HeadingSourceRead(AppHeadingSource *snapshot)
 {
@@ -62,6 +208,9 @@ void App_HeadingSourcePublish(void)
         (g_hwt_version_state == 0U) && (g_hwt_version_request == 0U) &&
         (g_hwt_a7_request == 0U)) ? 1U : 0U;
     /* 序号只在完整发布时递增；读者不修改它，允许uint32回绕。 */
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
+    correct_heading(&value);
+#endif
     value.sequence = s_heading_source.sequence + 1U;
     s_heading_source = value;
     s_heading_source_ready = 1U;

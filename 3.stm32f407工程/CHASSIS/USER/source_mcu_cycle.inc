@@ -188,7 +188,7 @@ static uint32_t SC_ReadFields(const char *p,const char *end,uint32_t signed_fiel
 }
 static uint32_t SC_VisionFresh(uint32_t now,uint32_t rx,uint32_t age)
 {
- const uint32_t limit=g_source_cycle_state==2U?APP_ZONE2_SOURCE_XY_VISION_AGE_MS:SC_VISION_MAX_AGE_MS;
+ const uint32_t limit=g_source_cycle_state==2U?APP_ZONE2_XY_VISION_AGE_MS:SC_VISION_MAX_AGE_MS;
  return age<=limit && (uint32_t)(now-rx)<=limit-age;
 }
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
@@ -196,6 +196,7 @@ static uint32_t sc_side_retry_frame,sc_side_retry_start;
 #endif
 static void SC_Pose(void)
 {
+ sc_last_tx=(uint32_t)xTaskGetTickCount()-100U;
  if(++g_source_cycle_pose==0U)g_source_cycle_pose=1U;
  sc_valid=sc_frame=0U;
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY
@@ -222,20 +223,69 @@ static void SC_Fail(uint32_t why)
 }
 static uint32_t SC_ObservationValid(uint32_t now)
 {return sc_valid && sc_frame && SC_VisionFresh(now,sc_rx_tick,sc_frame_age);}
+#if APP_ZONE2_MISSION_ENABLE
+#include "v9.h"
+/* OP1/OP3/OX1: run pose seq valid cx cy tx ty forwardAxis rightAxis mode age.
+ * Coordinates are native millipixels. Axis 1/2 selects U/V, 3/4 negates U/V.
+ * Positive feedback in the image from a positive body move needs negative gain. */
+static float Pixel_Axis(uint32_t axis,float du,float dv)
+{
+ float e=(axis&1U)?du:dv;
+ return axis>2U?-e:e;
+}
+static int32_t Pixel_XYTolerance(uint32_t mode,uint32_t stage)
+{
+ if(mode==APP_ZONE2_ROUGH || mode==APP_ZONE2_STORAGE_BASE)
+  return stage==2U?APP_ZONE2_RING_FINE_XY_TOL_MPX:APP_ZONE2_RING_COARSE_XY_TOL_MPX;
+ return APP_ZONE2_XY_TOL_MPX;
+}
+static uint32_t Pixel_Decode(V9Speed *s,const uint32_t *f,uint32_t now,uint32_t mode,uint32_t stage)
+{
+ float x,y,k;
+ int32_t tolerance;
+ if(!f[2] || f[3]>1U || f[10]!=mode || f[11]>0x7fffffffU ||
+    f[4]>32000000U || f[5]>32000000U || f[6]>32000000U || f[7]>32000000U ||
+    f[8]<1U || f[8]>4U || f[9]<1U || f[9]>4U || !((f[8]^f[9])&1U))return 0U;
+ s->run=f[0];s->pose=f[1];s->seq=f[2];s->mode=mode;s->stage=stage;s->stamp=now-f[11];
+ s->cx=(int32_t)((f[4]+500U)/1000U);s->cy=(int32_t)((f[5]+500U)/1000U);
+ s->ex=(int32_t)f[4]-(int32_t)f[6];s->ey=(int32_t)f[5]-(int32_t)f[7];
+ s->hwt=1U;
+ if(!f[3] || f[11]>APP_ZONE2_XY_VISION_AGE_MS)return 1U;
+ tolerance=Pixel_XYTolerance(mode,stage);
+ /* P-only initial tuning. Exactly one update per accepted sequence. */
+ x=abs(s->ex)<=tolerance?0.0f:(float)s->ex*.001f;
+ y=abs(s->ey)<=tolerance?0.0f:(float)s->ey*.001f;
+ k=fminf(.68f,55.0f/fmaxf(1.0f,hypotf(x,y)));
+ s->vx=(int32_t)lroundf(1000.0f*k*Pixel_Axis(f[8],x,y));
+ s->vy=(int32_t)lroundf(-1000.0f*k*Pixel_Axis(f[9],x,y));
+ s->lock=(x==0 && y==0);s->valid=s->lock?1U:2U;
+ return 1U;
+}
+static void Pixel_Publish(V9Speed s,uint32_t now)
+{
+ taskENTER_CRITICAL();
+ v9_observation=s;v9_cancel=!s.valid;
+ taskEXIT_CRITICAL();
+ Pixel_Record(s.run,PX_RX,now);
+ if(s.valid)Pixel_Record(s.run,PX_VALID,now);
+}
+#endif
 static void SC_Line(uint32_t now)
 {
  unsigned long run,pose,seq,valid,norm,ready,left,right,down,age,color=0,delay0=0,delay1=0,delay2=0;long dx,dy;
  unsigned long gate0=0,stable0=0,stop0=0,angle0=0;
- uint32_t pixel_packet,pixel_milli=0U;
+ uint32_t pixel_packet,pixel_milli=0U,legacy;
+ uint32_t f[24]={0};
  int32_t edge_turn=0;
  int n=0,count;uint32_t crc,continuous,extended,heading;
  if(sc_used && sc_input[sc_used-1U]=='\r')sc_used--;
  sc_input[sc_used]='\0';
- pixel_packet=!strncmp(sc_input,"OA1,",4U)||!strncmp(sc_input,"OA3,",4U);
- extended=!strncmp(sc_input,"OC3,",4U)||!strncmp(sc_input,"OA3,",4U);
+ legacy=!strncmp(sc_input,"OA1,",4U)||!strncmp(sc_input,"OA3,",4U);
+ pixel_packet=!strncmp(sc_input,"OP1,",4U)||!strncmp(sc_input,"OP3,",4U);
+ extended=!strncmp(sc_input,"OA3,",4U)||!strncmp(sc_input,"OC3,",4U)||!strncmp(sc_input,"OP3,",4U);
  heading=!strncmp(sc_input,"OC4,",4U);
  continuous=extended || !strncmp(sc_input,"OC2,",4U);
- if(pixel_packet){
+ if(legacy){
   uint32_t f[21],size=extended?21U:13U;
   if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,0x30U,f,size)!=size){
    g_source_cycle_rx_bad++;return;
@@ -247,6 +297,19 @@ static void SC_Line(uint32_t now)
    stop0=f[18];angle0=f[19];
   }
   count=(int)size-1;n=(int)(sc_used-4U);
+ }else if(pixel_packet){
+  uint32_t size=extended?24U:12U;
+  if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,0U,f,size)!=size){
+   g_source_cycle_rx_bad++;return;
+  }
+  run=f[0];pose=f[1];seq=f[2];valid=f[3];dx=dy=0;norm=0U;
+  ready=left=right=down=0U;age=f[11];
+  if(extended){
+   ready=f[12];left=f[13];right=f[14];down=f[15];
+   color=f[16];delay0=f[17];delay1=f[18];delay2=f[19];gate0=f[20];stable0=f[21];
+   stop0=f[22];angle0=f[23];
+  }
+  count=extended?20:12;n=(int)(sc_used-4U);
  }else if(heading){
   uint32_t fields[13];
   if(sc_used<=8U || SC_ReadFields(sc_input+4,sc_input+sc_used-4U,
@@ -279,8 +342,22 @@ static void SC_Line(uint32_t now)
  if(run!=g_source_cycle_run || pose!=g_source_cycle_pose ||
    (g_source_cycle_state!=2U && (heading || g_source_cycle_state!=6U)) ||
    (sc_frame && (int32_t)((uint32_t)seq-sc_frame)<=0) || age>0x7fffffffUL)return;
- if(pixel_packet && g_source_cycle_state!=2U)return;
- if(sc_bound_batch && g_source_cycle_state==2U && !pixel_packet)return;
+ if((pixel_packet || legacy) && g_source_cycle_state!=2U)return;
+ if(sc_bound_batch && g_source_cycle_state==2U && !pixel_packet && !legacy)return;
+#if APP_ZONE2_MISSION_ENABLE
+ if(legacy){
+  V9Speed sample={0};
+  sample.run=run;sample.pose=pose;sample.seq=seq;sample.mode=1U;sample.stamp=now-age;
+  sample.legacy=1U;sample.valid=valid && age<=200U;sample.lock=sample.valid && norm<=10000U;
+  Pixel_Publish(sample,now);
+  valid=sample.valid;
+ }else if(pixel_packet){
+  V9Speed sample={0};
+  if(!sc_bound_batch || !Pixel_Decode(&sample,f,now,1U,0U)){g_source_cycle_rx_bad++;return;}
+  Pixel_Publish(sample,now);
+  pixel_milli=(uint32_t)fmaxf(fabsf((float)sample.ex),fabsf((float)sample.ey));
+ }
+#endif
  sc_pixel_milli=pixel_milli;
  sc_frame=(uint32_t)seq;sc_rx_tick=now;sc_frame_age=(uint32_t)age;
  sc_continuous=continuous;sc_valid=(uint32_t)valid;sc_target_ready=sc_continuous?(uint32_t)ready:0U;
@@ -414,8 +491,12 @@ static void SC_Service(uint32_t now)
    if(sc_stream_started && g_source_align_command_seq!=sc_step_sequence){
     sc_stream_started=0U;SC_Pose();return;
    }
-   if(!SC_ObservationValid(now))return;
-   if(g_source_cycle_error_milli_mm<=10000U){
+   if(Pixel_TimeoutRelease(g_source_cycle_run)){
+    sc_stream_started=0U;sc_target_ready=0U;g_source_cycle_state=5U;goto wheel_hold;
+   }
+   if(!SC_ObservationValid(now) || (v9_observation.legacy && now-sc_rx_tick+sc_frame_age>200U))return;
+   if((v9_observation.legacy ? g_source_cycle_error_milli_mm<=10000U :
+       sc_pixel_milli<=Pixel_XYTolerance(1U,0U)) && V9_HwtReady()){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
@@ -423,6 +504,7 @@ static void SC_Service(uint32_t now)
      sc_stream_started=0U;
     }
     /* Keep this one accepted frame through wheel hold and asynchronous sound. */
+    Pixel_Record(g_source_cycle_run,PX_LOCK,now);
     g_source_cycle_state=5U;
     if(g_chassis_auto_active)return;
     goto wheel_hold;
@@ -466,7 +548,7 @@ wheel_hold:
   if(!sc_beep_started){Buzzer_StartTimed(2U,80U,80U);sc_beep_started=1U;
    g_source_cycle_beeps=2U;g_source_cycle_beep_started=now;}
   g_source_cycle_state=6U;
-  /* A combined OC3 is also the first stopped pickup observation. */
+  /* A combined OP3 is also the first stopped pickup observation. */
   now=(uint32_t)xTaskGetTickCount();
   if(!sc_bound_batch || g_source_cycle_item || !sc_target_ready || !SC_FirstGateValid(now)){
    SC_Pose();return;
@@ -527,6 +609,9 @@ wheel_hold:
 #endif
     g_source_cycle_rejected++;g_source_cycle_state=6U;SC_Pose();return;
    }
+#if APP_ZONE2_MISSION_ENABLE
+  if(sc_bound_batch)Pixel_Record(g_source_cycle_run,PX_ARM,now);
+#endif
    if(g_low_state==1U){g_source_cycle_pick_beep_pending++;SC_PickBeep(now);}
    g_source_cycle_start_lag_ms=(uint32_t)xTaskGetTickCount()-g_source_cycle_due_tick;return;
   }

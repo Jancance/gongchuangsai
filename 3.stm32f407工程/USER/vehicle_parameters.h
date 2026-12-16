@@ -256,8 +256,8 @@ static const float vehicle_station_extension_mm[8][3]={
 #define VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG {220.7733948f,180.0f,141.7386353f}
 #define VEHICLE_STAGE3_STANDALONE_RING_X_MM {6.7747145f,0.0f,5.1800671f}
 #define VEHICLE_STAGE3_STANDALONE_PLACE_PULSES {63200.0f,63200.0f,63200.0f}
-/* Keep the two automatic storage stations on their previously taught geometry. */
-#define VEHICLE_STAGE3_STORAGE_OBSERVE_DEG 180.55f
+/* Share the rough observation angle. Keep taught storage placement angles. */
+#define VEHICLE_STAGE3_STORAGE_OBSERVE_DEG VEHICLE_STAGE3_STANDALONE_OBSERVE_DEG
 #define VEHICLE_STAGE3_STORAGE_RING_YAW_DEG {221.3233948f,180.55f,142.2886353f}
 #define VEHICLE_STAGE3_STORAGE_PLACE_PULSES {64500.019f,65495.0156f,65375.0156f}
 #define VEHICLE_STAGE3_STACK_HEIGHT_MM 60.0f
@@ -275,8 +275,8 @@ static const float vehicle_station_extension_mm[8][3]={
 #define STARTUP_GROUP_GRIPPER_ANGLE_DEG STARTUP_GRIPPER_ANGLE_DEG
 #define STARTUP_GROUP_CARRIER_ANGLE_DEG 0.0f
 #define STARTUP_GROUP_SERVO_SETTLE_MS 1500U /* PWM后等待，不冒充实物到位反馈。 */
-#define VEHICLE_EXTENSION_HOLD_CONFIRM_SAMPLES 3U
-#define VEHICLE_EXTENSION_HOLD_TIMEOUT_MS 2000U
+#define VEHICLE_EXTENSION_HOLD_CONFIRM_SAMPLES 1U
+#define VEHICLE_EXTENSION_HOLD_TIMEOUT_MS 3500U
 #define VEHICLE_EXTENSION_HOLD_POSITION_TOL_DEG 3.0f /* 2.0deg=0.55mm低于回零重复性 */
 #define VEHICLE_EXTENSION_HOME_DIRECTION 1U
 #define VEHICLE_EXTENSION_HOME_RPM 30U
@@ -287,6 +287,7 @@ static const float vehicle_station_extension_mm[8][3]={
 #define SOURCE_LIFT_PULSES_PER_MM 400.0f /* 原1600/4，虚拟脉冲/mm */
 /* User 2026-11-21: lift moving path corridor only; final arrival/EXT stay unchanged. */
 #define SOURCE_LIFT_MOVING_CORRIDOR_MM 2.0f
+#define SOURCE_RETURN_START_DOWN_MM 10.0f /* Relative to the measured Z origin of a loaded source return. */
 #define SOURCE_LIFT_MOVING_CORRIDOR_DEG (SOURCE_LIFT_MOVING_CORRIDOR_MM * SOURCE_LIFT_PULSES_PER_MM * 360.0f / 3200.0f)
 #define SOURCE_PICK_LIFT_OVERSHOOT_MM 10.0f
 #define SOURCE_PICK_LIFT_OVERSHOOT_DEG (SOURCE_PICK_LIFT_OVERSHOOT_MM * SOURCE_LIFT_PULSES_PER_MM * 360.0f / 3200.0f)
@@ -318,7 +319,7 @@ static const float vehicle_station_extension_mm[8][3]={
 /* Last wheel slot is batch due + 60 ms; CAN enforces each receipt deadline. */
 #define SOURCE_DEPARTURE_WHEEL_ACK_MS 80U
 #define SOURCE_DEPARTURE_COMMIT_MS 1600U /* Total phase 8 budget before station commit. */
-#define SOURCE_FIRST_PICK_STABLE_MS 500U /* First source target only; Pi must match this value. */
+#define SOURCE_FIRST_PICK_STABLE_MS 100U /* First source target only; Pi must match this value. */
 #define SOURCE_LAST_RELEASE_DWELL_MS 100U
 #define SOURCE_RELEASE_DWELL_MS 200U /* 松爪脉冲生效后计时，用户指定 */
 #define SOURCE_OBSERVE_PULSES 600U /* 回到原框选的顶部1.5mm退出位 */

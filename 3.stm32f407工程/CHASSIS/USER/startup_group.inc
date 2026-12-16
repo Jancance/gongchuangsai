@@ -55,8 +55,25 @@ static void StartupGroup_GuardSnapshot(uint32_t branch,uint32_t a,uint32_t b,uin
  }
  taskEXIT_CRITICAL();
 }
-static void StartupGroup_Fail(uint32_t cause)
+volatile uint32_t g_startup_first_detail[12];
+static void StartupGroup_FailAt(uint32_t cause,uint32_t line)
 {
+    taskENTER_CRITICAL();
+    if(!g_startup_first_detail[0]){
+        g_startup_first_detail[1]=line;
+        g_startup_first_detail[2]=(uint32_t)xTaskGetTickCount();
+        g_startup_first_detail[3]=g_startup_axes_state;
+        g_startup_first_detail[4]=g_group_extension_state;
+        g_startup_first_detail[5]=g_group_extension_cause;
+        g_startup_first_detail[6]=g_lift_ruler_cause;
+        g_startup_first_detail[7]=g_lift_ruler_rejected;
+        g_startup_first_detail[8]=g_lift_ruler_controller.state;
+        g_startup_first_detail[9]=g_eh_first_reason;
+        g_startup_first_detail[10]=g_extension_home_result;
+        g_startup_first_detail[11]=g_dm_jog_first_fault;
+        g_startup_first_detail[0]=cause;
+    }
+    taskEXIT_CRITICAL();
     if(g_startup_axes_state!=5U && g_startup_axes_state!=6U){
         if(!g_startup_group_fault[0]){
             g_startup_group_fault[1]=(uint32_t)xTaskGetTickCount();g_startup_group_fault[2]=g_dm_jog_state;
@@ -74,6 +91,7 @@ static void StartupGroup_Fail(uint32_t cause)
     g_startup_axes_vm_request=0U;
 #endif
 }
+#define StartupGroup_Fail(cause) StartupGroup_FailAt((cause),__LINE__)
 uint32_t StartupAxes_Holding(void)
 {return g_startup_axes_state==4U && g_startup_axes_vm_request==1U;}
 uint32_t StartupAxes_NormalStopHold(void)

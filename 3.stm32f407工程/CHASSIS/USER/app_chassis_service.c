@@ -173,6 +173,14 @@ void AppChassis_CanStep(void)
 }
 
 #if APP_ZONE2_NAV_ENABLE
+/* Fast subslots never advance motor slots, odometry or mechanical scripts. */
+void AppChassis_ControlStep(void)
+{
+    AppZone2_Step();
+#if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY
+    if(g_chassis_auto_active)RegionDispatch_AlignmentService();
+#endif
+}
 void AppChassis_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
 {
 #if APP_ZONE2_MISSION_ENABLE && !APP_MOTOR_OFFLINE_ONLY && !APP_ZONE2_CHASSIS_ONLY

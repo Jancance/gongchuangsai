@@ -199,8 +199,6 @@ static uint32_t VSP_StorageExitHeightReady(uint32_t now)
 {
  const VSP_Axis *z=&vsp_axis[1];
  uint32_t scale=g_lift_ruler_controller.top_scale;
- if(!vsp_group.command.storage_return && VSP_TimedMotion(&vsp_group))
-  return VSP_MotionDue(SPF_EXT,now) && VSP_MotionDue(SPF_LIFT,now);
  if(!vsp_owned || vsp_group.command.kind!=SPF_CMD_STAGE3_STORAGE_EXIT ||
     vsp_group.state==4U || !vsp_storage_exit_sequence ||
     vsp_group.command.sequence!=vsp_storage_exit_sequence ||
@@ -214,8 +212,9 @@ static uint32_t VSP_StorageExitHeightReady(uint32_t now)
   const float divisor=vsp_group.command.item==2U?2.0f:3.0f;
   return initial>0.0f && remaining>=-SOURCE_TOP_TOLERANCE_DEG && divisor*remaining<=initial;
  }
- if(!(vsp_group.done&SPF_EXT))return 0U;
- return fabsf(z->current-z->goal)<=5.0f*SOURCE_LIFT_PULSES_PER_MM*360.0f/3200.0f;
+ /* Stack: actual upward travel from the start of this return, independent of X. */
+ return (z->before-z->current)*VEHICLE_LIFT_DOWN_SIGN>=
+        40.0f*SOURCE_LIFT_PULSES_PER_MM*360.0f/3200.0f;
 }
 static uint32_t S3_TouchdownAllowed(void);
 static uint32_t VSP_TouchdownDelta(float delta,float down_sign,uint32_t scale)
@@ -228,11 +227,15 @@ static uint32_t VSP_TouchdownDelta(float delta,float down_sign,uint32_t scale)
 }
 /* Only the validated automatic pickup-to-carrier transfer. The next
  * position and status are still read live before the owner starts it. */
-static uint32_t VSP_SourceReturn(const SPF_Command *c)
+static uint32_t VSP_SourceReturnProfile(const SPF_Command *c)
 {
- return c==&vsp_group.command && Low_Busy() && c->kind==SPF_CMD_TRANSFER &&
+ return c->kind==SPF_CMD_TRANSFER &&
   c->lift_limit_pulses==SPF_SOURCE_TASK_MAX_LIFT_PULSES && c->carrier_yaw_arrival &&
   c->goal.lift_pulses==(float)SOURCE_RETURN_PULSES && c->goal.extension_mm==0.0f;
+}
+static uint32_t VSP_SourceReturn(const SPF_Command *c)
+{
+ return c==&vsp_group.command && Low_Busy() && VSP_SourceReturnProfile(c);
 }
 static uint32_t VSP_Prepare(void *context,uint32_t bit,const SPF_Command *c)
 {
@@ -419,6 +422,14 @@ static float VSP_AxisCorridor(const VSP_Axis *a)
 static uint32_t VSP_PositionWindow(const SPF_Group *g,const VSP_Axis *a,uint32_t bit,float corridor)
 {
  float lo=fminf(a->before,a->goal)-corridor,hi=fmaxf(a->before,a->goal)+corridor;
+ /* The active poll and released-axis watcher both carry this command.
+  * Only extend the downward side at the origin of an upward source return. */
+ if(bit==SPF_LIFT && VSP_SourceReturnProfile(&g->command) &&
+    (a->before-a->goal)*VEHICLE_LIFT_DOWN_SIGN>0.0f){
+  const float allowance=SOURCE_RETURN_START_DOWN_MM*SOURCE_LIFT_PULSES_PER_MM*360.0f/3200.0f;
+  if(VEHICLE_LIFT_DOWN_SIGN>0.0f)hi=a->before+allowance;
+  else lo=a->before-allowance;
+ }
  /* Only the deep endpoint of the automatic source pickup gets extra travel. */
  if(bit==SPF_LIFT && VSP_PickZAcceptHeight(g) && VSP_ZDescending(a)){
   if(VEHICLE_LIFT_DOWN_SIGN>0.0f)hi=a->goal+SOURCE_PICK_LIFT_OVERSHOOT_DEG;
@@ -450,6 +461,7 @@ static uint32_t VSP_StartQueuedPick(uint32_t bit,VSP_Axis *a,uint8_t address)
   if(g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER && g->command.axes_mask==(SPF_DM|SPF_EXT) &&
      (r!=1U || (s_rx.Data[1]!=2U && s_rx.Data[1]!=0x9fU)))return 0U;
   if((g->command.kind==SPF_CMD_STAGE3_LOADED_RETURN || g->command.kind==SPF_CMD_STAGE3_CARRY_PLACE ||
+      g->command.kind==SPF_CMD_STAGE3_STORAGE_EXIT ||
       (g->command.kind==SPF_CMD_STAGE3_FAST_TRANSFER && g->delayed_mask==SPF_DM)) && r==1U &&
      s_rx.Data[1]!=2U && s_rx.Data[1]!=0x9fU)return 0U;
  }else if(r!=1U || (s_rx.Data[1]!=2U && s_rx.Data[1]!=0x9fU))return 0U;
@@ -1266,7 +1278,8 @@ uint32_t VehicleArm_SourceParallelCanAllowed(uint8_t address,const uint8_t *q,ui
    (g->state==1U && g->started==g->command.axes_mask) ||
    ((vsp_group.state==2U || (vsp_group.state==1U &&
      (vsp_group.command.kind==SPF_CMD_STAGE3_LOADED_RETURN ||
-      vsp_group.command.kind==SPF_CMD_STAGE3_FAST_TRANSFER))) &&
+      vsp_group.command.kind==SPF_CMD_STAGE3_FAST_TRANSFER ||
+      (vsp_group.command.kind==SPF_CMD_STAGE3_STORAGE_EXIT && !vsp_group.command.storage_return)))) &&
     vsp_group.delayed_mask==SPF_DM && vsp_group.started==(SPF_EXT|SPF_LIFT))) && n==3U &&
   q[0]==0xffU && q[1]==0x66U && q[2]==0x6bU;
  if(address!=5U && address!=6U)return 0U;

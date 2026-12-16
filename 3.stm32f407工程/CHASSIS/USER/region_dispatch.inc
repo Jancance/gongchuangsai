@@ -205,6 +205,8 @@ static void RM_Start(uint32_t now)
   g_stage3_test_first_item=0U;g_stage3_test_count=3U;
   g_stage3_task_run=rm_task.run_id;g_stage3_task_batch=rm_task.batch_id;
   g_stage3_run=rm_task.run_id-1U;g_stage3_request=1U;
+  /* Announce the incoming ticket while the arm moves. No state-2 data admitted. */
+  S3_Pose();
  }
  rm_bound=1U;
 #if APP_ZONE2_MISSION_ENABLE
@@ -282,7 +284,7 @@ static void RegionDispatch_Service(uint32_t now)
  }
 #if APP_ZONE2_MISSION_ENABLE
  if(rm_status==REGION_MODULE_BUSY && rm_bound==1U && rm_task.module!=REGION_MODULE_SOURCE &&
-    g_stage3_state==7U && g_stage3_align_done && g_stage3_config_ready && g_low_wheel_hold_ready &&
+    g_stage3_state==7U && (g_stage3_align_done || g_stage3_timeout_release) && g_stage3_config_ready && g_low_wheel_hold_ready &&
     it_at_top() && !g_stage3_request && !g_it_request && !SourceBodyStep_WheelWindow())
    g_stage3_request=2U;
 #endif
@@ -328,7 +330,10 @@ static void RegionDispatch_Service(uint32_t now)
 static uint32_t RegionDispatch_SharedByte(uint8_t b,uint32_t now,uint32_t binary_active)
 {return g_region_dispatch_area==3U?Stage3_SharedByte(b,now,binary_active):SourceCycle_SharedByte(b,now,binary_active);}
 static void RegionDispatch_Telemetry(uint32_t now)
-{if(g_region_dispatch_area==3U)Stage3_Telemetry(now);else SourceCycle_Telemetry(now);}
+{
+ if(g_region_dispatch_area==3U)Stage3_Telemetry(now);
+ else SourceCycle_Telemetry(now);
+}
 
 #if APP_ZONE2_MISSION_ENABLE
 /* 真实导航停车后推进原有姿态票据，使停车前图像失效；

@@ -11,6 +11,8 @@ typedef struct
 /* One consistent snapshot; return value is publication readiness, not motion permission. */
 uint32_t App_HeadingSourceRead(AppHeadingSource *snapshot);
 void App_HeadingSourcePublish(void);
+uint32_t App_HeadingStartZero(uint32_t now);
+extern volatile uint32_t g_hwt_bias_ready;
 void App_HeadingSourceObserve(void);
 
 static __inline uint32_t App_HeadingFrameAge(const AppHeadingSource *s,uint32_t now,uint32_t bit)

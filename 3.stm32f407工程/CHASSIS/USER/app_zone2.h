@@ -3,7 +3,12 @@
 
 #include <stdint.h>
 
-#define APP_ZONE2_SOURCE_XY_VISION_AGE_MS 200U
+#define APP_ZONE2_XY_VISION_AGE_MS 500U
+#define APP_ZONE2_XY_TOL_MPX 10000
+/* OX2 full-field phase 0/1 uses 640x360 from 1920x1080. ROI phase 2 uses
+ * 160x160 from a 480x480 crop. Both map detector pixels back to native space. */
+#define APP_ZONE2_RING_COARSE_XY_TOL_MPX 15000
+#define APP_ZONE2_RING_FINE_XY_TOL_MPX 10000
 
 /* Key task latches one run request. The CAN task owns the navigation runtime. */
 void AppZone2_RequestStart(void);

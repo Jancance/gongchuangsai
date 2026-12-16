@@ -21,6 +21,7 @@ volatile uint32_t g_stage3_manual_x;
 volatile uint32_t g_extension_hold_enable_count=0U,g_extension_hold_samples=0U;
 volatile uint32_t g_extension_hold_confirmed=0U,g_extension_hold_ready_tick=0U,g_extension_hold_delta_mdeg=0U;
 static uint32_t eh_hold_begin;
+volatile uint32_t g_eh_first_detail[10];
 static float eh_position_units_per_deg=10.0f;
 static float eh_hold_position;
 static uint32_t eh_last,eh_started,eh_stop_pending;
@@ -91,6 +92,16 @@ static void eh_fail(uint32_t reason)
         g_eh_first_tick=(uint32_t)xTaskGetTickCount();g_eh_first_service_gap=g_eh_first_tick-eh_last;
 #if !APP_MOTOR_OFFLINE_ONLY
         g_eh_first_step=eh_phase;
+        g_eh_first_detail[0]=g_startup_axes_state;
+        g_eh_first_detail[1]=(g_startup_axes_state==3U && eh_phase>=3U)?g_eh_first_tick-eh_hold_begin:0U;
+        g_eh_first_detail[2]=g_extension_hold_enable_count;
+        g_eh_first_detail[3]=g_extension_hold_samples;
+        g_eh_first_detail[4]=g_extension_hold_delta_mdeg;
+        g_eh_first_detail[5]=g_eh_speed_rpm;
+        g_eh_first_detail[6]=g_eh_speed_sign;
+        g_eh_first_detail[7]=g_extension_home_flags;
+        g_eh_first_detail[8]=g_extension_hold_confirmed;
+        g_eh_first_detail[9]=g_x_home_count;
 #endif
         g_eh_first_phase=g_extension_home_state;g_eh_first_reason=reason;
     }
@@ -247,7 +258,7 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
             if(eh_reply.Data[1]&0x0cU){eh_fail(5U);return;}eh_phase=4U;return;
         case 4U:
             if(!eh_query(0x35,5U)){eh_fail(4U);return;}
-            /* 交接允许在既有2秒截止内等待精确零速，不提前放行或使能。 */
+            /* 交接允许在配置的截止时间内等待精确零速，不提前放行或使能。 */
             if(eh_reply.Data[2] || eh_reply.Data[3])return;eh_phase=5U;return;
         case 5U:
             if(!eh_control(stop,4U)){eh_fail(4U);return;}eh_phase=6U;return;
@@ -327,7 +338,7 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         /* Immutable for this homing cycle; hold/rebound samples must not rebase travel. */
         eh_hold_position=g_startup_extension_current_deg;g_startup_extension_target_deg=eh_hold_position;
         eh_hold_begin=now;eh_phase=3U;g_extension_home_state=9U;
-        /* Not ready until STOP, one enable and three fresh readback bundles. */
+        /* Not ready until STOP, one enable and the configured count of valid readbacks. */
     }
 #else
     (void)platform_ready;(void)can_guard_ready;
