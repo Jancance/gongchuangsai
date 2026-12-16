@@ -2348,6 +2348,34 @@ uint32_t Pixel_TimeoutRelease(uint32_t ticket)
  pixel_trace->release_ms=now_ms();pixel_trace->result=2U;
  return 1U;
 }
+/* V11.1.9: source-station vision timeout release only. Recompute heading_ready
+ * from the same station's fresh, healthy measured heading; never force 1. */
+static void source_timeout_heading_ready(const AppHeadingSource *heading,
+    uint32_t observed,uint32_t now)
+{
+    uint32_t source_timeout;
+    float yaw_error;
+    taskENTER_CRITICAL();
+    source_timeout=g_zone2_phase==ZONE2_STATION_WAIT && !s_station_incoming &&
+        s_mission.station.kind==APP_ZONE2_SOURCE && pixel_trace->result==2U &&
+        pixel_trace->ticket==s_mission.station.ticket;
+    taskEXIT_CRITICAL();
+    if(!source_timeout)return;
+    if(!observed || !heading || !heading->healthy ||
+       fabsf(heading->rate_dps)>360.0f ||
+       App_HeadingFrameAge(heading,now,1U)>=ODOM_YAW_MAX_AGE_MS ||
+       App_HeadingFrameAge(heading,now,2U)>=ODOM_YAW_MAX_AGE_MS){
+        s_station_body.heading_ready=0U;
+        return;
+    }
+    if(!v9_observation.legacy){
+        s_station_body.heading_ready=fabsf(RingHeadingError(s_live_map_heading_deg))<=1.0f;
+    }else{
+        yaw_error=remainderf(s_station_body.nominal_yaw-s_live_map_heading_deg,360.0f);
+        s_station_body.heading_ready=fabsf(yaw_error)<=SOURCE_YAW_READY_DEG;
+    }
+}
+
 static void station_body_service(const ChassisZone2CanStatus *can,const FusionObservation *pose,
     const AppHeadingSource *heading,uint32_t observed,uint32_t now)
 {
@@ -2363,6 +2391,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
     const uint16_t xy_limit=limit,xy_accel=accel;
     const int32_t xy_delta=delta;
 
+    source_timeout_heading_ready(heading,observed,now);
     if(observed)station_history(pose,now);
     if(!s_station_incoming && !pixel_trace->result){
         const float e=v9_observation.legacy?remainderf(s_station_body.nominal_yaw-s_live_map_heading_deg,360.0f):RingHeadingError(s_live_map_heading_deg);

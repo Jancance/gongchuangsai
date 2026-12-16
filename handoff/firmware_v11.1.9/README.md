@@ -1,0 +1,7 @@
+## 2026-12-16 V11.1.9 原料区视觉超时降级后航向就绪重算（E）
+
+基于 V11.1.8，仅修正原料区（APP_ZONE2_SOURCE）视觉 5 秒超时降级放行后 `heading_ready` 不再更新的问题。烧录工程 `handoff/firmware_v11.1.9/3.stm32f407工程/gongxun-f407.uvprojx`，实车选 Vehicle_Integrated；香橙派沿用 V11.1.6 原现场。未推送 GitHub、未烧录、未实车验证。
+
+相比 V11.1.8，仅 `3.stm32f407工程/CHASSIS/USER/app_zone2.c` 改变：新增 `source_timeout_heading_ready()` 并在 `station_body_service()` 开头每周期调用。仅在 `ZONE2_STATION_WAIT`、非 incoming、工位 kind 为 `APP_ZONE2_SOURCE`、`pixel_trace->result==2` 且票据与当前工位一致时生效；用 `observed` 有效且新鲜的实测航向（`healthy`、角/角速度帧龄 `< ODOM_YAW_MAX_AGE_MS`、`|rate|<=360°/s`）重算：非 legacy 用 `RingHeadingError` 绝对值 `<=1°`；legacy 用 `remainderf(nominal_yaw - s_live_map_heading_deg,360)` 绝对值 `<= SOURCE_YAW_READY_DEG (2°)`。航向无效或过期时清零，不直接置 1、不伪造视觉锁定。5 秒超时、1600 ms 离站预算、停稳/净空/Low_DepartureClear/松爪等待/底盘忙/工位票据等其余检查均未改。放行后每周期持续重算，角度变化超差会重新变 0，回到容差内可恢复（在 1600 ms 预算内）。
+
+验证：`preflight_fault18.m` 经本机 MATLAB R2020a 运行通过（`preflight_fault18.log`），覆盖旧故障 18 回放（0.467°/0.510°，旧路径标志为 0 超时，候选在预算内成立）、±1° 与 legacy ±2° 边界、越差、过期/无效/未观测、跨工位旧标志、其他工位、正常视觉锁定（result=1 不改写）及放行后角度漂移重新确认。Keil 两目标重建均 0 错误 0 警告（`build-Vehicle_Integrated.log`、`build-Vehicle_Offline.log`）。发布产物与 SHA256 见 `SHA256.txt`：Vehicle_Integrated-v11.1.9.bin 321216 字节 `0682cb7a0f53edc6419bef691eedaae50c16e364bc936fea6928726e470adbac`；Vehicle_Offline-v11.1.9.bin 136780 字节 `9ec4e3d4d38933708afbdf5f813181d575029ad7b14d812a6a45fef285e4c59d`。根目录 `3.stm32f407工程` 已同步相同源码并重建，加载镜像与发布 BIN 一致。待用户自行烧录后只读监视核验原料区第 3 件离站、首批轮命令应答、粗加工回取、回升净空及全程 8/8；物理抓稳/落位由现场确认。已核 R RUN-01、PWR-01；E FIELD-08、LOC-07、VIS-10、VIS-15、CAL-02；Q OBS-03、QR-04 待技术答疑确认。
