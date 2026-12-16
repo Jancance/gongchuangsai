@@ -548,6 +548,9 @@ int main(void)
     HWT101_Init();
     g_watchdog_init_result = Watchdog_Init();
     configASSERT(g_watchdog_init_result == 1U);
+#if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
+    App_HeadingSourceBootInit();
+#endif
     
     /* 每个任务栈为256个字，即1024字节 */
     /* 编译常量选择任务，只创建一方；关闭测试即可恢复业务。 */

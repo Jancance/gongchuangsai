@@ -153,7 +153,8 @@ static uint8_t s_radar_configured,s_radar_stow_requested;
 #endif
 volatile uint32_t g_boot_main_init_done=0U,g_boot_app_init_done=0U,g_boot_app_selftests_skipped=0U;
 #if APP_ZONE2_MISSION_ENABLE && APP_ZONE2_NAV_MOTION_ENABLE
-volatile uint32_t g_boot_hwt_cal_state=0U; /* 0 wait, 1 calibrating, 2 bias ready, 4 platform fault */
+volatile uint32_t g_boot_hwt_cal_state=0U; /* 0 wait, 1 calibrating, 2 calibrated/ready, 4 platform fault */
+static uint32_t s_boot_hwt_module_cal_done;
 #endif
 static uint32_t s_boot_last_tx,s_boot_sequence,s_boot_last_sequence,s_boot_beeped;
 static uint32_t s_boot_ready_zone,s_boot_zone_epoch;
@@ -227,13 +228,40 @@ uint32_t BootReady_SharedByte(uint8_t byte,uint32_t now,uint32_t binary_active)
 static uint32_t BootReady_HwtCalibrationStep(uint32_t selected)
 {
     if(g_boot_hwt_cal_state==4U)return 0U;
-    if(g_boot_hwt_cal_state==0U && (g_safety_fault || g_rtos_fault ||
-       g_can_ctrl_fault_latched || g_can_test_result>1U || g_vm_test_request)) {
-        g_boot_hwt_cal_state=4U;
-        return 0U;
+    if(g_boot_hwt_cal_state==2U)
+        return (selected==1U || selected==2U) && g_safety_ready && g_can_test_result==1U &&
+            !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;
+    if(g_boot_hwt_cal_state==0U) {
+        if(g_safety_fault || g_rtos_fault || g_can_ctrl_fault_latched ||
+           g_can_test_result>1U || g_vm_test_request) {
+            g_boot_hwt_cal_state=4U;
+            return 0U;
+        }
+        if(App_HeadingSourceCalibrationReused()) {
+            /* Warm reset: reuse cold-boot calibration, no 0x48 and no stillness wait. */
+            s_boot_hwt_module_cal_done=1U;
+            g_boot_hwt_cal_state=1U;
+        } else {
+            /* Cold power-on: start HWT101 0x48 auto zero-bias before ready. */
+            if(xTaskGetTickCount()<pdMS_TO_TICKS(500U))return 0U;
+            if(!g_safety_ready || g_can_test_result!=1U || g_hwt_valid_mask!=3U ||
+               g_hwt_angle_age_ms>60U || g_hwt_rate_age_ms>60U ||
+               g_hwt_version_state!=0U)return 0U;
+            g_hwt_cal_request=3U;
+            g_boot_hwt_cal_state=1U;
+            return 0U;
+        }
     }
-    if(g_boot_hwt_cal_state!=2U) {
-        g_boot_hwt_cal_state=1U;
+    if(g_boot_hwt_cal_state==1U) {
+        if(!s_boot_hwt_module_cal_done) {
+            if(g_hwt_cal_result==1U && g_hwt_cal_state==8U && g_hwt_cal_mode==2U &&
+               g_hwt_cal_start_tx_result==1U && g_hwt_cal_end_tx_result==1U) {
+                s_boot_hwt_module_cal_done=1U;
+            } else if(g_hwt_cal_result==2U || g_hwt_cal_result==9U || g_hwt_cal_state==9U) {
+                /* Keep original fallback: terminal failure must not hang startup. */
+                s_boot_hwt_module_cal_done=1U;
+            } else return 0U;
+        }
         if(!g_hwt_bias_ready || g_hwt_version_result!=1U)return 0U;
         g_boot_hwt_cal_state=2U;
     }

@@ -1,5 +1,6 @@
 #include "heading_source.h"
 #include "app_config.h"
+#include "stm32f4xx.h"
 #include "chassis_odometry.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -45,6 +46,75 @@ static float origin_yaw, published_raw_yaw;
 volatile uint32_t g_hwt_bias_ready, g_hwt_bias_reject, g_hwt_bias_samples;
 volatile float g_hwt_rate_bias_dps, g_hwt_yaw_drift_dps;
 
+extern volatile uint32_t g_reset_flags;
+#define HEADING_BKP_MAGIC 0x48575431U
+#define HEADING_BKP_VERSION 1U
+static uint32_t s_bias_locked, s_calibration_reused;
+
+static uint32_t heading_float_bits(float value)
+{
+    union { float f; uint32_t u; } v;
+    v.f=value; return v.u;
+}
+static float heading_bits_float(uint32_t value)
+{
+    union { float f; uint32_t u; } v;
+    v.u=value; return v.f;
+}
+static uint32_t heading_backup_checksum(uint32_t rate,uint32_t drift)
+{
+    return HEADING_BKP_MAGIC^rate^drift^0xA5A55A5AU;
+}
+static void heading_backup_enable(void)
+{
+    RCC->APB1ENR|=RCC_APB1ENR_PWREN; (void)RCC->APB1ENR;
+    PWR->CR|=PWR_CR_DBP; (void)PWR->CR;
+}
+static void heading_save_calibration(float rate,float drift)
+{
+    uint32_t r=heading_float_bits(rate),d=heading_float_bits(drift);
+    uint32_t checksum=heading_backup_checksum(r,d);
+    taskENTER_CRITICAL();
+    heading_backup_enable();
+    RTC->BKP1R=r; RTC->BKP2R=d; RTC->BKP3R=checksum; RTC->BKP4R=HEADING_BKP_VERSION;
+    __DMB();
+    RTC->BKP0R=HEADING_BKP_MAGIC;
+    __DSB();
+    taskEXIT_CRITICAL();
+}
+static uint32_t heading_load_calibration(float *rate,float *drift)
+{
+    uint32_t magic,version,r,d,checksum;
+    float rb,db;
+    heading_backup_enable();
+    magic=RTC->BKP0R; version=RTC->BKP4R; r=RTC->BKP1R; d=RTC->BKP2R; checksum=RTC->BKP3R;
+    if(magic!=HEADING_BKP_MAGIC || version!=HEADING_BKP_VERSION ||
+       checksum!=heading_backup_checksum(r,d)) return 0U;
+    rb=heading_bits_float(r); db=heading_bits_float(d);
+    if(!(rb>=-180.0f && rb<=180.0f) || !(db>=-180.0f && db<=180.0f)) return 0U;
+    *rate=rb; *drift=db; return 1U;
+}
+void App_HeadingSourceBootInit(void)
+{
+    float rate=0.0f,drift=0.0f;
+    uint32_t cold=((g_reset_flags&(RCC_CSR_PORRSTF|RCC_CSR_BORRSTF))!=0U);
+    s_bias_locked=0U; s_calibration_reused=0U;
+    if(!cold && heading_load_calibration(&rate,&drift)){
+        g_hwt_rate_bias_dps=rate; g_hwt_yaw_drift_dps=drift;
+        g_hwt_bias_ready=1U; g_hwt_bias_reject=0U; g_hwt_bias_samples=0U;
+        s_bias_locked=1U; s_calibration_reused=1U;
+        return;
+    }
+    g_hwt_bias_ready=0U; g_hwt_bias_reject=0U; g_hwt_bias_samples=0U;
+    g_hwt_rate_bias_dps=0.0f; g_hwt_yaw_drift_dps=0.0f;
+    heading_backup_enable();
+    RTC->BKP0R=0U; __DSB();
+}
+uint32_t App_HeadingSourceCalibrationReused(void)
+{
+    return s_calibration_reused;
+}
+
 static void reject_window(uint32_t reason)
 {
     window.angles=0U;
@@ -58,6 +128,7 @@ static void collect_bias(const AppHeadingSource *s)
 {
     HwtWindow *w=&window;
     float rate=s->rate_dps, t, slope, mean, n;
+    if (g_hwt_cal_active || g_hwt_cal_request) { reject_window(1U); return; }
     if (g_vm_test_request || s->valid_mask!=3U ||
         s->sample_ms-s->angle_ms>=HEADING_SOURCE_FRESH_MS ||
         s->sample_ms-s->rate_ms>=HEADING_SOURCE_FRESH_MS) {
@@ -140,6 +211,7 @@ static void collect_bias(const AppHeadingSource *s)
     w->travel=w->sum_t=w->sum_y=w->sum_tt=w->sum_ty=0.0f;
     g_hwt_bias_reject=0U;
     g_hwt_bias_ready=1U;
+    if(!s_bias_locked) heading_save_calibration(mean,slope);
 }
 
 /* Caller holds the start critical section. Keep the sensor's raw data intact. */
@@ -158,7 +230,7 @@ uint32_t App_HeadingStartZero(uint32_t now)
 static void correct_heading(AppHeadingSource *s)
 {
     published_raw_yaw=s->yaw_deg;
-    if (!started) collect_bias(s);
+    if (!started && !s_bias_locked) collect_bias(s);
     if (!g_hwt_bias_ready) {s->healthy=0U;return;}
     s->rate_dps-=g_hwt_rate_bias_dps;
     if (s->valid_mask & 1U)

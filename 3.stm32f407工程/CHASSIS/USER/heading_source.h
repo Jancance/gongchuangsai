@@ -12,6 +12,9 @@ typedef struct
 uint32_t App_HeadingSourceRead(AppHeadingSource *snapshot);
 void App_HeadingSourcePublish(void);
 uint32_t App_HeadingStartZero(uint32_t now);
+/* V11.1.10: cold power-on calibrates before ready; warm reset reuses saved bias/drift. */
+void App_HeadingSourceBootInit(void);
+uint32_t App_HeadingSourceCalibrationReused(void);
 extern volatile uint32_t g_hwt_bias_ready;
 void App_HeadingSourceObserve(void);
 
