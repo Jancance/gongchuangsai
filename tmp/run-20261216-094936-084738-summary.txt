@@ -1,0 +1,131 @@
+{
+  "version": "V11.1.8 Vehicle_Integrated",
+  "flash_bytes": 320832,
+  "header": {
+    "type": "header",
+    "target_writes": false,
+    "flash_sha256": "0e6dc8db15e7207e7289c289639059aa7de4b79f3df73bfa6664ea08cd24f4f3",
+    "flash_bytes": 320832,
+    "device_id": "0x10076413"
+  },
+  "samples": 372,
+  "map_zone": 2,
+  "mask": 1052672,
+  "end": {
+    "type": "end",
+    "result": {
+      "reason": "fault",
+      "time_ms": 43958,
+      "trace": {
+        "key_ms": 138305,
+        "scan_start_ms": 145092,
+        "scan_end_ms": 145657,
+        "return_ms": 0,
+        "page1_ms": 0,
+        "failure_ms": 182263,
+        "navigation": [
+          [
+            139681,
+            0
+          ],
+          [
+            0,
+            151161
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "station": [
+          [
+            148142,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      "phase": 7,
+      "legs": 2,
+      "fault": 8,
+      "first_fault": 8,
+      "low_fault": 18,
+      "source_fault": 18,
+      "stage3_fault": 0,
+      "fault_line": 0
+    },
+    "target_writes": false
+  },
+  "first_low_sample": 182290,
+  "cause": "region_dispatch.inc 537-538 RM_SOURCE_DEPARTURE_COMMIT_TIMEOUT 1600 ms. Exact missing prerequisite unknown. DM result 2, first fault 0.",
+  "startup": [
+    7,
+    177,
+    182232,
+    4,
+    4,
+    0,
+    0,
+    0,
+    4,
+    0,
+    1,
+    0
+  ],
+  "last_vm": 1,
+  "physical": "unverified",
+  "R": [
+    "RUN-01",
+    "PWR-01"
+  ],
+  "E": [
+    "FIELD-08",
+    "LOC-07",
+    "VIS-15",
+    "VIS-10",
+    "CAL-02"
+  ],
+  "Q": [
+    "OBS-03",
+    "QR-04"
+  ]
+}

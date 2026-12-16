@@ -17,3 +17,8 @@
 工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.md text eol=lf
 工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.txt text eol=lf
 工创赛/evidence/integration/2026-12-14/v9.0.2-vision-lock-diagnosis/*.jsonl -text
+
+# V11.1.8 exact source, build products and read-only captures
+handoff/firmware_v11.1.[5678]/** -text
+tmp/run-20261216-094936-084738* -text
+tmp/run-20261216-092516-766411.jsonl -text
