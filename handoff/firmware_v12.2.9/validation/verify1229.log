@@ -1,0 +1,14 @@
+PASS actual C depth functions and grip settings
+PASS Keil vehicle_arm.o g_stage3_target_depth (64500.01953125, 65495.015625, 65375.015625)
+PASS Keil vehicle_arm.o g_stage3_recovery_depth (64000.0, 64000.0, 64000.0)
+PASS original HSV ranges [1, 2, 3, 4, 5, 6]
+light blue ../../tmp\v122-stack-005553\00015739.png missing []
+light blue ../../tmp\v122-stack-005553\00015740.png missing []
+light blue ../../tmp\v122-stack-005553\00015746.png missing []
+light blue ../../tmp\v122-stack-005553\00015747.png missing []
+light blue ../../tmp\v1225-050422-stack\00032862.png pixel [[np.float64(942.8879878757482), np.float64(532.4665438025079), 88.85861189623924, 0.5805567976902308]]
+light blue ../../tmp\v1225-050422-stack\00032863.png pixel [[np.float64(943.5920380827754), np.float64(533.83093715175), 88.64246956645049, 0.5707968199664051]]
+light blue ../../tmp\v1225-050422-stack\00032872.png missing []
+light blue ../../tmp\v1225-050422-stack\00032873.png missing []
+light blue translated top accepted 2 of 8
+green 9622 accepted False {'stack_hsv': [[[56, 115, 72], [71, 223, 199]]], 'top_candidates': [], 'stack_roi': [855, 420, 1113, 678], 'inside_colour_fit': True}

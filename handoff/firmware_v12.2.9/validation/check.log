@@ -1,0 +1,5 @@
+PASS both builds and images
+PASS actual C carrier depth, modes 0/1/2 and nonmission
+PASS 54 Pi observe cases with simulated trigger, plus duplicate rejection
+PASS extracted C: 27 ring timing cases, tick wrap, 499/500/619/620, stop, lift only and lift+extension recovery, 1024 DM combinations
+PASS recovery 2 batches x 3 items x 2 axis masks, stop and tick wrap, clamp dwell 100ms source check

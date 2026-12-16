@@ -1,0 +1,152 @@
+{
+  "trace": {
+    "key_ms": 322878,
+    "scan_start_ms": 326772,
+    "scan_end_ms": 327290,
+    "return_ms": 0,
+    "page1_ms": 0,
+    "failure_ms": 442423,
+    "navigation": [
+      [
+        324241,
+        0
+      ],
+      [
+        0,
+        334841
+      ],
+      [
+        352775,
+        359721
+      ],
+      [
+        387785,
+        393401
+      ],
+      [
+        411693,
+        418041
+      ],
+      [
+        435373,
+        442361
+      ],
+      [
+        0,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "station": [
+      [
+        331822,
+        352773
+      ],
+      [
+        356622,
+        387783
+      ],
+      [
+        391662,
+        411693
+      ],
+      [
+        415662,
+        435373
+      ],
+      [
+        439182,
+        0
+      ],
+      [
+        0,
+        0
+      ]
+    ]
+  },
+  "visits": [
+    {
+      "station": 1,
+      "station_ms": 20951,
+      "ready_ms": 336563,
+      "release_ms": 339272,
+      "align_ms": 2709,
+      "result": 1,
+      "rejects": 0,
+      "conflicts": 0,
+      "submitted": 11,
+      "last_mpx": [
+        8014,
+        -8358
+      ]
+    },
+    {
+      "station": 2,
+      "station_ms": 31161,
+      "ready_ms": 359923,
+      "release_ms": 362532,
+      "align_ms": 2609,
+      "result": 1,
+      "rejects": 0,
+      "conflicts": 9,
+      "submitted": 17,
+      "last_mpx": [
+        3525,
+        -3238
+      ]
+    },
+    {
+      "station": 3,
+      "station_ms": 20031,
+      "ready_ms": 393603,
+      "release_ms": 396172,
+      "align_ms": 2569,
+      "result": 1,
+      "rejects": 0,
+      "conflicts": 0,
+      "submitted": 11,
+      "last_mpx": [
+        3962,
+        -9415
+      ]
+    },
+    {
+      "station": 4,
+      "station_ms": 19711,
+      "ready_ms": 418314,
+      "release_ms": 422092,
+      "align_ms": 3778,
+      "result": 1,
+      "rejects": 0,
+      "conflicts": 0,
+      "submitted": 16,
+      "last_mpx": [
+        4796,
+        1442
+      ]
+    },
+    {
+      "station": 5,
+      "station_ms": null,
+      "ready_ms": 0,
+      "release_ms": 0,
+      "align_ms": null,
+      "result": 0,
+      "rejects": 0,
+      "conflicts": 0,
+      "submitted": 0,
+      "last_mpx": [
+        0,
+        0
+      ]
+    }
+  ],
+  "elapsed_ms": 119545,
+  "vm_pe2": 1,
+  "phase": 7,
+  "legs": 6,
+  "fault": 8
+}

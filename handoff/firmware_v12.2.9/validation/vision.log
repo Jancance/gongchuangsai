@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "D:\Codex\������\handoff\firmware_v12.2.9\validation\vision.py", line 34, in <module>
+    assert c['ring_phase']==2 and c['v9_status'],c
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'ring_phase': 2, 'stack_stage': 'top', 'middle_color': 6, 'stack_hsv': [[[91, 43, 109], [104, 138, 223]]], 'top_candidates': [], 'stack_roi': [855, 420, 1113, 678], 'inside_colour_fit': True, 'xy_tolerance_native_px': 10.0, 'xy_tolerance_detect_px': 10.0, 'pixel_in_window': False, 'v9_reason': 'missing', 'v9_status': 0, 'v9_age': 7, 'v9_error': [0.0, 0.0, 0.0], 'v9_center': None, 'row_angle_deg': None, 'alignment_target_center_px': [984, 549], 'v9_hwt': False, 'v9_command': None, 'wire_age_ms': 13}

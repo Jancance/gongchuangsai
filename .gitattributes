@@ -22,3 +22,6 @@
 handoff/firmware_v11.1.[5678]/** -text
 tmp/run-20261216-094936-084738* -text
 tmp/run-20261216-092516-766411.jsonl -text
+
+# Preserve V12.2.9 mixed encodings and firmware hashes.
+handoff/firmware_v12.2.9/** -text
