@@ -1,0 +1,6 @@
+case1 0x48 bias=9 still+rezero PASS (20.0s, result=1)
+case2 0x48 no software trip PASS
+case3 A6 guard unchanged PASS
+case4 comm/integrity abort retained PASS
+preflight_hwt_guard PASS
+Picked up JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8

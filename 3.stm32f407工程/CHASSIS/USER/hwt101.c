@@ -128,6 +128,17 @@ static uint32_t s_cal_tick, s_cal_total_tick, s_cal_epoch, s_cal_bad_sum;
 static uint32_t s_cal_angle_count, s_cal_end_attempts;
 static float s_cal_last_yaw, s_cal_still_yaw;
 static uint32_t s_cal_failed, s_cal_started;
+/* V11.1.12: official 0x48 sequence (WitMotion HWT101 protocol).
+ * KEY unlock -> 48 01 -> SAVE 00 -> 20 s -> READ 48 -> 55 5F 00 = success. */
+static const uint8_t s_cal48_commands[4][5] = {
+    {0xFFU,0xAAU,0x69U,0x88U,0xB5U},
+    {0xFFU,0xAAU,0x48U,0x01U,0x00U},
+    {0xFFU,0xAAU,0x00U,0x00U,0x00U},
+    {0xFFU,0xAAU,0x27U,0x48U,0x00U}
+};
+volatile uint32_t g_hwt_cal_status_raw = 0U, g_hwt_cal_reply_count = 0U;
+volatile uint8_t g_hwt_cal_status_reply[11] = {0U};
+static uint32_t s_cal48_phase, s_cal48_rx_base, s_cal48_rx_tick;
 
 static uint32_t s_version_tick, s_version_rx_base, s_version_error;
 static uint32_t s_version_start_tick;
@@ -430,6 +441,119 @@ static void Hwt_CalEnd(uint32_t cause, uint32_t now)
     g_hwt_cal_state = 5U; s_cal_end_attempts = 1U;
     (void)Hwt_CalTx((s_cal_register == 0x48U) ? 0U : 4U, now); /* 发生异常仍尝试退出，不开始运动 */
 }
+static void Hwt_Cal48Tx(uint32_t command, uint32_t now)
+{
+    taskENTER_CRITICAL();
+    USART_ITConfig(USART2, USART_IT_TXE, DISABLE);
+    s_tx_command = s_cal48_commands[command];
+    s_tx_owner = 2U;
+    s_version_index = 0U; s_cal_tick = now;
+    USART_ITConfig(USART2, USART_IT_TXE, ENABLE);
+    taskEXIT_CRITICAL();
+}
+static uint32_t Hwt_Cal48TxDone(void)
+{
+    return (s_version_index == 5U) &&
+        (USART_GetFlagStatus(USART2, USART_FLAG_TC) != RESET);
+}
+static void Hwt_Cal48Fail(uint32_t cause)
+{
+    USART_ITConfig(USART2, USART_IT_TXE, DISABLE);
+    s_tx_owner = 0U;
+    g_hwt_cal_cause = cause;
+    g_hwt_cal_result = 2U;
+    g_hwt_cal_state = 9U;
+    g_hwt_cal_active = 0U;
+}
+static void Hwt_Cal48Update(uint32_t now)
+{
+    uint32_t i;
+    if (s_cal48_phase == 0U)
+    {
+        Hwt_Cal48Tx(0U, now); s_cal48_phase = 1U; return;
+    }
+    if (s_cal48_phase == 1U)
+    {
+        if (Hwt_Cal48TxDone())
+        { s_tx_owner = 0U; s_cal48_phase = 2U; s_cal_tick = now; return; }
+        if ((uint32_t)(now - s_cal_tick) >= 200U) Hwt_Cal48Fail(10U);
+        return;
+    }
+    if (s_cal48_phase == 2U)
+    {
+        /* Protocol: 200 ms after KEY unlock. */
+        if ((uint32_t)(now - s_cal_tick) < 200U) return;
+        Hwt_Cal48Tx(1U, now); s_cal48_phase = 3U; return;
+    }
+    if (s_cal48_phase == 3U)
+    {
+        if (Hwt_Cal48TxDone())
+        {
+            s_tx_owner = 0U; g_hwt_cal_start_tx_result = 1U;
+            s_cal48_phase = 4U; s_cal_tick = now; return;
+        }
+        if ((uint32_t)(now - s_cal_tick) >= 200U)
+        { g_hwt_cal_start_tx_result = 2U; Hwt_Cal48Fail(5U); }
+        return;
+    }
+    if (s_cal48_phase == 4U)
+    {
+        /* Protocol: 500 ms after 48 01 before SAVE. */
+        if ((uint32_t)(now - s_cal_tick) < 500U) return;
+        Hwt_Cal48Tx(2U, now); s_cal48_phase = 5U; return;
+    }
+    if (s_cal48_phase == 5U)
+    {
+        if (Hwt_Cal48TxDone())
+        { s_tx_owner = 0U; s_cal48_phase = 6U; s_cal_tick = now; return; }
+        if ((uint32_t)(now - s_cal_tick) >= 200U) Hwt_Cal48Fail(11U);
+        return;
+    }
+    if (s_cal48_phase == 6U)
+    {
+        /* Official 20 s acquisition window, then read 0x48 status. */
+        if ((uint32_t)(now - s_cal_tick) < 20000U) return;
+        s_cal48_rx_base = s_parser.register_count;
+        s_cal48_rx_tick = now;
+        Hwt_Cal48Tx(3U, now); s_cal48_phase = 7U; return;
+    }
+    if (s_cal48_phase == 7U)
+    {
+        if (!Hwt_Cal48TxDone())
+        {
+            if ((uint32_t)(now - s_cal_tick) >= 200U) Hwt_Cal48Fail(12U);
+            return;
+        }
+        s_tx_owner = 0U; s_cal48_phase = 8U; return;
+    }
+    if (s_cal48_phase == 8U)
+    {
+        if ((s_parser.register_count != s_cal48_rx_base) &&
+            ((uint32_t)(s_parser.register_tick - s_cal48_rx_tick) <= 1200U) &&
+            ((uint32_t)(now - s_parser.register_tick) <= 1200U))
+        {
+            g_hwt_cal_status_reply[0] = 0x55U;
+            g_hwt_cal_status_reply[1] = 0x5FU;
+            for (i = 0U; i < 8U; i++)
+                g_hwt_cal_status_reply[i + 2U] = s_parser.register_data[i];
+            g_hwt_cal_status_reply[10] = 0U;
+            for (i = 0U; i < 10U; i++)
+                g_hwt_cal_status_reply[10] = (uint8_t)(g_hwt_cal_status_reply[10] +
+                    g_hwt_cal_status_reply[i]);
+            g_hwt_cal_status_raw = (uint32_t)s_parser.register_data[0];
+            g_hwt_cal_reply_count++;
+            if (s_parser.register_data[0] == 0x00U)
+            {
+                g_hwt_cal_end_tx_result = 1U; /* readback 55 5F 00 confirmed */
+                Hwt_CalFinish(0U);
+            }
+            else Hwt_Cal48Fail(13U);
+            return;
+        }
+        if ((uint32_t)(now - s_cal_tick) >= 1200U) Hwt_Cal48Fail(14U);
+        return;
+    }
+}
 static void Hwt_CalUpdate(uint32_t now)
 {
     uint32_t event = g_hwt_cal_request;
@@ -453,6 +577,7 @@ static void Hwt_CalUpdate(uint32_t now)
         s_cal_register = (event == 3U) ? 0x48U : 0xA6U;
         g_hwt_cal_mode = (event == 3U) ? 2U : 1U;
         g_hwt_cal_result = g_hwt_cal_cause = 0U;
+        g_hwt_cal_status_raw = 0U; g_hwt_cal_reply_count = 0U;
         g_hwt_cal_trip_kind = g_hwt_cal_trip_state = g_hwt_cal_trip_ms = 0U;
         g_hwt_cal_trip_wz_dps = g_hwt_cal_trip_delta_deg = 0.0f;
         g_hwt_cal_trip_yaw_deg = g_hwt_cal_trip_prev_deg = 0.0f;
@@ -472,10 +597,26 @@ static void Hwt_CalUpdate(uint32_t now)
         if (Hwt_MissionCal())
         {
             g_hwt_cal_state = 3U; s_cal_started = 1U;
-            (void)Hwt_CalTx(1U, now);
+            s_cal48_phase = 0U; s_cal48_rx_base = s_parser.register_count;
+            s_cal48_rx_tick = now;
+            Hwt_Cal48Update(now);
+            return;
         }
     }
     g_hwt_cal_elapsed_ms = now - s_cal_total_tick;
+    if (Hwt_MissionCal())
+    {
+        if (event == 2U) { Hwt_Cal48Fail(7U); return; }
+        if ((g_vm_test_request != 0U) || (g_rtos_fault != 0U) || (g_safety_fault != 0U))
+        { Hwt_Cal48Fail(1U); return; }
+        if ((g_hwt_valid_mask != 3U) || (s_cal_epoch != s_error_epoch) ||
+            (s_cal_bad_sum != s_parser.checksum_errors))
+        { Hwt_Cal48Fail(3U); return; }
+        if ((uint32_t)(now - s_cal_total_tick) >= 150000U)
+        { Hwt_Cal48Fail(8U); return; }
+        Hwt_Cal48Update(now);
+        return;
+    }
     /* 退出发送优先；即使RX坏了也不能省略退出尝试。最多两次，均有截止。 */
     if (g_hwt_cal_state == 5U)
     {

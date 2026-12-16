@@ -37,14 +37,16 @@ extern volatile uint32_t g_hwt_version_raw, g_hwt_version_low16;
 extern volatile uint32_t g_hwt_version_state, g_hwt_version_reply_count;
 extern volatile uint32_t g_hwt_tx_bytes;
 extern volatile uint8_t g_hwt_version_reply[11];
-/* request1为A6，3确认静止开始0x48采20s，2取消；默认0不自动采集。
- * result1流程完成而非设备确认；2失败；9拒绝。cause见操作说明。 */
+/* request1为A6，3为官方0x48任务校准（KEY解锁->48 01->保存->20s->读48状态），2取消；默认0不自动采集。
+ * result1表示已回读55 5F 00确认校准成功；2失败；9拒绝。cause见操作说明。 */
 extern volatile uint32_t g_hwt_cal_request, g_hwt_cal_active;
 extern volatile uint32_t g_hwt_cal_state, g_hwt_cal_result, g_hwt_cal_cause;
 extern volatile uint32_t g_hwt_cal_start_tx_result, g_hwt_cal_end_tx_result;
 extern volatile uint32_t g_hwt_cal_elapsed_ms;
 extern volatile uint32_t g_hwt_cal_mode; /* 1=A6，2=0x48 */
 extern volatile float g_hwt_cal_before_deg, g_hwt_cal_after_deg;
+extern volatile uint32_t g_hwt_cal_status_raw, g_hwt_cal_reply_count;
+extern volatile uint8_t g_hwt_cal_status_reply[11];
 /* A7 request默认0，置1读一次。result0初始/进行中、1有效5F回复、
  * 2发送超时、3回复超时、4串口错误、9忙拒绝。raw仅0/1有定义。
  * 5F无地址回显，有效回复不等于已证明固件支持A7。不写A7配置。 */
