@@ -541,10 +541,14 @@ static void Hwt_CalUpdate(uint32_t now)
             delta = 0.0f; /* last_yaw已指向真实恢复值，仅重建本地比较基准。 */
         }
     }
-    /* 输出越限不等于人工移动；校准过程可能改变输出，先锁存证据。 */
+    /* V11.1.11: 0x48 mission calibration skips still/trip threshold; trust official flow.
+     * A6 static test keeps the original absolute threshold guard. */
     trip_kind = 0U;
-    if ((g_hwt_wz_dps > 2.0f) || (g_hwt_wz_dps < -2.0f)) trip_kind |= 1U;
-    if ((delta > 2.0f) || (delta < -2.0f)) trip_kind |= 2U;
+    if (s_cal_register != 0x48U)
+    {
+        if ((g_hwt_wz_dps > 2.0f) || (g_hwt_wz_dps < -2.0f)) trip_kind |= 1U;
+        if ((delta > 2.0f) || (delta < -2.0f)) trip_kind |= 2U;
+    }
     if (trip_kind != 0U)
     {
         g_hwt_cal_trip_kind = trip_kind;
