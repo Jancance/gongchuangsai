@@ -1,0 +1,3 @@
+PASS: lift initial-homing phase 28 checks (796 checks).
+Current failure (op=0, flags=0x01) is rejected by old logic, accepted by new logic; zero-speed, position, protection and non-initial checks remain.
+Picked up JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8

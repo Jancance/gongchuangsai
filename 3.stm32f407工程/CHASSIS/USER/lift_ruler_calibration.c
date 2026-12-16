@@ -330,7 +330,10 @@ void LiftRuler_Service(LiftRulerController*c,uint32_t now,uint32_t ready,uint32_
  case 28:
   if(!query(fn,ctx,0x3a,3,r)){fail(c,LRC_CAUSE_COMM,now);return;}
   c->flags=r[1];
-  if(!(c->flags&2U) || (c->flags&12U)){fail(c,LRC_CAUSE_DRIVER,now);return;}
+  /* V11.1.14: initial homing is confirmed by the following fresh
+   * zero-speed/exit-position/encoder phases; the 0x3A in-position bit
+   * is a position-target flag and need not be set right after homing. */
+  if((c->flags&12U) || (c->operation==0U ? !(c->flags&3U) : !(c->flags&2U))){fail(c,LRC_CAUSE_DRIVER,now);return;}
   break;
  case 29:
   if(!query(fn,ctx,0x35,5,r)){fail(c,LRC_CAUSE_COMM,now);return;}
