@@ -19,6 +19,9 @@ fields='g_source_parallel_poll_first g_vsp_watch_fault_sequence s_schedule g_can
 fields += 'state grid_done scan_map_published published_map pending_grid pending_grid_valid g_radar_grid_timeout g_chassis_auto_state g_chassis_auto_cause s_radar_stow_requested'.split()
 x_fields='g_group_extension_state g_group_extension_cause g_extension_home_flags g_extension_home_done_notice g_extension_home_reported g_extension_hold_confirmed g_extension_hold_samples g_startup_group_release_ms g_extension_hold_ready_tick g_eh_first_reason g_eh_first_command g_eh_first_exchange g_startup_extension_current_deg g_extension_home_reference_deg g_extension_home_reference_valid'.split()
 fields+=x_fields
+fields+='g_can_poll_flags g_can_poll_result g_can_poll_count g_can_poll_valid_mask g_can_poll_protect_mask g_chassis_auto_cut_vm g_chassis_auto_result g_chassis_auto_session g_motion_diag_fault_latched g_motion_auto_stop_cut_vm g_chassis_auto_fault_diagnostic g_zone2_health_first'.split()
+fields+='s_mission s_qr_window_open s_qr_window_ms s_qr_retried SAOMA_Data SAOMA_DataReady g_saoma_rx_count g_saoma_rx_errors g_saoma_accept_count g_saoma_reject_count g_saoma_last_result g_saoma_frame_start_ms g_saoma_frame_end_ms'.split()
+fields+='g_can_guard_bad_nodes g_can_guard_cause g_motion_block_reason g_motion_allowed s_can_requested s_can_was_ready'.split()
 symbols={}
 ring=None
 with files['axf'].open('rb') as f:
@@ -132,6 +135,10 @@ try:
      row[n]=dict(zip('valid sequence run_id item kind axis node reason phase flags options position_tick position_cycle started_mask done_mask dm_state dm_result dm_first_fault dm_stop_result now_ms before current goal reply'.split(),struct.unpack('<20I3f8s',val)))
      row[n]['reply']=row[n]['reply'].hex()
     elif n in ('g_hwt_yaw_deg','g_odometry_pose_heading_deg','g_startup_extension_current_deg','g_extension_home_reference_deg'):row[n]=struct.unpack('<f',val)[0]
+    elif n in ('g_can_poll_flags','g_can_poll_result','g_can_poll_count'):row[n]=list(struct.unpack('<4I',val))
+    elif n=='g_zone2_health_first':row[n]=list(struct.unpack('<32I',val))
+    elif n=='g_chassis_auto_fault_diagnostic':row[n]=list(struct.unpack('<14I',val))
+    elif n in ('s_mission','SAOMA_Data'):row[n]=val.split(b'\0')[0].decode('ascii','replace')
     elif n in ('state','published_map','pending_grid','g_radar_grid_timeout','g_radar_grid_result','g_radar_scan_first_error'):row[n]=val.hex()
     elif n in ('s_schedule','published_status','g_radar_servo_pulse_us'):row[n]=list(struct.unpack('<'+'I'*(k//4),val))
     else:row[n]=int.from_bytes(val,'little')

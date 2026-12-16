@@ -142,6 +142,11 @@ static TickType_t s_status_tick[4], s_speed_tick[4];
 static TickType_t s_total_tick, s_phase_tick, s_run_tick;
 static ChassisMotorCommand s_commands[3][4];
 static ChassisDirectionGuard s_direction_guard[4];
+/* V11.1.13: grace for transient g_can_guard_ready drops at station/QR handoff.
+ * Only the run-time monitor (Auto_CheckLocked) is relaxed; hard faults and
+ * admission gates keep the strict check. 0 means no active grace window. */
+#define CHASSIS_GUARD_GRACE_MS 500U
+static TickType_t s_guard_grace_tick = 0U;
 /* 正常停车后结束本次序列，记录首次请求时刻。 */
 static uint32_t s_finish_requested = 0U;
 /* 仅BeginHeading会话使用，旧三段测试不走动态更新。 */
@@ -517,6 +522,31 @@ static uint32_t Auto_BaseHealthy(void)
         (g_wheel_test_active == 0U) && (g_wheel_test_cut_vm == 0U)) ? 1U : 0U;
 }
 
+/* V11.1.13: strict base health excluding g_can_guard_ready. Hard safety faults
+ * still force an immediate VM cut; only the transient CAN-ready dropout is
+ * tolerated for a bounded window. Returns 1 when a hard fault is present. */
+static uint32_t Auto_HardFaultLocked(void)
+{
+    return ((g_rtos_fault != 0U) || (g_safety_fault != 0U) ||
+        (g_safety_ready != 1U) ||
+        (g_motion_diag_fault_latched != 0U) ||
+        (g_motion_auto_stop_state != MOTION_STOP_IDLE) ||
+        (g_motion_auto_stop_cut_vm != 0U) ||
+        (g_wheel_test_active != 0U) || (g_wheel_test_cut_vm != 0U)) ? 1U : 0U;
+}
+/* Returns 1 only when all hard conditions are healthy AND the CAN-ready grace
+ * window has not expired. g_can_guard_ready recovery clears the window. */
+static uint32_t Auto_RunHealthyWithGuardGrace(TickType_t now)
+{
+    if (Auto_HardFaultLocked()) return 0U;
+    if (g_can_guard_ready != 1U) {
+        if (s_guard_grace_tick == 0U) s_guard_grace_tick = now;
+        else if ((TickType_t)(now - s_guard_grace_tick) >=
+                 pdMS_TO_TICKS(CHASSIS_GUARD_GRACE_MS)) return 0U;
+    } else s_guard_grace_tick = 0U;
+    return 1U;
+}
+
 static uint32_t Auto_AllStatusSinceLocked(TickType_t now)
 {
     uint32_t i;
@@ -863,7 +893,9 @@ static void Auto_CheckLocked(TickType_t now)
     uint32_t i, state = g_chassis_auto_state;
     TickType_t run_age, run_limit;
     if (g_chassis_auto_active != 1U) return;
-    if (!Auto_BaseHealthy()) { Auto_CutLocked(2U); return; }
+    /* V11.1.13: relax only the g_can_guard_ready dropout at QR/station stop
+     * transitions with a bounded grace window; real faults still cut at once. */
+    if (!Auto_RunHealthyWithGuardGrace(now)) { Auto_CutLocked(2U); return; }
     /* 任务提交中断时撤销会话；正常停车继续由原截止和反馈监督。 */
     if ((s_heading_session == 1U) && (s_finish_requested == 0U) &&
         (s_stop_due == 0U) && (state <= CHASSIS_AUTO_RUN) &&
@@ -997,6 +1029,7 @@ void ChassisAuto_Init(void)
     s_motor_index = s_monitor_cursor = s_monitor_between = 0U;
     s_status_valid = s_speed_valid = s_run_started = s_stop_due = 0U;
     s_total_tick = s_phase_tick = s_run_tick = 0U;
+    s_guard_grace_tick = 0U;
     for (i = 0U; i < 3U; i++) g_chassis_auto_start_mask[i] = g_chassis_auto_stop_mask[i] = 0U;
     for (i = 0U; i < 4U; i++)
     { s_status[i] = 0U; s_status_tick[i] = s_speed_tick[i] = 0U; g_chassis_auto_driver_rpm[i] = 0; }
@@ -1059,6 +1092,7 @@ static uint32_t Auto_BeginPreparedBasicLocked(uint32_t dry_run,
         s_heading_command_tick = 0U;
         s_status_valid = s_speed_valid = s_run_started = s_stop_due = 0U;
         s_monitor_cursor = 0U;
+        s_guard_grace_tick = 0U;
         for (i = 0U; i < 3U; i++) g_chassis_auto_start_mask[i] = g_chassis_auto_stop_mask[i] = 0U;
         g_chassis_auto_active = 1U;
 #if APP_TEST_MODE == 3U
