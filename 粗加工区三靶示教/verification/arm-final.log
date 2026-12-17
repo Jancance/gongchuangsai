@@ -1,0 +1,40 @@
+PASS linked RoughService: middle/left/right mask 2/3/7; 9 fresh samples; saved hold; explicit restore; final hold
+PASS wire command replay and cross-run command rejected
+PASS expired authorization cannot disable
+PASS first fault remains latched: half_disable
+PASS first fault remains latched: feedback_timeout
+PASS first fault remains latched: feedback_failed
+PASS first fault remains latched: unstable
+PASS first fault remains latched: drift
+PASS first fault remains latched: interrupt
+PASS first fault remains latched: restore_failed
+PASS actual OX2 decoder/ring102: no R1 reject, R1 15px/1deg, R2 +/-10px, beyond window, replay, age 501ms
+PASS actual parser rejects bad CRC
+PASS timeout result 2 never becomes successful lock result 1
+PASS linked exporter with libc/UART stubs: 13 CRC-valid bounded records, 9 raw samples, host decoder roundtrip
+PASS delayed transport authorization rejected using MCU timestamp
+PASS actual Stage3_Service phase 11 never releases, advances item or leaves station
+PASS actual successful Stage3 alignment records result 1 before pose advances and config locks
+PASS actual S3_Config admits first-slot single item and rejects invalid three-slot color mapping
+PASS fine row-angle zero cannot replace HWT: 1deg accepted, 1.01deg rejected
+PASS no disable or gripper release before supported authorization: pre_support_drift
+PASS no disable or gripper release before supported authorization: pre_support_bad_command
+PASS no disable or gripper release before supported authorization: pre_support_failed_precheck
+PASS true STOP overrides pre-support fault hold
+PASS continuous real RM_Start -> S3_Config -> Stage3 alignment/result1 -> config lock -> first item -> support wait; plant actuator completion injected
+PASS real Integration10 -> StartupAxes/GroupExtension -> 20ms Safety, disabled target wait 1200ms: ring 2
+PASS real Integration10 -> StartupAxes/GroupExtension -> 20ms Safety, disabled target wait 1200ms: ring 1
+PASS real Integration10 -> StartupAxes/GroupExtension -> 20ms Safety, disabled target wait 1200ms: ring 3
+PASS real 150ms startup service watchdog still detects missing scheduler
+PASS real disabled X 3A supervision detects offline
+PASS real disabled X 3A supervision detects protect
+PASS real disabled X 3A supervision detects unexpected_enable
+PASS same-cycle drift plus STOP wins; held STOP does not restart DM stop transaction
+PASS successful restore revokes old disable authorization; later ordinary drift preserves powered hold
+PASS state9 partial-disable 1200ms real safety scheduling preserves first fault and observes X enable=0
+PASS state9 partial-disable 1200ms real safety scheduling preserves first fault and observes X enable=1
+PASS host capture waits own completion sequence, mask/cursor advance and all three fresh samples; old state3 cannot succeed
+PASS capture discards in-flight completion and requires three post-confirm reads spanning at least 120ms
+PASS nonzero or unavailable X/Z speed rejects capture
+PASS failed Z disable has unknown bit, cached enable value never certifies Z disabled
+PASS 39 groups

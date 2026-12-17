@@ -1,0 +1,1771 @@
+{
+  "version": "ST3-20261217.1",
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "firmware_record": "0x03121701",
+  "hardware_used": false,
+  "flashed": false,
+  "pushed": false,
+  "source_files": [
+    {
+      "path": "sanjie-teach-f407.uvprojx",
+      "bytes": 114397,
+      "sha256": "2c37b692979cadcd6f1ac68724f313670dc41911946d9585399b8059f54d3778",
+      "crlf": 0,
+      "bare_lf": 2915
+    },
+    {
+      "path": "USER\\startup_pose_config.h",
+      "bytes": 103,
+      "sha256": "966142b0d556b4c0ff32e32c9720c14e7a6170d9738e3d99eb63990a8202efe4",
+      "crlf": 4,
+      "bare_lf": 0
+    },
+    {
+      "path": "USER\\vehicle_parameters.h",
+      "bytes": 21188,
+      "sha256": "cd3f5c4c858b1ea63682c2adde81b0c6a687d1ce314842ba7d79589589bfa80a",
+      "crlf": 314,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\cmsis_armcc.h",
+      "bytes": 28222,
+      "sha256": "a9425a02a78cbc5b50f555de5029fa6ed3e0ffa46978358dbae85b9e08b8110c",
+      "crlf": 867,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\cmsis_compiler.h",
+      "bytes": 8681,
+      "sha256": "54f146160b75f778ec96879e50a08872708cf1ddad44ef8e9d95d5fbef13baf5",
+      "crlf": 257,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\cmsis_version.h",
+      "bytes": 1716,
+      "sha256": "280b9fc8739aefa878d47e68d7adbd4908a15f98ec193cdba1a4b514133f5c34",
+      "crlf": 39,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\core_cm4.h",
+      "bytes": 122335,
+      "sha256": "ba329c380ad7e49580123dd4146dfb2cab0290ebb7c9e274af0e63cc9becb367",
+      "crlf": 2115,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\mpu_armv7.h",
+      "bytes": 7490,
+      "sha256": "d6415ae3d68f1c20ccb60f62ea4786513e32e337cc8dcb68a623d333c0d4c9f8",
+      "crlf": 197,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\startup_stm32f40_41xxx.s",
+      "bytes": 29607,
+      "sha256": "d2f75e268bf6066bbefe0fed863679a5d7cd7373ec20d76349498f3951c71673",
+      "crlf": 434,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\stm32f4xx.h",
+      "bytes": 728109,
+      "sha256": "bfbbde5dc8f059dd5d45461faa3d24a1d5f7f1423ad693a9ccd84f3df2ea28fe",
+      "crlf": 10015,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\system_stm32f4xx.c",
+      "bytes": 39889,
+      "sha256": "d7e219bc23597491f99a7d96e4d63b2db8e1fa657646a39f33243d16763e7151",
+      "crlf": 943,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\CORE\\system_stm32f4xx.h",
+      "bytes": 2235,
+      "sha256": "bacfdd7afd45972676caed60136a0985d1d1002123c4930f1459aa382377a05d",
+      "crlf": 105,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\list.c",
+      "bytes": 10389,
+      "sha256": "9e12cd9fa619a2999c87c904117dadcddab3dcf0be06c4f7e96527bc76ca6698",
+      "crlf": 248,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\queue.c",
+      "bytes": 133830,
+      "sha256": "908f6e24f3bef4a6a0cc0be7a3823dfa9d125127e2924055287a18d4e790ed82",
+      "crlf": 3400,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\tasks.c",
+      "bytes": 374202,
+      "sha256": "fb0c050f456ff038f02144c56ec3d0801fbaad403db1b0649b290f3b4dbaa940",
+      "crlf": 8969,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_can_diagnostics.c",
+      "bytes": 35356,
+      "sha256": "594c9a81925ebb1e9a0780c7ba284425535fe1832b377dde837b69dc87f250ac",
+      "crlf": 967,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_can_diagnostics.h",
+      "bytes": 1648,
+      "sha256": "dca7980d92e61e5a7843255638a4c59e2609f8d0c255dd1b0c6a338a4e102e2a",
+      "crlf": 40,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_chassis_service.c",
+      "bytes": 8799,
+      "sha256": "81b1f512e0252732c9e69c87d17ef56e1895e2c523b23e029e68e3fdcfb0cc61",
+      "crlf": 241,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_chassis_service.h",
+      "bytes": 318,
+      "sha256": "c793c941f92fbd7456051afc00986be07432f083a01bbf8ac396ef6c519cbcb9",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_config.h",
+      "bytes": 19171,
+      "sha256": "76ed271a5e3d656ede48baa61594d4809f438c6bb42e1973753c79dafc25edb2",
+      "crlf": 448,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_debug_runtime.c",
+      "bytes": 14127,
+      "sha256": "b796acdd61d5ace3bf3981b4d5dca67ae5c2cdb176c217357ba627e2382b329f",
+      "crlf": 336,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_debug_runtime.h",
+      "bytes": 370,
+      "sha256": "bbd07ab82c966fa0dae789233c9ad94388ab9343fe9cffc856572d11f05a689a",
+      "crlf": 15,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_entry.c",
+      "bytes": 8395,
+      "sha256": "6cbc7a7f90a7fa732a593e5c2092c09bd46c928dab4ee27b8647cae2992a8151",
+      "crlf": 151,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_entry.h",
+      "bytes": 2229,
+      "sha256": "8781d347e5b594b104e329fc934d792cd666b2aee4e8c60995648374680cc249",
+      "crlf": 50,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_entry_config.h",
+      "bytes": 771,
+      "sha256": "cdcbedc0e5f7f7a53aaf07092443fc93735a2de76bd34c33ff364a84b848edf7",
+      "crlf": 23,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_fusion_capture.c",
+      "bytes": 11876,
+      "sha256": "1bf13ce0b0a4cb6f61bb69e3a69bd760270c30a57b51d2c3cee0fe61ab18f9bb",
+      "crlf": 252,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_fusion_capture.h",
+      "bytes": 883,
+      "sha256": "58dfea769d10a566baf5fb9c5b4e4e806dc0ed1ad7ebdf478e201a2cae84ffce",
+      "crlf": 26,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_heading_runtime.c",
+      "bytes": 22081,
+      "sha256": "b05eaa5759e703c0581ad670153bb31b554e2c674b31cb9b2667760d317b81dc",
+      "crlf": 485,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_heading_runtime.h",
+      "bytes": 2904,
+      "sha256": "ce25653256f92493116a01fee334148dbdd9df9d38c95c5b6d4186416978fda6",
+      "crlf": 73,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_icm_observer.c",
+      "bytes": 11559,
+      "sha256": "4db507517933936d9452e9ee9be61639325facf9a4e122dee0a6845018095217",
+      "crlf": 240,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_icm_observer.h",
+      "bytes": 1153,
+      "sha256": "d4ccdb7602424eccb112f1d9f11b8513b9d78fdcc90163a981dc0be78c69bc77",
+      "crlf": 32,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_input_runtime.c",
+      "bytes": 16767,
+      "sha256": "6cb4dc94e01894bef75a91ecda75e4eb84464132244206ac5cf80e0ee3357337",
+      "crlf": 449,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_input_runtime.h",
+      "bytes": 463,
+      "sha256": "4d37548736c8691fc339ae92d8aecb44703b8bac3fcbbdd2a7b5080c08a3aa27",
+      "crlf": 15,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_motion_internal.h",
+      "bytes": 209,
+      "sha256": "e6c506a5ffe77b33935182803a0995ebe644157aa936e0297b42f374ca507934",
+      "crlf": 6,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_motion_runtime.c",
+      "bytes": 50226,
+      "sha256": "9614a01ebbfd627b7c0254faa8130519b5f8441ee99401dfe61b299e66cdc060",
+      "crlf": 1067,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_motion_runtime.h",
+      "bytes": 1964,
+      "sha256": "308d04adfbf5d2664850eafed8138135b20fe3b4f3ecf373f0f87367d1468982",
+      "crlf": 46,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_odometry.c",
+      "bytes": 30218,
+      "sha256": "4c0ec8750e4fa901e6d90f750d105b2ff8138a3b38151eb22bce64c0e4180cc6",
+      "crlf": 635,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_odometry.h",
+      "bytes": 3518,
+      "sha256": "2bb87d652be0fd4ae9f01ff571bd71acbc33437f5299415a2cd74e4152ede12a",
+      "crlf": 81,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_runtime_route.c",
+      "bytes": 6530,
+      "sha256": "3874b2640beb299f4f0d032a8ec5f09b46ce3fbfda80990bcbd96e6e4932eb29",
+      "crlf": 123,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_runtime_route.h",
+      "bytes": 448,
+      "sha256": "31a34e7c1b812cd5c2ff51050a67e2694765d0502ecfc473d26ca7ec31ea9224",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_serial_internal.h",
+      "bytes": 888,
+      "sha256": "a771aa2f4b104b3a0d63d4a8660815fdcbe6a4273eed4db0601c143d4dc92a30",
+      "crlf": 21,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_serial_runtime.c",
+      "bytes": 48279,
+      "sha256": "8919f012802d0395462fc2b5bc43ef35f7d7ee2d88efb7229ea9916b1fd81ea7",
+      "crlf": 955,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_serial_runtime.h",
+      "bytes": 280,
+      "sha256": "3db4681b05e47130d7d21fee880448f1b69c4ba5aa1d553c69e275301f5a5625",
+      "crlf": 10,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_translation_runtime.c",
+      "bytes": 15779,
+      "sha256": "bc027047ce95032b8eaa0cb5de0df7df7243031bfbd33119ff99676cd6e90b9a",
+      "crlf": 326,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_translation_runtime.h",
+      "bytes": 1748,
+      "sha256": "790841cdf2708924b17b773bf219cad6f100d8bf09cc8be4739d8eb0762822c6",
+      "crlf": 42,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_zone2.c",
+      "bytes": 147099,
+      "sha256": "fdc45d089062daa40deaed0efbeca697dc342af5880d02f830b643eaca6d2772",
+      "crlf": 3314,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\app_zone2.h",
+      "bytes": 2927,
+      "sha256": "8c9f12291dc2321cba3a6de608d632bf780281c98c82a225a3c65d1e62787b21",
+      "crlf": 73,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\boot_ready_link.h",
+      "bytes": 336,
+      "sha256": "56441020171aa5797d0833452575900f32119dac12a65e93d1858f47c89d1f27",
+      "crlf": 8,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_auto_test.c",
+      "bytes": 135446,
+      "sha256": "8b4b92227b370210e67faef1f36990a50119ba0ff877d3ab77b9ee8fc78cecb1",
+      "crlf": 2964,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_auto_test.h",
+      "bytes": 13324,
+      "sha256": "3ce0c86e71dd704b3bc49aaecc99c99594ca9ba598023b314b0a141462a6984e",
+      "crlf": 277,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_direction_guard.h",
+      "bytes": 3220,
+      "sha256": "ff46c017cdb94cb2a47a677515d08ca0a98919e96975d05dce6f89c4875f211d",
+      "crlf": 66,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_kinematics.c",
+      "bytes": 23387,
+      "sha256": "6359641dda82eb3bf91ed98e96918ea2c8f57e0c2e1b95929c9c4e311fb7b42a",
+      "crlf": 509,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_kinematics.h",
+      "bytes": 5822,
+      "sha256": "87491e5dcdcfd9d20807b7b5d031d36c2beb6736d3c8054e00d9b0478876d809",
+      "crlf": 120,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_load_diag.c",
+      "bytes": 3867,
+      "sha256": "0b643ba2f581f3f5bcc4e0579e4e3bf6061338122f11cbaea217bd3ba2d61d5f",
+      "crlf": 91,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_load_diag.h",
+      "bytes": 1404,
+      "sha256": "ed6a2b8b4b96e62cd5af19e9b433b6f2f0aca558f638c1235911ab4caf703875",
+      "crlf": 38,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_odometry.c",
+      "bytes": 7494,
+      "sha256": "38079f28d76c8a59670976426c5692da0f0877c7836cc1567439565814fffb5e",
+      "crlf": 182,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\chassis_odometry.h",
+      "bytes": 2223,
+      "sha256": "54e49ddd7e7be42f4155db25f4af4f2ceb5e126f153f1cb437eb16c5ce4a29ad",
+      "crlf": 49,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\driver_config_reply.h",
+      "bytes": 826,
+      "sha256": "ea3bc1e2ef74918102a17b1421c6ec95b5724ce51af78c89c7bbc5a18c05df2c",
+      "crlf": 20,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\extension_calibration.inc",
+      "bytes": 3959,
+      "sha256": "62f669c2496cc44759f9040717dfe15eb48ff0d6c01dacbd69d14bbdb0aa5cb1",
+      "crlf": 53,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\extension_clog_settings.h",
+      "bytes": 859,
+      "sha256": "4db494f73b757b78f51a2e16ab4bd5fe2f39770304f385e52f0a330b008839ca",
+      "crlf": 20,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\extension_home_only.inc",
+      "bytes": 19266,
+      "sha256": "7ce58830348f46130c1c8566e3ca373254db9e1db4123b777f62fbcd2a5a340b",
+      "crlf": 356,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\field_map.c",
+      "bytes": 5568,
+      "sha256": "1e0231bc40d21cd21525520ec46bd29f2eb79794cf75ee2cf85405ec7c620cca",
+      "crlf": 109,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\field_map.h",
+      "bytes": 813,
+      "sha256": "e6834b9757a131774d9a9760fd3760fbd34073c1f17b76266565cab520ceb3b4",
+      "crlf": 19,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fine_rpm_telemetry.h",
+      "bytes": 342,
+      "sha256": "9c2956ce25002ff590048c61418249336ce9db982574536644bed43db1e88b0f",
+      "crlf": 10,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\FreeRTOSConfig.h",
+      "bytes": 2394,
+      "sha256": "cd411da90890c370008d0251d716861e9906682ba63e6dd6a2f825398032d37b",
+      "crlf": 58,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\freertos_hooks.c",
+      "bytes": 788,
+      "sha256": "4cb955f878f669b3736ff3e04a4dfbb2e723131d41a95330b6fcba80353ccbd3",
+      "crlf": 41,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\freertos_hooks.h",
+      "bytes": 276,
+      "sha256": "99bd02e1e4819d86f4ced83e306cc54713cf2d13031410e251031dd70b1de4e4",
+      "crlf": 12,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_adapter.c",
+      "bytes": 8035,
+      "sha256": "33dcb51411f0fd9cc76ba977187a5d8f9f6aa19a20ad55a7fcf5e6733cc371b9",
+      "crlf": 94,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_adapter.h",
+      "bytes": 2398,
+      "sha256": "9e344b6d37c10f8b0c69b09d0b552cae0ad677c2a45234fdd7f05c3ca9d8849d",
+      "crlf": 52,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_motion.c",
+      "bytes": 22348,
+      "sha256": "f8b1ebd2f5e743271ecd7e550f86257f87b9dbca3a6b467453b1011ee2c9b00e",
+      "crlf": 520,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_motion.h",
+      "bytes": 5566,
+      "sha256": "f97ca9ac4b2afffa19a66aef89f6d1205aab4c56c09d97958109a6be26c3fb34",
+      "crlf": 104,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_reference.c",
+      "bytes": 17068,
+      "sha256": "400d8662d9c8647df5d8234372017dae281c030f9ae75d5cb26d660d567d4789",
+      "crlf": 237,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\fusion_reference.h",
+      "bytes": 4597,
+      "sha256": "3b8fbb539e0f4f269d20a8b154fb2a6805c6877b3f36eda1b3f0cad5ed0db8e5",
+      "crlf": 92,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_controller.c",
+      "bytes": 13181,
+      "sha256": "491bae2d7af65278a7e8928c6c67a57ef19b761848252653f89209413caff634",
+      "crlf": 307,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_controller.h",
+      "bytes": 3138,
+      "sha256": "b015b757773955c76cfa9f093dd545a97d14994994133cc1694711946176d32c",
+      "crlf": 88,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_session.c",
+      "bytes": 9445,
+      "sha256": "d58c2102b603241d36c28c294dfd4ac5c8bf3d1ace955533d135fad0a409bb3a",
+      "crlf": 227,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_session.h",
+      "bytes": 2544,
+      "sha256": "c53610219d3d86a62d31cf180934a04004407e189fbda1d14cbb61dd6749d5ae",
+      "crlf": 75,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_source.c",
+      "bytes": 4009,
+      "sha256": "daa8b5af727b014e6ed9954dcb4a699fecc8cc63785711e67b3937f664744561",
+      "crlf": 94,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\heading_source.h",
+      "bytes": 919,
+      "sha256": "7ba4c80770f9fa75334e138176967cda7e95e53b99911a478cafac10edf5d8cc",
+      "crlf": 22,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\hwt101.c",
+      "bytes": 33011,
+      "sha256": "690b864c1144baf247a93cffb8be585675a0612002333edaf006026b5dbb3c90",
+      "crlf": 750,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\hwt101.h",
+      "bytes": 4035,
+      "sha256": "eb01b7feb7e18c73495c472b09497514ab14de6941013683315b61f929b56429",
+      "crlf": 75,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\hwt101_parser.c",
+      "bytes": 2354,
+      "sha256": "e9e3fe5161a2d6517047a74c74d15d153082ebb29a5b051275bc40987c8155e5",
+      "crlf": 64,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\hwt101_parser.h",
+      "bytes": 741,
+      "sha256": "3d59da04a96371693dfa77882e5408619373c86c6b731673157c8b43fb9ba65f",
+      "crlf": 19,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\integration10_complete.inc",
+      "bytes": 59063,
+      "sha256": "1c981050ee511fe21a42ef11a061f952f2015002b99f0e6b91b2facea114accc",
+      "crlf": 1169,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\integration13_immediate.inc",
+      "bytes": 3792,
+      "sha256": "ddc5344ba5d50f49af6aedcd90aa285f36c906f33bf15889d734203f63d55e51",
+      "crlf": 70,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\lift_ruler_adapter.c",
+      "bytes": 12698,
+      "sha256": "fff4fe9c7274a22022858f7362c067f16697ae371275a263d90c87db79546ea4",
+      "crlf": 231,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\lift_ruler_adapter.h",
+      "bytes": 1421,
+      "sha256": "4c701b232b545ed3680d44e5842ac0d2b33b8735570bdbe9e7fcd6f1b361006a",
+      "crlf": 23,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\lift_ruler_calibration.c",
+      "bytes": 20033,
+      "sha256": "2a4383fe56bb68212e8910dd66beea9b6277bb44db477e8a3d2f647f23c316e7",
+      "crlf": 361,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\lift_ruler_calibration.h",
+      "bytes": 2820,
+      "sha256": "0ec7d3f39f77efa627757a876192466f166ad062f880131717793be7a8eabcea",
+      "crlf": 43,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\low_readonly_diag.inc",
+      "bytes": 2682,
+      "sha256": "2a55f1e9304374ac8ad1ff14c29ba060bb80658344eeb92d1c52e3fe31c2e3bb",
+      "crlf": 50,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\main.c",
+      "bytes": 18716,
+      "sha256": "8982a0c6d1f89eb43838dca964e51a180d336b410c43e31d45129bd12361bbea",
+      "crlf": 559,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\metric_alignment.h",
+      "bytes": 7874,
+      "sha256": "642f0698dc511af2d36167c3e9caad835f00686ce3bee6ea4408792aa79c43d5",
+      "crlf": 143,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_action_plan.h",
+      "bytes": 1165,
+      "sha256": "e7d966a8e022a00ddd36a3889f0701ae5c86551583dbb5db96734f23d7a26eb9",
+      "crlf": 30,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_control.h",
+      "bytes": 4072,
+      "sha256": "1d03b0fd9b3fdeb9ec8d00f2d8a344b55ab67efc4e65ad256dcda1656f6c8f9f",
+      "crlf": 92,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_distance_limits.h",
+      "bytes": 1256,
+      "sha256": "35440ab98b2b2ce395840cc389abbb2fe9465bbfedef71e9cd711ce32bc31557",
+      "crlf": 37,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_profile.c",
+      "bytes": 8115,
+      "sha256": "5e3b205b42f9824fa76e334f7c23a65162fdfe69a18e454a64f46fc26777af59",
+      "crlf": 157,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_profile.h",
+      "bytes": 2470,
+      "sha256": "aa12b374960f6fd31fd25cf0e3652ce30d8cd6855763f7f345e4970972084296",
+      "crlf": 63,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_route_trial.h",
+      "bytes": 3488,
+      "sha256": "576ca920c971035e92d628b5174eee1106e3a13b189f108b9c99ba34982fb691",
+      "crlf": 80,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_trial20.h",
+      "bytes": 2536,
+      "sha256": "91df1f345fce9467406ba2fc870e1184b20ce0fe88ab737bebbcacea55b5f697",
+      "crlf": 49,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\motion_trial40.h",
+      "bytes": 1793,
+      "sha256": "94514a964875578295b60bb3a3555583e55ad000b87cbbedd44c45eaaf4deab8",
+      "crlf": 36,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\pzq_commit_overlap.inc",
+      "bytes": 30956,
+      "sha256": "e2f3385fb28bf9a96459ec09919069d9be2a6fd8122570409ff1d239db1289fa",
+      "crlf": 621,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\pzq_near_cycle.inc",
+      "bytes": 1341,
+      "sha256": "ed74123b8b5b12216d3a66db2015cb0de9703ceea729b2d9c1e2ad073c1c9973",
+      "crlf": 25,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\pzq_region_batch.inc",
+      "bytes": 6169,
+      "sha256": "a07b021d94c77561ebe7b67d1a3792081c54c315e6240d6d6d2add5e18b88cd5",
+      "crlf": 126,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\radar_zone_config.h",
+      "bytes": 301,
+      "sha256": "18589ff4e4efb731597a5a3dd8da3e1acec62e9ba107acd11d14d6c467c0cc28",
+      "crlf": 10,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\region_dispatch.h",
+      "bytes": 2579,
+      "sha256": "85c40fa4cb7146e56c04dd5403881bba8cc7acf725e5b471c03fbc12308e5c78",
+      "crlf": 48,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\region_dispatch.inc",
+      "bytes": 30330,
+      "sha256": "124873e53944fa4042f0618c076d9dda3a8ee0c969df0442df978439b5e10e1a",
+      "crlf": 657,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\region_placement_feedback.inc",
+      "bytes": 3682,
+      "sha256": "12acaaeeb1ceec1a061bc361a6038d834af3c7b446eaed036b8b4e0b20bb647a",
+      "crlf": 95,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\ring102.inc",
+      "bytes": 1978,
+      "sha256": "80ba5c4957acc87571d23d2a5c1081552b564b047764dc38b36a119d4d455120",
+      "crlf": 45,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\rough_teach.inc",
+      "bytes": 13008,
+      "sha256": "b2bc13463988dacc49874473d6603cf6ec8a5f43162364ea4c09102f0a9f07ba",
+      "crlf": 278,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\rough_wire.inc",
+      "bytes": 3792,
+      "sha256": "8839f090d52118153eef429ad8736872d63279a96798f62965df2a2fe43afd7d",
+      "crlf": 0,
+      "bare_lf": 75
+    },
+    {
+      "path": "CHASSIS\\USER\\route_config.h",
+      "bytes": 583,
+      "sha256": "16dee874e83e51394042eb60f4b6ce357a55eea6efc68c3249f81e07eaf3e9ba",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\route_heading_reference.h",
+      "bytes": 2431,
+      "sha256": "b2c536225fcaae8943fc3032d614c41048fa8468e86ef92c361c4aacbe7ff8a7",
+      "crlf": 53,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\route_plan.h",
+      "bytes": 5613,
+      "sha256": "2dcbff8a6590d8e8c6063d9d6b030770ddaef5735acde97ff491bf43fc982fcd",
+      "crlf": 110,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\runtime_route.c",
+      "bytes": 7454,
+      "sha256": "aa6837a2e0acc778870d157eb9683c1a064784f4b03cfc229d08055a22d7f763",
+      "crlf": 156,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\runtime_route.h",
+      "bytes": 2120,
+      "sha256": "323c0c685414c03adfd85ef1c51a6e4e7f92342f627a4a85340b11ef8bbf1853",
+      "crlf": 59,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_body_step.h",
+      "bytes": 1092,
+      "sha256": "6901ed1b31d26ddbeb20d220fd531020fc1c678f39656ee43ad567734d7e9652",
+      "crlf": 19,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_mcu_cycle.inc",
+      "bytes": 29242,
+      "sha256": "d1a6030a447142e66f6d6377b8ae179ccce347643e3240ed3996e8724dd5a58e",
+      "crlf": 604,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_observer.h",
+      "bytes": 1240,
+      "sha256": "65563a0a830d281c3333fb3dafccd4c8184c1a66afe7414a5487e7f981f81ad7",
+      "crlf": 20,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_parallel_flow.c",
+      "bytes": 13444,
+      "sha256": "65ef4d5ee32c85eac864c514491c5da94d22b88eff6e64b11ffb9cdd462000db",
+      "crlf": 245,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_parallel_flow.h",
+      "bytes": 6324,
+      "sha256": "e02ea361a3cbd46db30f0beec9af227f75813e8bb60cf6e207b9d7aeb81ed12c",
+      "crlf": 117,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_pick_extension_lead_20261115.h",
+      "bytes": 330,
+      "sha256": "3bd1c258738962699d133b6b41a7cf83800b05a8ef9728bb810a66f48577fdab",
+      "crlf": 9,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_prepare_math.h",
+      "bytes": 476,
+      "sha256": "0412336f2086451d700abf48af33ebe1de61afab251ffc7140bec01072c3c874",
+      "crlf": 11,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_side_position10.inc",
+      "bytes": 8650,
+      "sha256": "b3b126f790010df6622d420144e54f0633047920cb5e34888d5cdb02ed7e40a6",
+      "crlf": 211,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_backend.h",
+      "bytes": 1837,
+      "sha256": "d1d5300f9d75611e56e42e35e35d22a41035cb08a31a9b817e3ba0f97dc3c24a",
+      "crlf": 33,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_backend.inc",
+      "bytes": 8159,
+      "sha256": "688782624aca66e487a38bdfc4bff987f5eedc251a3d5045e8406d129cc6a1c5",
+      "crlf": 166,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_owner.c",
+      "bytes": 1151,
+      "sha256": "8bb9f7645e0384b5f0d6f24262dca154e4ef32ab3d0f9442892ac8e814a5c782",
+      "crlf": 25,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_owner.h",
+      "bytes": 695,
+      "sha256": "a4b5a576c9133bfed7ec863b408a9b20553063a624d705e5301cc3083ae35126",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_runtime.c",
+      "bytes": 4619,
+      "sha256": "f2030d8bfabfe86597b621d0eebabe74e3aab07f4bbe6d1c959d85ab20d1cd81",
+      "crlf": 114,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_runtime.h",
+      "bytes": 1991,
+      "sha256": "e8c216fbc2daa6a1b9362613763ca76b5d6381c6b34bb96e511051e32a80848d",
+      "crlf": 43,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_vision_bridge.c",
+      "bytes": 741,
+      "sha256": "02c1b408cbb2f83dec635f171c9dc9bdb46d6d2245e4908dd3247d9de569aff2",
+      "crlf": 21,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_stage2_vision_bridge.h",
+      "bytes": 491,
+      "sha256": "baa220d18d013c7fd657977dfa20161c838dfab6a6df7369a9d6fa7d3944806d",
+      "crlf": 10,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\source_vision_runtime.h",
+      "bytes": 1449,
+      "sha256": "6fbe3df429ca30f923987b1f8e859b67e3bd34dca23ced2b9ea0208afb8bb305",
+      "crlf": 22,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stage1_runtime.inc",
+      "bytes": 12576,
+      "sha256": "9c3416b89c64405a263d3ecc97e968ce78862412001196c7ebc8b46efb5ca6aa",
+      "crlf": 220,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stage2_fast_cycle.h",
+      "bytes": 1747,
+      "sha256": "34cc91a05ec622b8db569a22fc1272f444f37144421d7ee1a49b0a5870a0a05f",
+      "crlf": 32,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stage2_fast_cycle.inc",
+      "bytes": 10188,
+      "sha256": "2ba7961829d966839a4af887e8106f2c93f08c3a20d2e9c344cde877e2418630",
+      "crlf": 208,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stage3_cycle.h",
+      "bytes": 2511,
+      "sha256": "e16d92079f186ab6f3ddf4491c031b6141de20bf0dd7c3e8c75ad0ce667d1dad",
+      "crlf": 44,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stage3_cycle.inc",
+      "bytes": 63429,
+      "sha256": "fee44594b4d31f07944e8d5c2f2ac81d172a01781d7efbd61ed6dea2b3600da5",
+      "crlf": 1347,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\startup_axes.c",
+      "bytes": 11398,
+      "sha256": "ff052c9b6b6ee42b77118638a3ee3b1cf9157ce6ee8d6f3127b9d5efdf4e48a3",
+      "crlf": 216,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\startup_axes.h",
+      "bytes": 1522,
+      "sha256": "2924807d2fa138a8bbab5cb29617498c41262b656bef0eb0daa6b6ea6f7edabd",
+      "crlf": 26,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\startup_group.inc",
+      "bytes": 11401,
+      "sha256": "80dc3a3b2e5ba638292d78c0ff9679b76680169b83dfd0141d35dff2846715ce",
+      "crlf": 220,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\startup_pose.c",
+      "bytes": 1801,
+      "sha256": "cd7c882cefc1f02d95ac735bf1d05d2a1ac9eb08b9f4190f10d22bd78c4cd4aa",
+      "crlf": 41,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\startup_pose.h",
+      "bytes": 189,
+      "sha256": "87cc658ee480aec9e3d463d47b98376926f7627c28c25f3d2575cfc2f24cfe26",
+      "crlf": 7,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\station_turn_white.h",
+      "bytes": 1163,
+      "sha256": "2b1b419bcaa73cb8c99a2ccde1d43637d1de0e3514669c12e2de3864b61b1367",
+      "crlf": 25,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\stm32f4xx_conf.h",
+      "bytes": 317,
+      "sha256": "8bb6976af199b1ce05dc5e8d5bf5266115c0ad737d6d07d8063a297dccea79bf",
+      "crlf": 14,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\teach_pixel.inc",
+      "bytes": 2288,
+      "sha256": "5872759de1042a24aaedc8456f25dabfdbaa8b57e261f1303f2e2323f0590e82",
+      "crlf": 0,
+      "bare_lf": 53
+    },
+    {
+      "path": "CHASSIS\\USER\\turn_brake.h",
+      "bytes": 4708,
+      "sha256": "68b550532b3b65ebbc059a297c7b03933eab4d1ef11a2b257de10a616c6abed7",
+      "crlf": 112,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\v9.h",
+      "bytes": 1147,
+      "sha256": "99bc43d91518305de60905edffe4c16324335dd13f2d119163e0c652ed29b33d",
+      "crlf": 31,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\v9_drive.inc",
+      "bytes": 3598,
+      "sha256": "b85b952888da5d91bcf23bb7ce8f25aa459711e2732ce491fbd0540826294323",
+      "crlf": 72,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\v9_speed.inc",
+      "bytes": 1463,
+      "sha256": "bd9e38c735e4bcb169b8dd8004b88b5bca85812a4abeddd7a89f7120165b35d3",
+      "crlf": 37,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_arm.c",
+      "bytes": 14052,
+      "sha256": "fc40f0bd6dd57aa598efe04ab180cea69578bb1f530d985cc133027cbe3f1455",
+      "crlf": 286,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_arm.h",
+      "bytes": 2093,
+      "sha256": "2dab4be4d244648b1ada4dedad57ded1a077ced65268e07876c4ba5f058bf09a",
+      "crlf": 35,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_log_config.h",
+      "bytes": 597,
+      "sha256": "7fa4fe671dde4520f05ec0992c922c240b2844654b237c771051336ef9110538",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_mission.h",
+      "bytes": 356,
+      "sha256": "8d39e89d2a29fe27236048382cf844b5c43da1b495730b860048a1fcb42bc391",
+      "crlf": 7,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_mission.inc",
+      "bytes": 14586,
+      "sha256": "a2db8c421e67c1f76060c04039c091d3ad4e16b90e97e9dd7fb21722246a4e57",
+      "crlf": 243,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_source_parallel.inc",
+      "bytes": 66746,
+      "sha256": "139d8b76c1a0ed7b21bd21d0d05cdd9fba55d11d53786c9ba7f19878ae36d5f1",
+      "crlf": 1270,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\vehicle_tuning.h",
+      "bytes": 3808,
+      "sha256": "fb77e9f14f18ca7c079fd8677255c95d266977b8dd88faeefe871b3827ec4abe",
+      "crlf": 64,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zdt_emm_config.h",
+      "bytes": 1010,
+      "sha256": "86b44db26aa9758da55e8bb922ab1d649b60ac8bbaea793f0d94443ee009a7ab",
+      "crlf": 27,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zdt_emm_protocol.h",
+      "bytes": 2962,
+      "sha256": "1f021fd7c5805ba640549ffe0d61f233c15ff0d2237d1996c933e2d795737fe9",
+      "crlf": 62,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_fixed_routes_20261121.h",
+      "bytes": 3070,
+      "sha256": "9d0c627f74d7f73d5f4f6307734719f20a497fdc28bb5bb996f69d560efa35ee",
+      "crlf": 32,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_motion_reference.c",
+      "bytes": 60543,
+      "sha256": "8df3969ea6a61e624f27726178baee839e999201eb88bed34fcae604d9d5d5dc",
+      "crlf": 1286,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_motion_reference.h",
+      "bytes": 4228,
+      "sha256": "491324483f90696bb3d45cba59aac08172b7f0b7758ea528f78c11d9e1f7de38",
+      "crlf": 88,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_nav_path.c",
+      "bytes": 33750,
+      "sha256": "3b5378a024ad512086d25cc076f1c7c7aa660792825f9a2a6349363de4a34c8f",
+      "crlf": 707,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_nav_path.h",
+      "bytes": 4301,
+      "sha256": "aa05f7af86b1f9934c3d0ce3db36ffb8ec4ef5c91c96ac75de25c08d5f26bdfd",
+      "crlf": 98,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_nav_schedule.c",
+      "bytes": 17459,
+      "sha256": "42141f9246d3e745d81ba418a04e9e49c4d6d2ee1ffd5330589fc6ea20c1c546",
+      "crlf": 403,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\USER\\zone2_nav_schedule.h",
+      "bytes": 2830,
+      "sha256": "a760a2c42663065f016e64115dc0333ca5063e4469dcc6a9bd595a9b5830b21e",
+      "crlf": 59,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\deprecated_definitions.h",
+      "bytes": 7799,
+      "sha256": "6a61fb5e4058d458b4074e1cbd97996fdb3cf8c23cdee375f8232177012af97d",
+      "crlf": 281,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\FreeRTOS.h",
+      "bytes": 109981,
+      "sha256": "51f1ef5a80d168e4dc26fb6dc04928fdd3c2c05a3d20607c26c1f6bb03f20518",
+      "crlf": 3371,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\list.h",
+      "bytes": 25308,
+      "sha256": "adfaa50e381fce54362f3a8d472be8305b9fddad1e4800c8fe8b197ef39b24ff",
+      "crlf": 511,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\mpu_wrappers.h",
+      "bytes": 19286,
+      "sha256": "a6522812f93a72e3f388b42ceca49ef7a7908bff3834182b7bed34f9b19eb574",
+      "crlf": 296,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\portable.h",
+      "bytes": 12175,
+      "sha256": "bb77e596648926d1c571415b9e9c804468b28e5c0a4c651d29ce3d4d2a228214",
+      "crlf": 290,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\projdefs.h",
+      "bytes": 7489,
+      "sha256": "ca7692283d34b7dacb413b356278d639668c878c20b516be7cd51daf9a6d4cdf",
+      "crlf": 138,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\queue.h",
+      "bytes": 75438,
+      "sha256": "df18fb30c6ee26d5bb9e3a619522abcc0ecc1426c3a5c3bfc59ecf4ee50be146",
+      "crlf": 1882,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\stack_macros.h",
+      "bytes": 10063,
+      "sha256": "70d0f0b931c1caf5de5448cc27ece59528e7b29553b096548f93b8a4bd012c08",
+      "crlf": 155,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\task.h",
+      "bytes": 174698,
+      "sha256": "d4bd6a3120129e70c5d0604b43e3df9b59349de8691c6e39612cca48b9c94e52",
+      "crlf": 3899,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\include\\timers.h",
+      "bytes": 67453,
+      "sha256": "8c9d10509323411b3e07bcda37aaca1a19a5aa125512114ec82dd55b6099da1a",
+      "crlf": 1439,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\portable\\MemMang\\heap_4.c",
+      "bytes": 25123,
+      "sha256": "0134dbd447ad9182a26f6bd071855e60ea8ae2790aedafdebaf25a9d65f72359",
+      "crlf": 638,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\portable\\RVDS\\ARM_CM4F\\port.c",
+      "bytes": 37297,
+      "sha256": "b96c69cf15e52bfaaccc39cbe9f7efb3f5d5457a9ded14cd14ec204683922dcb",
+      "crlf": 889,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\FreeRTOS\\portable\\RVDS\\ARM_CM4F\\portmacro.h",
+      "bytes": 10123,
+      "sha256": "8adfb1edd4fb00c5ff001967a034574cdc4e0d981b9a9fd90b3badace07bd58d",
+      "crlf": 279,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\BUZZER\\buzzer.c",
+      "bytes": 2704,
+      "sha256": "75c97d685859823ec5acf86ead48d098f6a4b36e0e31d3404040f40f98c8005c",
+      "crlf": 109,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\BUZZER\\buzzer.h",
+      "bytes": 317,
+      "sha256": "2a2050650ebe23dafd430fa47ee4d4f41d92846bfa64c263d664bde238958d37",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\ICM45686\\icm45686_port.c",
+      "bytes": 4473,
+      "sha256": "ab5c0188aa3788aa4f58bd5b902a89c21a17c8fd6c2f1593bef1f1673d9d9f60",
+      "crlf": 102,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\ICM45686\\icm45686_port.h",
+      "bytes": 601,
+      "sha256": "8e5598cc2cfa477929d2a386e2f82efab394bf78f43458c79294a793481a1d64",
+      "crlf": 17,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\ICM45686\\icm45686_raw.c",
+      "bytes": 6280,
+      "sha256": "874b7ab51bdec35d05ab49cd9d40cad5c7316244ab53863fe667f95b49371504",
+      "crlf": 147,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\ICM45686\\icm45686_raw.h",
+      "bytes": 1065,
+      "sha256": "3ee9c79cb39a151636b7afa7f687a42680c9b63dd77f203da5afacad19b55ee0",
+      "crlf": 24,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\KEY\\key.c",
+      "bytes": 2528,
+      "sha256": "8f9e76b7b6a8119a54ebb70fd46441b34df0cb1dab8b5d7ba97371612c238471",
+      "crlf": 93,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\KEY\\key.h",
+      "bytes": 116,
+      "sha256": "c99ef063282c80ba8fbbb028ccf296a8d4d6c67af9097299b1d60367ee30aab0",
+      "crlf": 9,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\LED\\led.c",
+      "bytes": 682,
+      "sha256": "16db9703a239f7b57471efffda2bb19b3dc37aa77a713717dcff7fc65e6101d7",
+      "crlf": 25,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\LED\\led.h",
+      "bytes": 86,
+      "sha256": "b35e5eaed3ab6bea7603eaa141571d24e2cd3b367e825f312284bfebe6a9e6d0",
+      "crlf": 7,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\POWER\\power.c",
+      "bytes": 2346,
+      "sha256": "9c3b904b8de21075f50b965967fa4866754d1a0f233d68a8e12773b533b92b25",
+      "crlf": 80,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\POWER\\power.h",
+      "bytes": 402,
+      "sha256": "51dda3c20ed50e4b58061c4fb632b3b7e1906f77723f13a50083cd6c4db6c24f",
+      "crlf": 21,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_lift.c",
+      "bytes": 12032,
+      "sha256": "16fb6819350adf3f13ddeac53169c7c600c0dc92e0f1c2dbd1a0886a078ec7ef",
+      "crlf": 250,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_lift.h",
+      "bytes": 2147,
+      "sha256": "663942a0f0b7336b8b8c6b6963026b7b41f11bc7a6c640be570d2d96e1858846",
+      "crlf": 35,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_servo.c",
+      "bytes": 6423,
+      "sha256": "cc32f3624865a64dedba8b00685363eb3306f9a5b3aa11a1f467c8e2bfc48418",
+      "crlf": 143,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_servo.h",
+      "bytes": 1435,
+      "sha256": "4bad1f5ed59e504d1e06a8af1982942ce90ad0567d8f0783d7c35263aa5069f9",
+      "crlf": 26,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_servo_config.h",
+      "bytes": 1411,
+      "sha256": "fa86b13f9723f2b9f6bf32534cdb3bb696290cc637b4568a7d258c742d64bf46",
+      "crlf": 38,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_servo_logic.c",
+      "bytes": 1544,
+      "sha256": "dad1bf3567ffdbfc6ad52358da982416f108a8aa5748975ab3cfd7ebc92c96f3",
+      "crlf": 44,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_servo_logic.h",
+      "bytes": 665,
+      "sha256": "bbc171b36ba78eb38c3e538a1d4f1d80d2c8200bd169187360491f6bbbe71bca",
+      "crlf": 15,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_zone_switch.c",
+      "bytes": 1329,
+      "sha256": "a336167fa03867e6d27d0ce3f0b48cc5cc2080bcb73458528388e4a086d2e5b5",
+      "crlf": 39,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_SERVO\\radar_zone_switch.h",
+      "bytes": 331,
+      "sha256": "bb668117e071ae4b4f371d0dbad431b14705a12fff3dbbf0aae995a11640df5c",
+      "crlf": 9,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\link_protocol.c",
+      "bytes": 6224,
+      "sha256": "52910e37bc78098f3098c04b4cfdac3a15d541248e23cf88ba4e192cb9a4aa69",
+      "crlf": 179,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\link_protocol.h",
+      "bytes": 2669,
+      "sha256": "da6e163466f0fd0139ce44cf212ec0a09bc52d6f127491f5848164e77ee4790f",
+      "crlf": 79,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_client.c",
+      "bytes": 59106,
+      "sha256": "f53b16ad8ff080eba807aaeebb17a7cc5b9ae65e64697f6a3679d969db38a962",
+      "crlf": 1492,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_client.h",
+      "bytes": 16281,
+      "sha256": "79adbea69a63449ae985d2031aac383911859fc49f967406f558dcc503b9f00c",
+      "crlf": 305,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_observer.c",
+      "bytes": 40902,
+      "sha256": "2170c1970bdf06876143798f5a069b8d4dd481174a276be77309713c95c5e4fd",
+      "crlf": 867,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_observer.h",
+      "bytes": 4893,
+      "sha256": "8fc17955ed9e0ff9a344b586dc50d5a3f94fad49357507bc8e12971041867a76",
+      "crlf": 82,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_uart_port.c",
+      "bytes": 4216,
+      "sha256": "12ddcb20afd9f366e6307ee9c6c3907a5d03ff839f0ec2231a0aae64a7cd190d",
+      "crlf": 139,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\RADAR_V6\\radar_uart_port.h",
+      "bytes": 565,
+      "sha256": "f5a6ce49cf5f940df315d26f3d32689d152c74a14a5abc0eda2ad40d8898d8fa",
+      "crlf": 17,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\SAOMA\\saoma.c",
+      "bytes": 5987,
+      "sha256": "a36cf5056bf82f35122d2096bf4f64f1261320fb45788d1caba4ea933f05d4ca",
+      "crlf": 194,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\SAOMA\\saoma.h",
+      "bytes": 710,
+      "sha256": "6a747c3306874a14f1c80d5ce9f8134badb8fd91e31220a54944cf5bbc3ac0a5",
+      "crlf": 18,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\SCREEN\\screen.c",
+      "bytes": 6159,
+      "sha256": "032e2cad742e55a91d6dcbacd387210eb76dd38bbf9e865a61d247ecbe5573c3",
+      "crlf": 225,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\SCREEN\\screen.h",
+      "bytes": 661,
+      "sha256": "8bb5643b3cc6fb7f5bad244e8890d170929bc32d4215e15497d19c2f3a467115",
+      "crlf": 23,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\HARDWARE\\SCREEN\\screen_result.inc",
+      "bytes": 636,
+      "sha256": "e33dcfbc1207811f1705fe77ad4d5d013da54867207cb096717c3ecc5878972b",
+      "crlf": 22,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\misc.h",
+      "bytes": 6926,
+      "sha256": "5c2d6a6f6492285b76b241b55e4d6ef36baf131bac57317d5bd573bed9c7cde6",
+      "crlf": 178,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_can.h",
+      "bytes": 27320,
+      "sha256": "b3d67c8712e9cc120e06112d88aff596f9c5fa91404d6bc2d509a5bd7a2193c9",
+      "crlf": 644,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_dbgmcu.h",
+      "bytes": 4298,
+      "sha256": "7919110226a8a1e1a69a0af30b43be9afe72da16b2039cde156ec255ccc532ba",
+      "crlf": 109,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_gpio.h",
+      "bytes": 22827,
+      "sha256": "4ed8f53f70a788612a1b9a3c737f222d51fb9c6ade68546e7e2c044a77d4d9ba",
+      "crlf": 489,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_iwdg.h",
+      "bytes": 4325,
+      "sha256": "83ae7a0451ba5c84808a38f0857572bf3572ca6a27bac390591c4269c26081e3",
+      "crlf": 131,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_rcc.h",
+      "bytes": 29590,
+      "sha256": "d00a11e209709073d546707bf6c2bb9e26d1e43d35ce09e5ac91c5f855a3b7f5",
+      "crlf": 615,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_tim.h",
+      "bytes": 51691,
+      "sha256": "fe69860cb8fa99907c1b5dde37f981f53595b04ca4eebb6d2b19d014c473e59d",
+      "crlf": 1150,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\inc\\stm32f4xx_usart.h",
+      "bytes": 17937,
+      "sha256": "2b501c10ce81b43db513056b6b098a17464e27f4c6c1a1f723b6769fb229ec76",
+      "crlf": 431,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\misc.c",
+      "bytes": 11445,
+      "sha256": "8f0176856d376e36541520f254aa5e07063f8522450caa917af3dc7aeed32054",
+      "crlf": 249,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_can.c",
+      "bytes": 60283,
+      "sha256": "e0910d1224681d49759f111ed9dac5ed07d8c0401d7456856bbdec53fda4ca69",
+      "crlf": 1701,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_dbgmcu.c",
+      "bytes": 6811,
+      "sha256": "26e7d3b66f590b937fc6f50ec8997bfb52efe900da5cdd6a7d93c8abc438cd81",
+      "crlf": 180,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_gpio.c",
+      "bytes": 25204,
+      "sha256": "e50eaea797514f2ddb55c62b22b2a77da5792a2274338e498a5d42adf2676a65",
+      "crlf": 611,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_iwdg.c",
+      "bytes": 9350,
+      "sha256": "1c7d8a63ce63290efcaa2d72972a08886cc5373947ff6120741062ee05590ba4",
+      "crlf": 266,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_rcc.c",
+      "bytes": 94163,
+      "sha256": "22527a116ee03e71a11035586908ac2346b533835bae6347776096bae02b25c5",
+      "crlf": 2217,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_tim.c",
+      "bytes": 124734,
+      "sha256": "4054516a651402ee28ace8d1600b2ac294f698c9eef2f3fbf856597442667f3a",
+      "crlf": 3365,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\StdPeriph_Driver\\src\\stm32f4xx_usart.c",
+      "bytes": 57951,
+      "sha256": "f679ef8ade94acfb3023eff16575899f8d7bb363dd9d3bdc5fe666ada8b112f0",
+      "crlf": 1486,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\CAN\\can.c",
+      "bytes": 61139,
+      "sha256": "13dadc8d8bd647b1bac4eb2246081f3099d6fd396b83968f0e71c219603eda08",
+      "crlf": 1453,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\CAN\\can.h",
+      "bytes": 3902,
+      "sha256": "8d267b9d23fdb72ac7542b4ad3c52d1e901deb5f207e1607f90ed2b3f422b23d",
+      "crlf": 78,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\SAFETY\\safety.c",
+      "bytes": 30732,
+      "sha256": "bc597914295759434540b566f912aa838381e37947d6efa2bdfcb89477294f31",
+      "crlf": 884,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\SAFETY\\safety.h",
+      "bytes": 4690,
+      "sha256": "1495fb7be61f579e3b6941e4d724eee842cf51f7b41933e047d746610e3d5f3a",
+      "crlf": 112,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\USART\\usart.c",
+      "bytes": 8145,
+      "sha256": "e41f5d65f77cb17b843113017548a92255112042f14ee6c4a101d7fec546bc4c",
+      "crlf": 253,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\USART\\usart.h",
+      "bytes": 607,
+      "sha256": "455cad2d402d52eab0abd48e4301a535bd8feadf1a0d475a0160c6ea570c7d15",
+      "crlf": 20,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\WATCHDOG\\watchdog.c",
+      "bytes": 7851,
+      "sha256": "f37fbf1088eae9c90af04972dc58a0746b85b2cb5fc21a78d0e8fdea2d0576d1",
+      "crlf": 218,
+      "bare_lf": 0
+    },
+    {
+      "path": "CHASSIS\\SYSTEM\\WATCHDOG\\watchdog.h",
+      "bytes": 2004,
+      "sha256": "24eeb4fc02e62e7b1b0b0d20f57eb437c68e400de7f899f6e0dc3c0e3e4d525f",
+      "crlf": 58,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\CARRIER\\carrier_config.h",
+      "bytes": 1116,
+      "sha256": "73477e20f2e7746a9eb1fcfc8f8f2e328d5af31739aaa74e9a290795909922a2",
+      "crlf": 24,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\CARRIER\\carrier_pwm.c",
+      "bytes": 3659,
+      "sha256": "b7a8b8f009d444fbe9f3c957eb7fdfa0a90d64015a0394909c9e82cc4bdb8a02",
+      "crlf": 107,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\CARRIER\\carrier_pwm.h",
+      "bytes": 417,
+      "sha256": "eecd441fe3f7d0fcfb583e78b785ce05b0e00d3bcd452c4e4a0e47984d3b4505",
+      "crlf": 11,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\DM_CAN2\\dm_can2.c",
+      "bytes": 13146,
+      "sha256": "dd7b3f881b62469579016a26b3b4c65202afed0aa19e7ce28d9a7830998e4ecb",
+      "crlf": 326,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\DM_CAN2\\dm_can2.h",
+      "bytes": 7856,
+      "sha256": "20b6676f15afb17fe117a0c3905bdaf8f8b7d98cfb2de5f426af785bafc3ab33",
+      "crlf": 144,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\DM_CAN2\\dm_can2_motion.c",
+      "bytes": 29752,
+      "sha256": "c8836c38b17a3a9d0d5d999caa429cd887263218675718a3b80949e895a743ba",
+      "crlf": 636,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\DM_CAN2\\dm_can2_protocol.c",
+      "bytes": 7213,
+      "sha256": "718c39e1edab4099d5900d2bd98a8ab4397663a896b985f27091660aa3a13ba5",
+      "crlf": 187,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\DM_CAN2\\dm_can2_startup_plan.h",
+      "bytes": 975,
+      "sha256": "d5b2b5fe7cfe6e17401dbf2ea9029da3738c252950db244cf0c23028e8d3ac67",
+      "crlf": 22,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\GRIPPER\\gripper.c",
+      "bytes": 3835,
+      "sha256": "0d32de4da4de02d43104c227aca2885c6bfa079f1368d6b56216d4f5c14e82d5",
+      "crlf": 120,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\GRIPPER\\gripper.h",
+      "bytes": 325,
+      "sha256": "c742c6e062243626633f5fbd86a0eae37477537ddb93725e9ec28cf85576f51d",
+      "crlf": 13,
+      "bare_lf": 0
+    },
+    {
+      "path": "HARDWARE\\GRIPPER\\gripper_config.h",
+      "bytes": 896,
+      "sha256": "a1c57aa1c654cebdf66699945e86d76d1f1ef58cc496b80aa9c8067380e400e2",
+      "crlf": 23,
+      "bare_lf": 0
+    }
+  ],
+  "changed_or_new_relative_to_old_rough": [
+    "sanjie-teach-f407.uvprojx",
+    "USER\\vehicle_parameters.h",
+    "CHASSIS\\USER\\app_zone2.c",
+    "CHASSIS\\USER\\app_zone2.h",
+    "CHASSIS\\USER\\extension_home_only.inc",
+    "CHASSIS\\USER\\integration10_complete.inc",
+    "CHASSIS\\USER\\region_dispatch.inc",
+    "CHASSIS\\USER\\ring102.inc",
+    "CHASSIS\\USER\\rough_teach.inc",
+    "CHASSIS\\USER\\rough_wire.inc",
+    "CHASSIS\\USER\\source_mcu_cycle.inc",
+    "CHASSIS\\USER\\stage3_cycle.inc",
+    "CHASSIS\\USER\\startup_group.inc",
+    "CHASSIS\\USER\\teach_pixel.inc",
+    "CHASSIS\\USER\\v9.h",
+    "CHASSIS\\USER\\v9_drive.inc",
+    "CHASSIS\\USER\\v9_speed.inc"
+  ],
+  "artifacts": [
+    {
+      "path": "Objects\\Vehicle_Integrated\\Vehicle_Integrated.axf",
+      "bytes": 2172940,
+      "sha256": "c83ec5e2a1d0ef0e6c326d46d465607285cb7629c3eb50374ca10627f5a5c794"
+    },
+    {
+      "path": "Objects\\Vehicle_Offline\\Vehicle_Offline.axf",
+      "bytes": 1494716,
+      "sha256": "cb7c9dbd225b7145c857a37483a405087ec78b6f69ccb9fcaad0d809e85ee39e"
+    }
+  ]
+}
