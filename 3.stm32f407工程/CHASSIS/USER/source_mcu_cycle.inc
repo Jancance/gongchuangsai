@@ -489,9 +489,8 @@ static void SC_Service(uint32_t now)
     sc_stream_started=0U;sc_target_ready=0U;g_source_cycle_state=5U;goto wheel_hold;
    }
    if(!SC_ObservationValid(now) || (v9_observation.legacy && now-sc_rx_tick+sc_frame_age>200U))return;
-   /* 2026-12-17: source arrival skips chassis XY correction; a fresh stopped
-    * observation closes alignment directly (request 7) then goes to wheel hold. */
-   if(V9_HwtReady()){
+   if((v9_observation.legacy ? g_source_cycle_error_milli_mm<=10000U :
+       sc_pixel_milli<=Pixel_XYTolerance(1U,0U)) && V9_HwtReady()){
     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
@@ -503,6 +502,11 @@ static void SC_Service(uint32_t now)
     g_source_cycle_state=5U;
     if(g_chassis_auto_active)return;
     goto wheel_hold;
+   }
+   if(SourceBodyStep_StreamXY(g_source_cycle_run,g_source_cycle_pose,sc_frame,
+       sc_rx_tick-sc_frame_age,(float)right/1000.0f,(float)forward/1000.0f)){
+    if(!sc_stream_started)sc_step_sequence=g_source_align_command_seq;
+    sc_stream_started=1U;g_source_cycle_body_steps++;
    }
    return;
   }
