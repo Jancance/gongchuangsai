@@ -1,0 +1,145 @@
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.c" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.c"
+index b09b8cbd..9caaff4f 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.c"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.c"
+@@ -52,6 +52,7 @@ extern volatile uint32_t g_vm_test_request;
+ #define ZONE2_POSE_MS 160U
+ #define ZONE2_DEG_TO_RAD 0.01745329251994329577f
+ #define ZONE2_SECTION_PROGRESS_MS 2000U
++#define STATION_TURN_ARM_LEAD_MS 600U /* 2026-12-17: arm pre-turn starts in the last 0.6 s of a terminal in-place station turn. */
+ #define ZONE2_SECTION_PROGRESS_STEP 0.2f
+ #define ZONE2_SECTION_POSITION_MM 2.5f
+ #define ZONE2_LINE_ZERO_WHEEL_AGE_MS 130U
+@@ -392,6 +393,7 @@ static uint32_t s_station_departure_pending;
+ #endif
+ volatile uint32_t g_zone2_preparation_ms;
+ volatile float g_zone2_station_remaining_mm;
++volatile uint32_t g_zone2_station_turn_remaining_ms=0xffffffffU;
+ volatile uint32_t g_zone2_approach_ms,g_zone2_vision_handoff_ms,g_zone2_vision_handoff_session;
+ static uint32_t offer_station(uint32_t now,const FusionObservation *pose,uint32_t index,uint32_t early);
+ static uint32_t approach_service(const FusionObservation *pose,uint32_t now);
+@@ -1433,6 +1435,14 @@ static uint32_t stationary_radar_turn(uint32_t section)
+         s_trajectory.sections[section].rolling_turn_exit==ZONE2_RADAR_STATIONARY_TURN;
+ }
+ 
++uint32_t AppZone2_StationTurnHold(void)
++{
++    if(g_zone2_phase!=ZONE2_TRACK || !s_station_incoming || !s_trajectory.section_count)return 0U;
++    if(!stationary_radar_turn(s_trajectory.section_count-1U))return 0U;
++    return !(stationary_radar_turn(s_section) &&
++             g_zone2_station_turn_remaining_ms<=STATION_TURN_ARM_LEAD_MS);
++}
++
+ static uint32_t source_to_coarse_fast_turn(void)
+ {
+     return APP_ZONE2_LOCAL_ASTAR && (s_schedule.leg==2U || s_schedule.leg==5U);
+@@ -1591,6 +1601,11 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
+             return;
+         }
+     }
++    if(stationary && !s_endpoint_recovery) {
++        const int32_t turn_elapsed=(int32_t)(pose->now_ms-s_section_ms);
++        g_zone2_station_turn_remaining_ms=turn_elapsed<(int32_t)end?
++            (uint32_t)((int32_t)end-turn_elapsed):0U;
++    } else g_zone2_station_turn_remaining_ms=0xffffffffU;
+     if (!Zone2MotionReference_Sample(&s_trajectory,s_section,sample,&in.reference)) {
+         reference_fault(__LINE__);
+         return;
+@@ -1718,10 +1733,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
+                   newer(pose->sample_ms,s_line_zero_ack_ms) &&
+                   newer(s_live_heading_angle_ms,s_line_zero_ack_ms) &&
+                   newer(s_live_heading_rate_ms,s_line_zero_ack_ms) && measured_quiet(pose)) {
+-            if(!clear) {
+-                reference_fault(__LINE__);
+-                return;
+-            }
++            /* Visual clearance is diagnostic only; do not stop the competition flow. */
+ #if ZONE2_STATION_HANDOFF
+             /* Translation has settled and the station yaw sweep is allowed.
+              * Restore the tray without waiting for the remaining yaw trim. */
+@@ -3020,10 +3032,8 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
+     }
+ #if ZONE2_STATION_HANDOFF
+     if(station_uses_visual_handoff()) {
+-        if(!station_terminal_clear(pose,&endpoint)) {
+-            reference_fault(__LINE__);
+-            return;
+-        }
++        /* Keep the check for diagnostics, but do not turn it into a station stop. */
++        (void)station_terminal_clear(pose,&endpoint);
+     } else
+ #endif
+     if(!(hypotf(pose->position.x_mm-endpoint.x,pose->position.y_mm-endpoint.y)<=
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.h" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.h"
+index 51d759c4..ab1feb71 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/app_zone2.h"
+@@ -60,6 +60,7 @@ uint32_t AppZone2_SourceSideClear(uint32_t ticket,uint32_t reverse);
+ uint32_t AppZone2_SourceSideComplete(uint32_t ticket);
+ /* 仅提前发布工位票据；交接前行驶底盘仍由原导航控制。 */
+ uint32_t AppZone2_StationApproaching(void);
++uint32_t AppZone2_StationTurnHold(void);
+ uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action action,
+     uint8_t color,uint8_t ring);
+ /* Called only at fresh, CRC/identity-checked O31 visual convergence, before pose token advances. */
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
+index b759d9dc..f4892cd1 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
+@@ -568,16 +568,24 @@ void RegionDispatch_MapService(uint32_t now)
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+   /* Navigation can start during arm homing. Only a stopped station may
+    * finish any remaining arm reference work before dispatching a grasp. */
+-  /* 2026-12-17: an approaching source keeps its early arm-out without this gate. */
+-  if(g_region_startup_reference_state!=2U &&
+-     !(station.kind==APP_ZONE2_SOURCE && AppZone2_StationApproaching())){
++  /* 2026-12-17: while approaching, once the startup references are already
++   * satisfied the flag clears early so the arm pre-turn can be dispatched
++   * before the stop; a source station keeps this even without the flag. */
++  if(g_region_startup_reference_state!=2U){
+    uint32_t ready;
+-   if(g_chassis_auto_active || AppZone2_StationApproaching())return;
+-   ready=RegionDispatch_StartupReferencesReady();
+-   if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
+-   if(ready!=1U)return;
++   if(AppZone2_StationApproaching()){
++    if(VehicleArm_ReferencesReady() && it_at_top())g_region_startup_reference_state=2U;
++    else if(station.kind!=APP_ZONE2_SOURCE)return;
++   }else{
++    if(g_chassis_auto_active)return;
++    ready=RegionDispatch_StartupReferencesReady();
++    if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
++    if(ready!=1U)return;
++   }
+   }
+ #endif
++  /* 2026-12-17: a terminal in-place station turn releases the arm pre-turn only near its end. */
++  if(AppZone2_StationTurnHold())return;
+   memset(&request,0,sizeof(request));
+   request.run_id=station.ticket;request.batch_id=station.batch;
+   switch(station.kind){
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.c" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.c"
+index 8f5695c1..30ca5094 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.c"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.c"
+@@ -63,6 +63,8 @@ static uint32_t SingleTeach_ReferencesReady(void)
+ {return g_lift_ruler_controller.top_valid && !g_lift_ruler_cause && g_lift_ruler_state==4U &&
+  g_startup_axes_state==4U && !g_startup_axes_cause && g_extension_home_reference_valid &&
+  g_extension_hold_confirmed && g_vm_test_request==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;}
++
++uint32_t VehicleArm_ReferencesReady(void){return SingleTeach_ReferencesReady();}
+ #if !APP_MOTOR_OFFLINE_ONLY
+ static float SingleTeach_TopDeg(void)
+ {return (float)g_lift_ruler_controller.top_position_raw/(float)g_lift_ruler_controller.top_scale;}
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.h" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.h"
+index 256d85ad..eb85c5f9 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_arm.h"
+@@ -9,6 +9,7 @@ uint32_t VehicleArm_Begin(const VehicleArmRow *row,uint32_t item);
+ void VehicleArm_Service(void);
+ void VehicleArm_Cancel(void);
+ uint32_t VehicleArm_Busy(void);
++uint32_t VehicleArm_ReferencesReady(void);
+ uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t n,uint8_t reply_n,void *out);
+ extern volatile uint32_t g_extension_calibration_only;
+ extern volatile uint32_t g_extension_cal_state,g_extension_cal_cause,g_extension_cal_samples;

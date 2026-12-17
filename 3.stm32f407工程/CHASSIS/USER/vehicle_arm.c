@@ -63,6 +63,8 @@ static uint32_t SingleTeach_ReferencesReady(void)
 {return g_lift_ruler_controller.top_valid && !g_lift_ruler_cause && g_lift_ruler_state==4U &&
  g_startup_axes_state==4U && !g_startup_axes_cause && g_extension_home_reference_valid &&
  g_extension_hold_confirmed && g_vm_test_request==1U && !g_safety_fault && !g_rtos_fault && !g_can_ctrl_fault_latched;}
+
+uint32_t VehicleArm_ReferencesReady(void){return SingleTeach_ReferencesReady();}
 #if !APP_MOTOR_OFFLINE_ONLY
 static float SingleTeach_TopDeg(void)
 {return (float)g_lift_ruler_controller.top_position_raw/(float)g_lift_ruler_controller.top_scale;}

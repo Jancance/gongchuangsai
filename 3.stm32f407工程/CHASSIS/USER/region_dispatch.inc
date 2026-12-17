@@ -568,16 +568,24 @@ void RegionDispatch_MapService(uint32_t now)
 #if APP_ZONE2_RADAR_NAV_ENABLE
   /* Navigation can start during arm homing. Only a stopped station may
    * finish any remaining arm reference work before dispatching a grasp. */
-  /* 2026-12-17: an approaching source keeps its early arm-out without this gate. */
-  if(g_region_startup_reference_state!=2U &&
-     !(station.kind==APP_ZONE2_SOURCE && AppZone2_StationApproaching())){
+  /* 2026-12-17: while approaching, once the startup references are already
+   * satisfied the flag clears early so the arm pre-turn can be dispatched
+   * before the stop; a source station keeps this even without the flag. */
+  if(g_region_startup_reference_state!=2U){
    uint32_t ready;
-   if(g_chassis_auto_active || AppZone2_StationApproaching())return;
-   ready=RegionDispatch_StartupReferencesReady();
-   if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
-   if(ready!=1U)return;
+   if(AppZone2_StationApproaching()){
+    if(VehicleArm_ReferencesReady() && it_at_top())g_region_startup_reference_state=2U;
+    else if(station.kind!=APP_ZONE2_SOURCE)return;
+   }else{
+    if(g_chassis_auto_active)return;
+    ready=RegionDispatch_StartupReferencesReady();
+    if(ready==2U)(void)AppZone2_StationComplete(station.ticket,0U);
+    if(ready!=1U)return;
+   }
   }
 #endif
+  /* 2026-12-17: a terminal in-place station turn releases the arm pre-turn only near its end. */
+  if(AppZone2_StationTurnHold())return;
   memset(&request,0,sizeof(request));
   request.run_id=station.ticket;request.batch_id=station.batch;
   switch(station.kind){

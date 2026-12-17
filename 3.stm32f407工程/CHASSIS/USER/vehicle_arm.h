@@ -9,6 +9,7 @@ uint32_t VehicleArm_Begin(const VehicleArmRow *row,uint32_t item);
 void VehicleArm_Service(void);
 void VehicleArm_Cancel(void);
 uint32_t VehicleArm_Busy(void);
+uint32_t VehicleArm_ReferencesReady(void);
 uint32_t VehicleArm_Exchange(uint8_t address,const uint8_t *q,uint8_t n,uint8_t reply_n,void *out);
 extern volatile uint32_t g_extension_calibration_only;
 extern volatile uint32_t g_extension_cal_state,g_extension_cal_cause,g_extension_cal_samples;

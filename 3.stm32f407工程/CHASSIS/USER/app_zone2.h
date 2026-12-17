@@ -60,6 +60,7 @@ uint32_t AppZone2_SourceSideClear(uint32_t ticket,uint32_t reverse);
 uint32_t AppZone2_SourceSideComplete(uint32_t ticket);
 /* 仅提前发布工位票据；交接前行驶底盘仍由原导航控制。 */
 uint32_t AppZone2_StationApproaching(void);
+uint32_t AppZone2_StationTurnHold(void);
 uint32_t AppZone2_StationConfirm(uint32_t ticket,uint8_t item,AppZone2Action action,
     uint8_t color,uint8_t ring);
 /* Called only at fresh, CRC/identity-checked O31 visual convergence, before pose token advances. */

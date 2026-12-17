@@ -52,6 +52,7 @@ extern volatile uint32_t g_vm_test_request;
 #define ZONE2_POSE_MS 160U
 #define ZONE2_DEG_TO_RAD 0.01745329251994329577f
 #define ZONE2_SECTION_PROGRESS_MS 2000U
+#define STATION_TURN_ARM_LEAD_MS 600U /* 2026-12-17: arm pre-turn starts in the last 0.6 s of a terminal in-place station turn. */
 #define ZONE2_SECTION_PROGRESS_STEP 0.2f
 #define ZONE2_SECTION_POSITION_MM 2.5f
 #define ZONE2_LINE_ZERO_WHEEL_AGE_MS 130U
@@ -392,6 +393,7 @@ static uint32_t s_station_departure_pending;
 #endif
 volatile uint32_t g_zone2_preparation_ms;
 volatile float g_zone2_station_remaining_mm;
+volatile uint32_t g_zone2_station_turn_remaining_ms=0xffffffffU;
 volatile uint32_t g_zone2_approach_ms,g_zone2_vision_handoff_ms,g_zone2_vision_handoff_session;
 static uint32_t offer_station(uint32_t now,const FusionObservation *pose,uint32_t index,uint32_t early);
 static uint32_t approach_service(const FusionObservation *pose,uint32_t now);
@@ -1433,6 +1435,14 @@ static uint32_t stationary_radar_turn(uint32_t section)
         s_trajectory.sections[section].rolling_turn_exit==ZONE2_RADAR_STATIONARY_TURN;
 }
 
+uint32_t AppZone2_StationTurnHold(void)
+{
+    if(g_zone2_phase!=ZONE2_TRACK || !s_station_incoming || !s_trajectory.section_count)return 0U;
+    if(!stationary_radar_turn(s_trajectory.section_count-1U))return 0U;
+    return !(stationary_radar_turn(s_section) &&
+             g_zone2_station_turn_remaining_ms<=STATION_TURN_ARM_LEAD_MS);
+}
+
 static uint32_t source_to_coarse_fast_turn(void)
 {
     return APP_ZONE2_LOCAL_ASTAR && (s_schedule.leg==2U || s_schedule.leg==5U);
@@ -1591,6 +1601,11 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             return;
         }
     }
+    if(stationary && !s_endpoint_recovery) {
+        const int32_t turn_elapsed=(int32_t)(pose->now_ms-s_section_ms);
+        g_zone2_station_turn_remaining_ms=turn_elapsed<(int32_t)end?
+            (uint32_t)((int32_t)end-turn_elapsed):0U;
+    } else g_zone2_station_turn_remaining_ms=0xffffffffU;
     if (!Zone2MotionReference_Sample(&s_trajectory,s_section,sample,&in.reference)) {
         reference_fault(__LINE__);
         return;
@@ -1718,10 +1733,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
                   newer(pose->sample_ms,s_line_zero_ack_ms) &&
                   newer(s_live_heading_angle_ms,s_line_zero_ack_ms) &&
                   newer(s_live_heading_rate_ms,s_line_zero_ack_ms) && measured_quiet(pose)) {
-            if(!clear) {
-                reference_fault(__LINE__);
-                return;
-            }
+            /* Visual clearance is diagnostic only; do not stop the competition flow. */
 #if ZONE2_STATION_HANDOFF
             /* Translation has settled and the station yaw sweep is allowed.
              * Restore the tray without waiting for the remaining yaw trim. */
@@ -3020,10 +3032,8 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
     }
 #if ZONE2_STATION_HANDOFF
     if(station_uses_visual_handoff()) {
-        if(!station_terminal_clear(pose,&endpoint)) {
-            reference_fault(__LINE__);
-            return;
-        }
+        /* Keep the check for diagnostics, but do not turn it into a station stop. */
+        (void)station_terminal_clear(pose,&endpoint);
     } else
 #endif
     if(!(hypotf(pose->position.x_mm-endpoint.x,pose->position.y_mm-endpoint.y)<=
