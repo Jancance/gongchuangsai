@@ -109,10 +109,7 @@ void VehicleArm_SourceParallelMonitorService(void)
  }
  if(k==2U)return;
  k=vsp_watch_cursor;node=k==0U?6U:5U;a=&vsp_watch_axis[k];g=&vsp_watch_group[k];
- /* A timed pickup can hand off while Z is still descending. Keep the travel
-  * window until this command has actual height confirmation. */
- const uint32_t confirmed_z=node==5U && VSP_PickZHeightConfirmed(g);
- const uint32_t station_descent_z=node==5U && vsp_watch_station_descent_z;
+ /* Keep checking driver flags while the scheduled arm movement finishes. */
  if(a->phase==0U){
   if(!VSP_Query((uint8_t)node,0x3aU,3U))return;
   flags=s_rx.Data[1];a->flags=flags;g_vsp_watch_samples++;
@@ -127,19 +124,14 @@ void VehicleArm_SourceParallelMonitorService(void)
   a->phase=1U;
  }else if(a->phase==1U){
   if(!VSP_Position((uint8_t)node,a))return;
-  if(confirmed_z){
-   if(!VSP_PickZReachedHeight(a))reason=SPF_POLL_POSITION_WINDOW;
-  }else if(station_descent_z){
-   if(!VSP_StationHeightReached(a))reason=SPF_POLL_POSITION_WINDOW;
-  }else if(!VSP_PositionWindow(g,a,bit,vsp_watch_corridor[k]))reason=SPF_POLL_POSITION_WINDOW;
   a->phase=2U;
  }else{
   if(!VSP_Query((uint8_t)node,0x35U,5U))return;
   speed=((uint32_t)s_rx.Data[2]<<8)|s_rx.Data[3];
   if(s_rx.Data[1]<=1U && !speed && (a->flags&0x0dU)==1U &&
-    (confirmed_z || station_descent_z || fabsf(a->current-a->goal)<=(node==6U?
-     (g->command.goal.extension_mm==0.0f?SOURCE_EXTENSION_ZERO_DONE_DEG:SOURCE_EXTENSION_DONE_DEG):
-     (g->command.lift_limit_pulses==SPF_STAGE3_MAX_LIFT_PULSES?22.5f:SOURCE_TOP_TOLERANCE_DEG))))vsp_watch_mask&=~bit;
+     vsp_watch_duration_ms[k] &&
+     (uint32_t)(xTaskGetTickCount()-vsp_watch_start_ms[k])>=vsp_watch_duration_ms[k])
+   vsp_watch_mask&=~bit;
   a->phase=0U;
  }
  if(reason){

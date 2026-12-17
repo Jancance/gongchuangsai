@@ -548,7 +548,7 @@ static void Low_Service(uint32_t now)
        VSP_PickZReachedHeight(&vsp_axis[1])):
       ((vsp_axis[1].current-SingleTeach_TopDeg())*(3200.0f/360.0f)>=
        low_pick_depth-SOURCE_GRIP_LEAD_MM*SOURCE_LIFT_PULSES_PER_MM))){
-  if(jiazhua(63.0f)!=1U){Low_Fail(7U);return;}
+  if(jiazhua(VEHICLE_GRIP_CLOSE_DEG)!=1U){Low_Fail(7U);return;}
   Low_RecordClamp();
  }
 #endif
@@ -594,7 +594,7 @@ static void Low_Service(uint32_t now)
       (!(vsp_group.done&SPF_LIFT) || !vsp_axis[1].position_cycle ||
        (uint32_t)(now-vsp_axis[1].position_tick)>150U ||
        (vsp_axis[1].flags&0x0dU)!=1U || !VSP_PickZReachedHeight(&vsp_axis[1])))return;
-   if(jiazhua(63.0f)!=1U){Low_Fail(7U);return;}
+   if(jiazhua(VEHICLE_GRIP_CLOSE_DEG)!=1U){Low_Fail(7U);return;}
    Low_RecordClamp();
   }
   now=(uint32_t)xTaskGetTickCount();

@@ -27,13 +27,13 @@
 #define FIELD_SCAN_X_MM ((FIELD_START1_X_MM+FIELD_START2_X_MM)*0.5f)
 #define FIELD_SCAN_Y_MM (FIELD_START1_Y_MM+VEHICLE_STAGE1_FORWARD_CM*10.0f)
 /* ������λĬ��ȡ�����ģ������ֳ��ڴ˶����޸�ͣ�����ꡣ */
-#define FIELD_RAW_X_MM 2090.0f
+#define FIELD_RAW_X_MM 2080.0f
 #define FIELD_RAW_Y_MM 1220.0f
-#define FIELD_COARSE_X_MM 350.0f
+#define FIELD_COARSE_X_MM 340.0f
 #define FIELD_COARSE_Y_MM 1200.0f
 #define FIELD_COARSE_ANCHOR_X_MM FIELD_COARSE_X_MM
 #define FIELD_COARSE_ANCHOR_Y_MM FIELD_COARSE_Y_MM
-#define FIELD_STORAGE_X_MM 1210.0f
+#define FIELD_STORAGE_X_MM 1150.0f
 #define FIELD_STORAGE_Y_MM 2045.5f
 /* ��һ�׶α��ֳ�ͷ��+Y��ǰ��=+Y������=-X��ֻ֧��PA1��ͣ��1�� */
 #define VEHICLE_STAGE1_ZONE 1U

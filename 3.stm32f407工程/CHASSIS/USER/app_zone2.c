@@ -81,6 +81,7 @@ static float Zone2_StationHeadingTolerance(uint32_t station_kind)
 #define SOURCE_YAW_MAX_DEG_S 20.0f
 #define SOURCE_YAW_WHEEL_MAX_RPM 19U
 #define SOURCE_X_BIAS_MM 5.0f /* V11 OA only. OP uses the calibrated native target. */
+#define SOURCE_VISION_APPROACH_ADVANCE_MM 10.0f
 #define STATION_CORRECTION_SPEED_SCALE 0.6667f
 #define STATION_STOP_MM 0.20f
 #define STATION_STOP_DEG 0.15f
@@ -384,7 +385,6 @@ static float station_xy_reserve(void)
 }
 /* Current or most recent blocked correction: 1 yaw, 2 XY. */
 volatile uint32_t g_storage_blocked_axis,g_storage_short_steps,g_storage_clearance_passes;
-static uint32_t s_storage_short_xy;
 static uint32_t s_station_translation_epoch;
 static uint32_t s_station_incoming;
 #if APP_ZONE2_NAV_MOTION_ENABLE
@@ -412,6 +412,10 @@ typedef struct {
 volatile PixelTrace g_pixel_trace[6];
 static volatile PixelTrace *pixel_trace=g_pixel_trace;
 static uint32_t pixel_started,pixel_expired,pixel_safe,pixel_reject_start;
+/* Keep the original arrival trace and its 80-byte layout intact. */
+volatile uint32_t g_pixel_ready_ms[6];
+static uint32_t pixel_clock_ms;
+static volatile uint32_t pixel_clock_running;
 static float pixel_turn;
 void Pixel_Record(uint32_t ticket,uint32_t event,uint32_t tick)
 {
@@ -433,7 +437,7 @@ static void pixel_arrival(uint32_t now)
 }
 static uint32_t pixel_due(uint32_t now)
 {
- return pixel_started && !pixel_trace->result && now-pixel_trace->arrival_ms>=5000U;
+ return pixel_clock_running && !pixel_trace->result && now-pixel_clock_ms>=5000U;
 }
 
 static StationVision s_station_vision;
@@ -494,7 +498,8 @@ static uint32_t station_age_limit(void)
 }
 static uint32_t station_observation_fresh(uint32_t observed_ms,uint32_t now)
 {
-    return (int32_t)(observed_ms-s_station_body.ready_ms)>0 &&
+    return pixel_clock_running && (int32_t)(observed_ms-pixel_clock_ms)>0 &&
+        (int32_t)(observed_ms-s_station_body.ready_ms)>0 &&
         (int32_t)(now-observed_ms)>=0 && now-observed_ms<=station_age_limit();
 }
 
@@ -2125,8 +2130,19 @@ uint32_t AppZone2_SourceSideClear(uint32_t ticket,uint32_t reverse)
     return APP_SOURCE_SIDE_CLEAR;
 }
 
+/* Per-visit observations, not rejected commands. Preserve PixelTrace layout. */
+volatile uint32_t g_visual_clearance_conflicts[6];
+static uint32_t station_clearance_blocks(FusionPoint from,FusionPoint to,
+    float heading,float target_heading,float reserve,uint32_t visual)
+{
+    if(station_step_clear(from,to,heading,target_heading,reserve))return 0U;
+    if(!visual)return 1U;
+    g_visual_clearance_conflicts[pixel_trace-g_pixel_trace]++;
+    return 0U;
+}
+
 static uint32_t station_step_target(const FusionObservation *pose,uint32_t request,
-    uint32_t direction,float amount,float turn_step_deg)
+    uint32_t direction,float amount,float turn_step_deg,uint32_t visual)
 {
     static const float offset[]={0.0f,90.0f,-90.0f,180.0f};
     float angle;
@@ -2146,39 +2162,8 @@ static uint32_t station_step_target(const FusionObservation *pose,uint32_t reque
                  s_station_body.target.y_mm-pose->position.y_mm)<=STATION_STEP_MM+0.01f) ||
         !(fabsf(remainderf(s_station_body.target_yaw-pose->heading_deg,360.0f))<=turn_step_deg+0.5f))
         return 0U;
-    return station_step_clear(pose->position,s_station_body.target,
-            pose->heading_deg,s_station_body.target_yaw,STATION_SWEEP_RESERVE_MM);
-}
-
-/* A blocked rolling XY horizon may advance a safe fraction or one component.
- * All choices reduce the requested residual. Do not replace the original
- * stack observation with this intermediate waypoint. */
-static uint32_t storage_short_target(const FusionObservation *pose)
-{
-    const FusionPoint a=pose->position;
-    const float dx=s_station_body.target.x_mm-a.x_mm;
-    const float dy=s_station_body.target.y_mm-a.y_mm;
-    const float stop=s_station_xy_grades[s_station_xy_grade].stop_mm;
-    uint32_t i,j;
-    float best=0.0f;
-    FusionPoint selected=a;
-    for(i=0U;i<3U;i++){
-        const float x=i==2U?0.0f:dx,y=i==1U?0.0f:dy;
-        for(j=i?0U:1U;j<=5U;j++){
-            const float f=1.0f/(float)(1U<<j);
-            const float gain=f*(2.0f-f)*(x*x+y*y);
-            if(gain<=best || f*f*(x*x+y*y)<=stop*stop)break;
-            const FusionPoint q={a.x_mm+f*x,a.y_mm+f*y};
-            if(station_step_clear(a,q,pose->heading_deg,s_station_body.target_yaw,station_xy_reserve())){
-                best=gain;selected=q;break;
-            }
-        }
-    }
-    if(!(best>0.0f)){g_storage_blocked_axis=2U;return 0U;}
-    s_station_body.target=selected;s_storage_short_xy=1U;g_storage_short_steps++;
-    if(hypotf(selected.x_mm-a.x_mm,selected.y_mm-a.y_mm)<=s_station_xy_grades[2].distance_mm)
-        s_station_xy_grade=2U;
-    return 1U;
+    return !station_clearance_blocks(pose->position,s_station_body.target,
+            pose->heading_deg,s_station_body.target_yaw,STATION_SWEEP_RESERVE_MM,visual);
 }
 
 /* A frame defines a fixed map goal. Move the checked horizon, not the goal,
@@ -2200,21 +2185,15 @@ static uint32_t station_horizon(const FusionObservation *pose)
     const uint32_t storage=station_storage_kind();
     uint32_t tier=storage?(d>STATION_STEP_MM?0U:(d>10.0f?1U:2U)):0U;
     if(!isfinite(d) || !isfinite(angle))return 0U;
-    s_storage_short_xy=0U;
-    for(;;){
+    {
         const StationXYGrade g=s_station_xy_grades[tier];
         const float f=d>g.distance_mm?g.distance_mm/d:1.0f;
         s_station_xy_grade=tier;
         s_station_body.target=(FusionPoint){pose->position.x_mm+f*dx,pose->position.y_mm+f*dy};
         s_station_body.target_yaw=pose->heading_deg+fmaxf(-g.step_deg,fminf(g.step_deg,angle));
-        if(station_step_clear(pose->position,s_station_body.target,pose->heading_deg,
-                             s_station_body.target_yaw,station_xy_reserve()))break;
-        if(!storage)return 0U;
-        if(tier==0U){tier=1U;continue;}
-        if(!storage_short_target(pose))return 0U;
-        break;
     }
-    if(storage && !s_storage_short_xy)g_storage_blocked_axis=0U;
+    /* The visual command records clearance once, after choosing the normal tier. */
+    if(storage)g_storage_blocked_axis=0U;
     return 1U;
 }
 #include "v9_drive.inc"
@@ -2228,7 +2207,7 @@ static uint32_t station_vision_target(const FusionObservation *pose,const Statio
         v9_active=v9_selected;s_follow.active=1;return 1;
     }
     if(v->request!=STATION_VISION_XY)
-        return station_step_target(pose,v->request,v->direction,v->amount,STATION_STEP_DEG);
+        return station_step_target(pose,v->request,v->direction,v->amount,STATION_STEP_DEG,1U);
     if(s_station_body.phase!=STATION_BODY_IDLE){
         for(i=0U;i<s_image_count && i<32U;i++){
             const uint32_t dt=v->observed_ms-s_images[i].ms;
@@ -2244,7 +2223,16 @@ static uint32_t station_vision_target(const FusionObservation *pose,const Statio
     c=cosf(h*ZONE2_DEG_TO_RAD);s=sinf(h*ZONE2_DEG_TO_RAD);
     if(s_mission.station.kind==APP_ZONE2_STORAGE_BASE && right<0.0f)right=fminf(0.0f,right+8.0f);
     s_follow.goal=(FusionPoint){origin.x_mm+v->amount*c+right*s,origin.y_mm+v->amount*s-right*c};
-    if(v9_selected.legacy && s_mission.station.kind==APP_ZONE2_SOURCE)s_follow.goal.x_mm+=SOURCE_X_BIAS_MM;
+    if(s_mission.station.kind==APP_ZONE2_SOURCE){
+        const float source_dx=FIELD_GRID_SIZE_MM*4.5f-FIELD_RAW_X_MM;
+        const float source_dy=FIELD_GRID_SIZE_MM*2.5f-FIELD_RAW_Y_MM;
+        const float source_length=hypotf(source_dx,source_dy);
+        if(source_length>0.0f){
+            s_follow.goal.x_mm+=SOURCE_VISION_APPROACH_ADVANCE_MM*source_dx/source_length;
+            s_follow.goal.y_mm+=SOURCE_VISION_APPROACH_ADVANCE_MM*source_dy/source_length;
+        }
+        if(v9_selected.legacy)s_follow.goal.x_mm+=SOURCE_X_BIAS_MM;
+    }
     s_follow.yaw=s_mission.station.kind==APP_ZONE2_STORAGE_STACK?h+v->turn_deg:s_station_body.nominal_yaw;
     s_follow.active=station_horizon(pose);
     if(!s_follow.active)return 0U;
@@ -2330,8 +2318,8 @@ static uint32_t station_step_commands(const FusionObservation *pose,ChassisMotor
     ChassisWheelSpeeds wheels;
     if (!(distance<=(coupled?grade.distance_mm:STATION_STEP_MM)+reserve &&
         fabsf(angle)<=2.0f*(coupled?grade.step_deg:(source_yaw?SOURCE_YAW_STEP_DEG:STATION_STEP_DEG))) ||
-        !station_step_clear(pose->position,s_station_body.target,
-            s_live_map_heading_deg,target_yaw,reserve)) return 0U;
+        station_clearance_blocks(pose->position,s_station_body.target,
+            s_live_map_heading_deg,target_yaw,reserve,coupled)) return 0U;
     *at_target=(yaw_only || distance<=position_stop_mm) && fabsf(angle)<=yaw_stop_deg;
     if(!Chassis_Inverse(&g_chassis_geometry,&body,(float)limit,&wheels,0))return 0U;
     if(visual && !*at_target) {
@@ -2461,6 +2449,13 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
             for (i=0U;i<4U;i++) {
                 if (can->wheel_decirpm[i] || !newer(can->wheel_ms[i],s_station_body.ready_ms)) return;
             }
+            /* First observation-ready, held and stationary tick. Never wait
+             * for a camera frame or restart on a correction / pose change. */
+            if(!pixel_clock_running){
+                pixel_clock_ms=now;
+                g_pixel_ready_ms[pixel_trace-g_pixel_trace]=now;
+                pixel_clock_running=1U;
+            }
             if(pixel_expired){pixel_safe=1U;return;}
             if(!v9_observation.legacy){
                 const float yaw_error=RingHeadingError(s_live_map_heading_deg);
@@ -2493,7 +2488,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
                     turn_pose.heading_deg=s_live_map_heading_deg;
 
                     float step=turn;
-                    while(!station_step_target(&turn_pose,3U,0U,step,SOURCE_YAW_STEP_DEG)){
+                    while(!station_step_target(&turn_pose,3U,0U,step,SOURCE_YAW_STEP_DEG,0U)){
                         if(!station_storage_kind()){g_source_align_rejected++;return;}
                         step*=0.5f;
                         if(!(fabsf(step)>STATION_STOP_DEG)){
@@ -2542,7 +2537,7 @@ static void station_body_service(const ChassisZone2CanStatus *can,const FusionOb
             if (can->wheel_decirpm[i] || !newer(can->wheel_ms[i],s_station_body.ready_ms)) return;
         }
         amount=request==2U?g_source_align_distance_mm:g_source_align_turn_deg;
-        if (!station_step_target(pose,request,g_source_align_direction,amount,STATION_STEP_DEG) ||
+        if (!station_step_target(pose,request,g_source_align_direction,amount,STATION_STEP_DEG,0U) ||
             !station_step_begin(can,0U,now)) {
             g_source_align_rejected++;
             return;
@@ -2945,7 +2940,10 @@ static uint32_t offer_station(uint32_t now,const FusionObservation *pose,uint32_
 #endif
     taskENTER_CRITICAL();
     s_mission.station=station;
+    pixel_clock_running=0U;
+    g_pixel_ready_ms[station.leg-2U]=0U;
     pixel_trace=&g_pixel_trace[station.leg-2U];
+    g_visual_clearance_conflicts[station.leg-2U]=0U;
     memset((void *)pixel_trace,0,sizeof(PixelTrace));
     pixel_trace->ticket=station.ticket;pixel_trace->prepare_ms=now;
     memset(&ring_ref,0,sizeof(ring_ref));
@@ -2957,7 +2955,7 @@ static uint32_t offer_station(uint32_t now,const FusionObservation *pose,uint32_
     memset(&s_stack_alignment,0,sizeof(s_stack_alignment));
     s_image_count=s_follow.active=0U;
     s_station_xy_steps=s_station_xy_grade=0U;
-    s_storage_short_xy=g_storage_blocked_axis=g_storage_short_steps=g_storage_clearance_passes=0U;
+    g_storage_blocked_axis=g_storage_short_steps=g_storage_clearance_passes=0U;
     s_mission.receipt_count=0U;
     s_mission.station_result=0U;
     s_station_body.anchor=pose->position;

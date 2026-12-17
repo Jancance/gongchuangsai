@@ -107,7 +107,7 @@ static void Region_Service(uint32_t now)
   g_it_lift_pulses=29700.0f;region_it_sequence=g_it_sequence;
   g_it_request=14U;g_region_phase=2U;
  }else if(g_region_phase==2U){
-  if(!g_it_lead5_grip_done && jiazhua(63.0f)!=1U){
+  if(!g_it_lead5_grip_done && jiazhua(VEHICLE_GRIP_CLOSE_DEG)!=1U){
    g_region_fault=7U;g_region_state=9U;it_fail(7U);return;
   }
   g_it_lift_pulses=1800.0f;region_it_sequence=g_it_sequence;

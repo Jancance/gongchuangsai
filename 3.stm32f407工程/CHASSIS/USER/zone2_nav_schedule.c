@@ -315,8 +315,8 @@ Zone2SchedulePhase Zone2NavSchedule_Poll(Zone2NavSchedule *s,const FusionObserva
     if(!s->qr_returning)
 #endif
         if(!Zone2NavPath_Station(leg.goal,&s->geometry.terminal)) return fail(s,ZONE2_NAV_TERMINAL);
-    /* First batch only, including QR retry. Keep the departure anchor unchanged. */
-    if(leg.start==2U && leg.goal==14U)s->geometry.terminal.x_mm=2110.0f;
+    /* Use the same raw stop for both visits, including QR retry. */
+    if(leg.start==2U && leg.goal==14U)s->geometry.terminal.x_mm=FIELD_RAW_X_MM;
     /* Plan the nominal turn and swept envelope from the stage heading.
      * Keep the measured position and check its heading against that envelope. */
     s->geometry.config.start_heading_deg=leg.start_heading_deg;

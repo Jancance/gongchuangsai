@@ -21,9 +21,9 @@ static uint32_t Pixel_Mix(const FusionObservation *pose,ChassisMotorCommand comm
  if(!Chassis_Forward(&g_chassis_geometry,&wheels,&body))return 0;
  x=body.vx_mm_s;y=body.vy_mm_s;turn=body.wz_rad_s/ZONE2_DEG_TO_RAD;
  q=(FusionPoint){pose->position.x_mm+(x*c-y*s)*horizon,pose->position.y_mm+(x*s+y*c)*horizon};
- if(!station_step_clear(pose->position,q,pose->heading_deg,pose->heading_deg+turn*horizon,STATION_SWEEP_RESERVE_MM)){
-  pixel_trace->clearance_rejects++;return 0;
- }
+ /* This mixer is used only by station vision. Keep the predicted sweep for diagnostics. */
+ (void)station_clearance_blocks(pose->position,q,pose->heading_deg,
+                                pose->heading_deg+turn*horizon,STATION_SWEEP_RESERVE_MM,1U);
  s_station_body.target=q;s_station_body.target_yaw=pose->heading_deg+turn*horizon;
  return 1;
 }

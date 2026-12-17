@@ -831,11 +831,46 @@ static void Auto_CheckWheelSpeedLocked(uint32_t i,TickType_t now)
             }
 }
 
+#define ZONE2_STATUS_ONE_MISS_MS 650U
+/* V12.1: record each wheel status reply once, under the existing lock.
+ * Keep s_status and g_can_poll_flags raw for diagnostics. Only bit 2
+ * needs two consecutive fresh replies from the same integrated wheel. */
+#if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_MISSION_ENABLE && !APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
+static uint32_t s_stall_pending, s_stall_confirmed;
+static void Auto_RecordStall(uint32_t i, uint32_t flags, TickType_t tick)
+{
+    const uint32_t bit = 1UL << i;
+    const TickType_t age = tick - s_status_tick[i];
+    if (!(flags & 0x04U)) {
+        s_stall_pending &= ~bit;
+        s_stall_confirmed &= ~bit;
+        return;
+    }
+    if ((s_status_valid & bit) && (!age || (int32_t)age < 0)) return;
+    if ((s_stall_pending & bit) && (s_status_valid & bit) &&
+        age <= pdMS_TO_TICKS(ZONE2_STATUS_ONE_MISS_MS))
+        s_stall_confirmed |= bit;
+    else
+        s_stall_confirmed &= ~bit;
+    s_stall_pending |= bit;
+}
+static uint32_t Auto_CheckedFlags(uint32_t i)
+{
+    return (s_stall_confirmed & (1UL << i)) ? s_status[i] : (s_status[i] & ~0x04U);
+}
+#define AUTO_RESET_STALL() do { s_stall_pending = s_stall_confirmed = 0U; } while (0)
+#define AUTO_MISS_STALL(bit) (s_stall_pending &= ~(bit))
+#else
+#define Auto_RecordStall(i,flags,tick) ((void)0)
+#define Auto_CheckedFlags(i) s_status[i]
+#define AUTO_RESET_STALL() ((void)0)
+#define AUTO_MISS_STALL(bit) ((void)0)
+#endif
+
 #if APP_ZONE2_NAV_ENABLE
 #define ZONE2_WHEEL_AGE_MS 130U
 #define ZONE2_WHEEL_RETRY_AGE_MS 150U
 #define ZONE2_STATUS_AGE_MS 330U
-#define ZONE2_STATUS_ONE_MISS_MS 650U
 #define ZONE2_SLOT_MS 10U
 #define ZONE2_FULL_MASK 15U
 #if APP_ZONE2_RADAR_NAV_ENABLE && APP_ZONE2_CHASSIS_ONLY && !APP_MOTOR_OFFLINE_ONLY
@@ -878,7 +913,7 @@ static uint32_t Auto_NavConfirmStall(void)
 
 static uint32_t Auto_NavProtection(uint32_t wheel)
 {
-    const uint32_t flags=s_status[wheel];
+    const uint32_t flags=Auto_CheckedFlags(wheel);
 #if defined(ZONE2_CONFIRM_STALL)
     if(Auto_NavConfirmStall())
         return !(flags&0x01U) || (flags&0x08U) ||
@@ -926,7 +961,7 @@ static void Auto_CheckLocked(TickType_t now)
             if (Auto_NavProtection(i)) { Auto_CutDetailLocked(2U,0U,0U,i+1U); return; }
         } else
 #endif
-        if ((s_status[i] & 0x0DU) != 1U) { Auto_CutLocked(2U); return; }
+        if ((Auto_CheckedFlags(i) & 0x0DU) != 1U) { Auto_CutLocked(2U); return; }
     }
     /* v1.12.3: settlement has no total wait deadline. */
     /* 从首次正常停车请求计时；停帧未齐则走原VM兜底。 */
@@ -1028,6 +1063,7 @@ void ChassisAuto_Init(void)
 #endif
     s_motor_index = s_monitor_cursor = s_monitor_between = 0U;
     s_status_valid = s_speed_valid = s_run_started = s_stop_due = 0U;
+    AUTO_RESET_STALL();
     s_total_tick = s_phase_tick = s_run_tick = 0U;
     s_guard_grace_tick = 0U;
     for (i = 0U; i < 3U; i++) g_chassis_auto_start_mask[i] = g_chassis_auto_stop_mask[i] = 0U;
@@ -1091,6 +1127,7 @@ static uint32_t Auto_BeginPreparedBasicLocked(uint32_t dry_run,
         s_heading_update_tick = 0U;
         s_heading_command_tick = 0U;
         s_status_valid = s_speed_valid = s_run_started = s_stop_due = 0U;
+        AUTO_RESET_STALL();
         s_monitor_cursor = 0U;
         s_guard_grace_tick = 0U;
         for (i = 0U; i < 3U; i++) g_chassis_auto_start_mask[i] = g_chassis_auto_stop_mask[i] = 0U;
@@ -1499,11 +1536,13 @@ static void Auto_Monitor(uint32_t session)
         }
         else
         {
-            s_status[i] = reply.Data[1]; s_status_tick[i] = xTaskGetTickCount();
+            TickType_t status_now = xTaskGetTickCount();
+            Auto_RecordStall(i, reply.Data[1], status_now);
+            s_status[i] = reply.Data[1]; s_status_tick[i] = status_now;
             s_status_valid |= 1UL << i;
             g_can_poll_result[i] = 1U; g_can_poll_flags[i] = reply.Data[1];
             g_can_poll_tick[i] = s_status_tick[i]; g_can_poll_count[i]++;
-            if ((reply.Data[1] & 0x0CU) != 0U) Auto_CutLocked(2U);
+            if ((Auto_CheckedFlags(i) & 0x0CU) != 0U) Auto_CutLocked(2U);
         }
         s_monitor_cursor = (cursor + 1U) % 8U;
     }
@@ -1660,7 +1699,7 @@ void ChassisAuto_CanStep(void)
         if (Auto_AllStatusSinceLocked(now) &&
             ((state == CHASSIS_AUTO_VERIFY_OFF) || Auto_AllSpeedSinceLocked(now)))
         {
-            for (i = 0U; i < 4U; i++) if ((s_status[i] & 0x0DU) != expected) break;
+            for (i = 0U; i < 4U; i++) if ((Auto_CheckedFlags(i) & 0x0DU) != expected) break;
             if (i != 4U) Auto_CutLocked(1U);
             else if ((state == CHASSIS_AUTO_VERIFY_ON) && !Auto_ZeroSpeedLocked())
                 Auto_CutLocked(7U);
@@ -2265,6 +2304,7 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
             /* Keep the last genuine observation. Its original timestamp
              * governs eligibility; rotate so one bad node cannot starve the others. */
             if (is_status) {
+                AUTO_MISS_STALL(bit);
                 s_nav.report.status_misses[i]++;
                 if (s_nav.report.status_miss_streak[i]<2U) s_nav.report.status_miss_streak[i]++;
                 s_nav.status_cursor=(i+1U)%4U;
@@ -2292,6 +2332,7 @@ static void Auto_NavMonitor(uint32_t slot,uint32_t phase,uint32_t session,uint32
             s_nav.report.status_miss_streak[i]=0U;
             s_nav.report.status_mask|=bit;
             s_nav.report.status_ms[i]=at;
+            Auto_RecordStall(i,reply.Data[1],at/portTICK_PERIOD_MS);
             s_status_valid|=bit;
             s_status[i]=reply.Data[1];
             s_status_tick[i]=at/portTICK_PERIOD_MS;
@@ -2569,7 +2610,7 @@ void ChassisAuto_Zone2CanStep(uint32_t slot_ms,uint32_t phase)
     if (state==CHASSIS_AUTO_VERIFY_OFF || state==CHASSIS_AUTO_VERIFY_ON) {
         uint32_t on=(state==CHASSIS_AUTO_VERIFY_ON);
         if (Auto_AllStatusSinceLocked(now) && (!on || Auto_AllSpeedSinceLocked(now))) {
-            for (i=0U;i<4U;i++) if ((s_status[i]&0x0DU)!=on) break;
+            for (i=0U;i<4U;i++) if ((Auto_CheckedFlags(i)&0x0DU)!=on) break;
             if (i<4U)
                 Auto_NavCutOnWheelVerifyLocked(WATCHDOG_WHEEL_VERIFY_STATUS,i+1U,0U);
             /* A continued session already passed STOP and encoder hold. */

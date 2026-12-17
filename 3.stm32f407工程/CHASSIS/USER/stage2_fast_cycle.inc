@@ -153,7 +153,7 @@ void Stage2Fast_Service(uint32_t now)
    (depth<=(float)sf.profile.pick_pulses+1.0f || (vsp_group.done&SPF_LIFT)) &&
    depth>=(float)(sf.profile.pick_pulses-sf.profile.close_lead_pulses) &&
    (!(vsp_group.command.axes_mask&SPF_EXT) || (vsp_group.done&SPF_EXT))){
-   if(jiazhua(63.0f)!=1U){Stage2Fast_Cancel(5U);break;}
+   if(jiazhua(VEHICLE_GRIP_CLOSE_DEG)!=1U){Stage2Fast_Cancel(5U);break;}
    sf.closed=1U;sf.close_ms=now;
   }
   if(SF_MoveDone() && sf.closed && now-sf.close_ms>=sf.profile.close_ms &&

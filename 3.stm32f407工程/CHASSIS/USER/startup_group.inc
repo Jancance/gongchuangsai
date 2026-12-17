@@ -132,6 +132,25 @@ void StartupAxes_Cancel(void)
     g_startup_axes_vm_request=0U;
 #endif
 }
+#if !APP_MOTOR_OFFLINE_ONLY
+extern volatile uint32_t g_it_dm_stop_requested;
+static uint32_t StartupGroup_DmStopped(uint32_t line)
+{
+    if(!g_dm_jog_first_fault){
+        if(g_dm_jog_state!=8U || DM_CAN2_SourceTransitionPending())return 0U;
+        /* Preserve the originating action fault and cancel the group. */
+        if(g_startup_axes_state==4U && g_it_state==9U && g_it_cause &&
+           g_it_dm_stop_requested && g_dm_jog_result==2U &&
+           g_dm_jog_stop_result==1U && g_dm_can2_motor_state==0U){
+            g_it_dm_stop_requested=0U;
+            StartupAxes_Cancel();
+            return 1U;
+        }
+    }
+    StartupGroup_FailAt(7U,line);
+    return 1U;
+}
+#endif
 void StartupAxes_Safety(uint32_t healthy)
 {
     uint32_t now=(uint32_t)xTaskGetTickCount();
@@ -174,11 +193,11 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         g_dm_jog_request=6U;sg_dm_started=1U;
     }
     DM_CAN2_ModuleService(1U,0U);
-    if(g_dm_jog_first_fault || (g_dm_jog_state==8U && !DM_CAN2_SourceTransitionPending())){StartupGroup_Fail(7U);return;}
+    if(StartupGroup_DmStopped(__LINE__))return;
     GroupExtension_Service(platform_ready,can_guard_ready);
     if(g_group_extension_state>=5U){StartupGroup_Fail(11U);return;}
     DM_CAN2_ModuleService(1U,0U);
-    if(g_dm_jog_first_fault || (g_dm_jog_state==8U && !DM_CAN2_SourceTransitionPending())){StartupGroup_Fail(7U);return;}
+    if(StartupGroup_DmStopped(__LINE__))return;
     if(!g_startup_group_go && g_group_extension_state==2U && eh_phase>=5U &&
        g_dm_jog_state==3U && g_dm_can2_motor_state==1U &&
        g_lift_ruler_controller.phase==23U && !g_lift_ruler_controller.home_started){

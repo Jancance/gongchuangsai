@@ -44,7 +44,7 @@ static void SC_PickBeep(uint32_t now)
  Buzzer_StartTimed(1U,80U,80U);
 }
 static char sc_input[256];
-static uint32_t sc_gate,sc_stable_ms,sc_stop_age,sc_rotation_mdeg;
+static uint32_t sc_gate,sc_stop_age,sc_rotation_mdeg;
 volatile uint32_t g_source_first_gate,g_source_first_stop_age,g_source_rotation_mdeg;
 /* TaskA owns scanner queue/parser and screen. CAN owns task validation and
  * publishes locked_run last; the mailbox stays immutable until consumed. */
@@ -235,7 +235,7 @@ static float Pixel_Axis(uint32_t axis,float du,float dv)
 }
 static int32_t Pixel_XYTolerance(uint32_t mode,uint32_t stage)
 {
- if(mode==APP_ZONE2_ROUGH || mode==APP_ZONE2_STORAGE_BASE)
+ if(mode==APP_ZONE2_ROUGH || mode==APP_ZONE2_STORAGE_BASE || mode==APP_ZONE2_STORAGE_STACK)
   return stage==2U?APP_ZONE2_RING_FINE_XY_TOL_MPX:APP_ZONE2_RING_COARSE_XY_TOL_MPX;
  return APP_ZONE2_XY_TOL_MPX;
 }
@@ -364,7 +364,7 @@ static void SC_Line(uint32_t now)
  g_source_edge_turn_present=heading;
  g_source_edge_turn_mdeg=edge_turn;
  sc_target_color=(uint32_t)color;
- sc_gate=extended?(uint32_t)gate0:0U;sc_stable_ms=(uint32_t)stable0;
+ sc_gate=extended?(uint32_t)gate0:0U;
  sc_stop_age=(uint32_t)stop0;sc_rotation_mdeg=(uint32_t)angle0;
  g_source_cycle_start_delay_ms[0]=(uint32_t)delay0;g_source_cycle_start_delay_ms[1]=(uint32_t)delay1;g_source_cycle_start_delay_ms[2]=(uint32_t)delay2;
  if(g_source_cycle_state==2U && SC_ObservationValid(now)){
@@ -437,12 +437,6 @@ static void SC_PrepareForecast(void)
  g_source_forecast_yaw=sc_plan[g_source_cycle_item][region].yaw;
  g_source_forecast_extension=sc_plan[g_source_cycle_item][region].extension;
  g_source_forecast_prepared++;
-}
-static uint32_t SC_FirstGateValid(uint32_t now)
-{
- return (sc_gate==1U || sc_gate==2U) && SC_ObservationValid(now) && sc_stop_age<=1500U &&
-  (sc_gate==1U?sc_stable_ms>=SOURCE_FIRST_PICK_STABLE_MS:
-   sc_rotation_mdeg>=5000U);
 }
 static void SC_Service(uint32_t now)
 {
@@ -550,7 +544,7 @@ wheel_hold:
   g_source_cycle_state=6U;
   /* A combined OP3 is also the first stopped pickup observation. */
   now=(uint32_t)xTaskGetTickCount();
-  if(!sc_bound_batch || g_source_cycle_item || !sc_target_ready || !SC_FirstGateValid(now)){
+  if(!sc_bound_batch || g_source_cycle_item || !sc_target_ready || !SC_ObservationValid(now)){
    SC_Pose();return;
   }
  }
@@ -564,7 +558,6 @@ wheel_hold:
   SC_PrepareForecast();if(g_source_cycle_state==9U)return;
   if(!SC_ObservationValid(now) || !sc_continuous || !sc_target_ready)return;
   if(g_source_cycle_item==0U){
-   if(!SC_FirstGateValid(now))return;
    g_source_first_gate=sc_gate;g_source_first_stop_age=sc_stop_age;g_source_rotation_mdeg=sc_rotation_mdeg;
   }
   if(sc_target_color!=color)return;

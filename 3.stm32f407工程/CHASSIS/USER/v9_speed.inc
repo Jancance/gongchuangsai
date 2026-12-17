@@ -1,4 +1,4 @@
-/* OX2 for rings: extra stage and signed image mdeg. OX1 for stack. */
+/* Stack OX2: 1 = ground row, 2 = middle material top. */
 static void V9_PixelLine(uint32_t now){
  uint32_t f[14]={0},i,n,crc=0;
  uint32_t ring=!strncmp(s3_input,"OX2,",4),count=ring?14U:12U;
@@ -17,7 +17,8 @@ static void V9_PixelLine(uint32_t now){
     f[0]!=g_stage3_run||f[1]!=g_stage3_pose){
     v9_cancel=1;s3_valid=0;return;
  }
- if((ring && (st.kind!=2U && st.kind!=3U)) || (!ring && st.kind!=4U) ||
+ if(!ring || (st.kind!=2U && st.kind!=3U && st.kind!=4U) ||
+    (st.kind==4U && !f[12]) ||
     f[12]>2U || (int32_t)f[13]<-90000 || (int32_t)f[13]>90000)return;
  if(!f[2]||(s3_seq&&(int32_t)(f[2]-s3_seq)<=0))return;
  if(!Pixel_Decode(&s,f,now,st.kind,ring?f[12]:0U)){g_stage3_rx_bad++;return;}
@@ -51,7 +52,7 @@ static void V9_Line(uint32_t now){
   else if(h>='A'&&h<='F')crc=crc*16+h-'A'+10;else return;
  }
  if(crc!=SC_Crc(s3_input,n)){g_stage3_rx_bad++;return;}
- if(!AppZone2_StationRead(&st)||st.ticket!=s3_module_run||f[4]!=st.kind||
+ if(!AppZone2_StationRead(&st)||st.kind==4U||st.ticket!=s3_module_run||f[4]!=st.kind||
     f[0]!=g_stage3_run||f[1]!=g_stage3_pose){
     v9_cancel=1;s3_valid=0;return;
  }

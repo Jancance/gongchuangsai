@@ -3,7 +3,8 @@
 static struct {uint32_t ticket,pose,confirmed;float target;} ring_ref;
 static uint32_t RingStation(void)
 {
- return s_mission.station.kind==APP_ZONE2_ROUGH || s_mission.station.kind==APP_ZONE2_STORAGE_BASE;
+ return s_mission.station.kind==APP_ZONE2_ROUGH || s_mission.station.kind==APP_ZONE2_STORAGE_BASE ||
+        s_mission.station.kind==APP_ZONE2_STORAGE_STACK;
 }
 uint32_t V9_RingObserve(V9Speed *s,uint32_t stage,uint32_t now)
 {
