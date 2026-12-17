@@ -1,0 +1,13 @@
+diff --git "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h" "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+index f3839d2e..22366ce5 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+@@ -253,7 +253,7 @@ static const float vehicle_station_extension_mm[8][3]={
+ #define VEHICLE_STAGE3_STANDALONE_CARRIER_DEG VEHICLE_CARRIER_ARM_DEG /* 取槽姿态，度。 */
+ #define VEHICLE_STAGE3_STANDALONE_OBSERVE_DEG 180.0f /* 观测姿态，度。 */
+ #define VEHICLE_STAGE3_STANDALONE_PICK_PULSES 11203.47f /* 取槽Z，虚拟脉冲。 */
+-#define VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG {220.7733948f,183.0f,141.7386353f}
++#define VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG {220.7733948f,182.0f,141.7386353f}
+ #define VEHICLE_STAGE3_STANDALONE_RING_X_MM {6.7747145f,0.0f,5.1800671f}
+ #define VEHICLE_STAGE3_STANDALONE_PLACE_PULSES VEHICLE_STAGE3_STORAGE_PLACE_PULSES
+ /* Share the rough observation angle. Keep taught storage placement angles. */
