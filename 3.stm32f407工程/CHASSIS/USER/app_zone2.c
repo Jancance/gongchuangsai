@@ -52,7 +52,7 @@ extern volatile uint32_t g_vm_test_request;
 #define ZONE2_POSE_MS 160U
 #define ZONE2_DEG_TO_RAD 0.01745329251994329577f
 #define ZONE2_SECTION_PROGRESS_MS 2000U
-#define STATION_TURN_ARM_LEAD_MS 600U /* 2026-12-17: arm pre-turn starts in the last 0.6 s of a terminal in-place station turn. */
+#define STATION_TURN_ARM_LEAD_MS 2100U /* 2026-12-17: try arm pre-turn concurrently from the start of a terminal in-place station turn (turn span 2080 ms). */
 #define ZONE2_SECTION_PROGRESS_STEP 0.2f
 #define ZONE2_SECTION_POSITION_MM 2.5f
 #define ZONE2_LINE_ZERO_WHEEL_AGE_MS 130U
