@@ -478,20 +478,31 @@ uint32_t RegionDispatch_StoppedObservationOwned(void)
   g_it_action==3U && g_it_axes==SPF_DM &&
   g_it_dm_deg==S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH) && g_it_extension_mm==0.0f && it_at_top();
 }
+/* Only the retracted side of the stopped rough observation gets 0.60 mm. */
+static float RM_ObservationZeroTolerance(float delta_deg)
+{
+ if(rm_task.module==REGION_MODULE_ROUGH && !g_chassis_auto_active &&
+    g_startup_extension_feedback_valid && g_extension_home_reference_valid &&
+    STARTUP_EXTENSION_EXTEND_SIGN*delta_deg<0.0f)
+  return 0.60f*VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f;
+ return SOURCE_EXTENSION_ZERO_DONE_DEG;
+}
 uint32_t RegionDispatch_ObservationReady(uint32_t ticket,uint32_t *stamp)
 {
  uint32_t ready;
+ float delta_deg;
  if(!stamp || !ticket || ticket!=map_ticket || rm_preturn || rm_departing || RM_Faulted() ||
     g_it_request || g_it_state!=2U || VehicleArm_Busy() || VehicleSourceParallel_Owns())return 0U;
  ready=rm_task.module==REGION_MODULE_SOURCE?
   (g_source_cycle_state==2U && g_source_cycle_prep>=5U && g_source_cycle_run==ticket):
   (g_stage3_state==2U && s3_module_run==ticket);
+ delta_deg=g_startup_extension_current_deg-g_extension_home_reference_deg;
  if(!ready || !it_at_top() || !it_dm_fresh() || !g_dm_posvel_holding ||
     fabsf(g_dm_can2_logical_position_deg-(rm_task.module==REGION_MODULE_SOURCE?180.0f:S3_ObserveYaw(rm_task.module!=REGION_MODULE_ROUGH)))>3.0f ||
-    fabsf(g_startup_extension_current_deg-g_extension_home_reference_deg-
+    fabsf(delta_deg-
       STARTUP_EXTENSION_EXTEND_SIGN*(rm_task.module==REGION_MODULE_SOURCE?65.0f:0.0f)*
       VEHICLE_EXTENSION_PULSES_PER_MM*360.0f/3200.0f)>
-      (rm_task.module==REGION_MODULE_SOURCE?SOURCE_EXTENSION_DONE_DEG:SOURCE_EXTENSION_ZERO_DONE_DEG))return 0U;
+      (rm_task.module==REGION_MODULE_SOURCE?SOURCE_EXTENSION_DONE_DEG:RM_ObservationZeroTolerance(delta_deg)))return 0U;
  if(rm_observe_ticket!=ticket){rm_observe_ticket=ticket;rm_observe_stamp=(uint32_t)xTaskGetTickCount();}
  *stamp=rm_observe_stamp;return 1U;
 }

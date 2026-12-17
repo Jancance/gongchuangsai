@@ -832,12 +832,12 @@ void Integration10_Service(void)
     uint32_t stage3_low=S3_LowHandoffOwned() &&
        axes==(g_stage3_phase==17U?SPF_DM:SPF_EXT);
     uint32_t lift_limit=stage3_scope?SPF_STAGE3_MAX_LIFT_PULSES:SPF_MAX_LIFT_PULSES;
-    uint32_t stopped_observation=0U;
+    const float turn_x_delta=g_startup_extension_current_deg-g_extension_home_reference_deg;
+    float turn_extension_zero_tolerance_deg=stage3_scope?SOURCE_EXTENSION_ZERO_DONE_DEG:2.0f;
 #if APP_ZONE2_MISSION_ENABLE
-    stopped_observation=request==3U && RegionDispatch_StoppedObservationOwned();
+    if(request==3U && RegionDispatch_StoppedObservationOwned())
+     turn_extension_zero_tolerance_deg=RM_ObservationZeroTolerance(turn_x_delta);
 #endif
-    float turn_extension_zero_tolerance_deg = (stage3_scope || stopped_observation) ?
-        SOURCE_EXTENSION_ZERO_DONE_DEG : 2.0f;
     if((touchdown && (axes!=SPF_LIFT || !S3_TouchdownAllowed())) ||
        !SingleTeach_ReferencesReady() || !axes || (axes&~7U) ||
        ((!ordinary_it3 || (axes&SPF_DM)) && !(g_it_dm_deg>=0 && g_it_dm_deg<=270)) ||
@@ -873,7 +873,7 @@ void Integration10_Service(void)
 #if APP_ZONE2_MISSION_ENABLE
           !RegionDispatch_ApproachTurnAllowed() &&
 #endif
-          (fabsf(g_startup_extension_current_deg-g_extension_home_reference_deg)>turn_extension_zero_tolerance_deg ||
+          (fabsf(turn_x_delta)>turn_extension_zero_tolerance_deg ||
                      ((axes&2U) && g_it_extension_mm>0.01f))))g_it_rejected=6U;
     else {
      memset(&it_command,0,sizeof(it_command));
