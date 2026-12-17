@@ -1,0 +1,41 @@
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/source_mcu_cycle.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/source_mcu_cycle.inc"
+index c2c7bdfb..bfde7bc6 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/source_mcu_cycle.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/source_mcu_cycle.inc"
+@@ -489,8 +489,9 @@ static void SC_Service(uint32_t now)
+     sc_stream_started=0U;sc_target_ready=0U;g_source_cycle_state=5U;goto wheel_hold;
+    }
+    if(!SC_ObservationValid(now) || (v9_observation.legacy && now-sc_rx_tick+sc_frame_age>200U))return;
+-   if((v9_observation.legacy ? g_source_cycle_error_milli_mm<=10000U :
+-       sc_pixel_milli<=Pixel_XYTolerance(1U,0U)) && V9_HwtReady()){
++   /* 2026-12-17: source arrival skips chassis XY correction; a fresh stopped
++    * observation closes alignment directly (request 7) then goes to wheel hold. */
++   if(V9_HwtReady()){
+     { /* 即使到站时已对准，也须使用真实停车后的新画面。 */
+      const uint32_t observed_ms=sc_rx_tick-sc_frame_age;
+      if(SourceBodyStep_Stream(g_source_cycle_run,g_source_cycle_pose,sc_frame,
+@@ -503,11 +504,6 @@ static void SC_Service(uint32_t now)
+     if(g_chassis_auto_active)return;
+     goto wheel_hold;
+    }
+-   if(SourceBodyStep_StreamXY(g_source_cycle_run,g_source_cycle_pose,sc_frame,
+-       sc_rx_tick-sc_frame_age,(float)right/1000.0f,(float)forward/1000.0f)){
+-    if(!sc_stream_started)sc_step_sequence=g_source_align_command_seq;
+-    sc_stream_started=1U;g_source_cycle_body_steps++;
+-   }
+    return;
+   }
+ #endif
+diff --git "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h" "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+index f0dbf721..04124457 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+@@ -254,7 +254,7 @@ static const float vehicle_station_extension_mm[8][3]={
+ #define VEHICLE_STAGE3_STANDALONE_OBSERVE_DEG 180.0f /* 观测姿态，度。 */
+ #define VEHICLE_STAGE3_STANDALONE_PICK_PULSES 11203.47f /* 取槽Z，虚拟脉冲。 */
+ #define VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG {220.7733948f,181.7f,141.7386353f}
+-#define VEHICLE_STAGE3_STANDALONE_RING_X_MM {6.7747145f,0.0f,5.1800671f}
++#define VEHICLE_STAGE3_STANDALONE_RING_X_MM {6.7747145f,0.6830428f,5.1800671f}
+ #define VEHICLE_STAGE3_STANDALONE_PLACE_PULSES VEHICLE_STAGE3_STORAGE_PLACE_PULSES
+ /* Share the rough observation angle. Keep taught storage placement angles. */
+ #define VEHICLE_STAGE3_STORAGE_OBSERVE_DEG VEHICLE_STAGE3_STANDALONE_OBSERVE_DEG
