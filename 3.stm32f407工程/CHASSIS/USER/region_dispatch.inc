@@ -311,7 +311,7 @@ static void RegionDispatch_Service(uint32_t now)
  if(rm_status!=REGION_MODULE_BUSY || rm_bound!=1U)return;
  source=rm_task.module==REGION_MODULE_SOURCE;
  fault=source?(g_source_cycle_fault || g_source_cycle_state==9U || g_low_fault || g_low_state==9U || g_it_cause):
-       (g_stage3_fault || g_stage3_state==9U || g_stage3_run!=rm_task.run_id);
+       (g_stage3_fault || g_stage3_state==9U || (g_stage3_run!=rm_task.run_id && !Stage3_StartPending()));
  done=source?(g_source_cycle_run==rm_task.run_id && g_source_cycle_state==8U && g_source_cycle_item==3U):
       (g_stage3_state==6U && g_stage3_locked_run==rm_task.run_id && g_stage3_placed_count==3U &&
        (rm_task.module!=REGION_MODULE_ROUGH ? !g_stage3_recovered_count && g_stage3_phase==36U :
@@ -568,7 +568,9 @@ void RegionDispatch_MapService(uint32_t now)
 #if APP_ZONE2_RADAR_NAV_ENABLE
   /* Navigation can start during arm homing. Only a stopped station may
    * finish any remaining arm reference work before dispatching a grasp. */
-  if(g_region_startup_reference_state!=2U){
+  /* 2026-12-17: an approaching source keeps its early arm-out without this gate. */
+  if(g_region_startup_reference_state!=2U &&
+     !(station.kind==APP_ZONE2_SOURCE && AppZone2_StationApproaching())){
    uint32_t ready;
    if(g_chassis_auto_active || AppZone2_StationApproaching())return;
    ready=RegionDispatch_StartupReferencesReady();

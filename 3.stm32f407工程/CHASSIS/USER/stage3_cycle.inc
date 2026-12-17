@@ -11,6 +11,10 @@ volatile uint32_t g_stage3_replay_enable,g_stage3_replay_state,g_stage3_replay_s
 volatile uint32_t g_stage3_integrated_compensation=1U;
 volatile uint32_t g_stage3_replay_run;
 static uint32_t s3_replay_expected,s3_replay_previous,s3_replay_session,s3_replay_rejected,s3_replay_lock_cycle;
+/* Bounded retry for a transiently-rejected mission start request (2026-12-17). */
+#define S3_START_RETRY_MS 800U
+static uint32_t s3_start_retry,s3_start_retry_tick;
+uint32_t Stage3_StartPending(void){return s3_start_retry;}
 #if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE || VEHICLE_STAGE3_STANDALONE_ENABLE
 volatile float g_stage3_carrier_yaw=VEHICLE_STAGE3_STANDALONE_CARRIER_DEG,g_stage3_pick_depth=VEHICLE_STAGE3_STANDALONE_PICK_PULSES;
 volatile float g_stage3_target_yaw[3]=VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG;
@@ -830,6 +834,11 @@ static void Stage3_Service(uint32_t now)
 {
  uint32_t request=g_stage3_request;g_stage3_request=0U;
  S3_ReadActual();
+ if(request==9U)s3_start_retry=0U;
+ if(s3_start_retry){
+  if((int32_t)(now-s3_start_retry_tick)>=S3_START_RETRY_MS){s3_start_retry=0U;g_stage3_rejected++;request=0U;}
+  else request=1U;
+ }
  if(request){
   if(s3_teach_pending || g_stage3_teach_request){g_stage3_teach_result=3U;g_stage3_teach_missing=1U;}
   s3_teach_pending=0U;g_stage3_teach_request=0U;
@@ -838,10 +847,17 @@ static void Stage3_Service(uint32_t now)
  if(request==9U && g_stage3_state && g_stage3_state!=6U && g_stage3_state!=9U){S3_Fail(2U);return;}
  if(request==10U || request==1U){
 #if VEHICLE_STAGE3_STANDALONE_ENABLE
-  if(request==1U && !g_stage3_config_ready){g_stage3_rejected++;return;}
+  if(request==1U && !g_stage3_config_ready){
+   if(!s3_start_retry){s3_start_retry=1U;s3_start_retry_tick=now;return;}
+   return;
+  }
 #endif
   if((request==10U && g_stage3_state!=0U) || (request==1U && g_stage3_state!=0U && g_stage3_state!=11U && g_stage3_state!=6U) ||
-     !S3_Platform() || SourceBodyStep_WheelWindow() || g_it_request){g_stage3_rejected++;return;}
+     !S3_Platform() || SourceBodyStep_WheelWindow() || g_it_request){
+   if(request==1U){if(!s3_start_retry){s3_start_retry=1U;s3_start_retry_tick=now;return;}return;}
+   g_stage3_rejected++;return;
+  }
+  if(request==1U)s3_start_retry=0U;
   if(++g_stage3_run==0U)g_stage3_run=1U;
   if(request==1U)S3_ReplayBegin();
   g_stage3_state=request==10U?10U:1U;g_stage3_phase=0U;g_stage3_item=0U;g_stage3_timeout_release=g_stage3_align_done=0U;

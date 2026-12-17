@@ -87,7 +87,7 @@
 /* 进站观察准备距离：到程序导航终点的剩余距离，单位mm。
  * 原料/粗加工/暂存共用；<=300mm触发一次。
  * 伸缩与4310真实到位后接入新鲜视觉，不等待底盘零速；抓取仍须停车。 */
-#define VEHICLE_STATION_PREPARE_DISTANCE_MM 400.0f
+#define VEHICLE_STATION_PREPARE_DISTANCE_MM 600.0f
 #define VEHICLE_SOURCE_PREPARE_DISTANCE_MM VEHICLE_STATION_PREPARE_DISTANCE_MM
 
 #define VEHICLE_EXTENSION_PULSES_PER_MM 315.5f /* 2026-11-08 measured on hardware: 3306.4deg = 93mm -> 35.55 deg/mm; 35.55*3200/360=315.5. Short-stroke points (12/15mm) read 33 deg/mm but carry ~8% ruler error; the 93mm point wins. */

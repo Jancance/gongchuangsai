@@ -1,0 +1,84 @@
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
+index eb105013..b759d9dc 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/region_dispatch.inc"
+@@ -311,7 +311,7 @@ static void RegionDispatch_Service(uint32_t now)
+  if(rm_status!=REGION_MODULE_BUSY || rm_bound!=1U)return;
+  source=rm_task.module==REGION_MODULE_SOURCE;
+  fault=source?(g_source_cycle_fault || g_source_cycle_state==9U || g_low_fault || g_low_state==9U || g_it_cause):
+-       (g_stage3_fault || g_stage3_state==9U || g_stage3_run!=rm_task.run_id);
++       (g_stage3_fault || g_stage3_state==9U || (g_stage3_run!=rm_task.run_id && !Stage3_StartPending()));
+  done=source?(g_source_cycle_run==rm_task.run_id && g_source_cycle_state==8U && g_source_cycle_item==3U):
+       (g_stage3_state==6U && g_stage3_locked_run==rm_task.run_id && g_stage3_placed_count==3U &&
+        (rm_task.module!=REGION_MODULE_ROUGH ? !g_stage3_recovered_count && g_stage3_phase==36U :
+@@ -568,7 +568,9 @@ void RegionDispatch_MapService(uint32_t now)
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+   /* Navigation can start during arm homing. Only a stopped station may
+    * finish any remaining arm reference work before dispatching a grasp. */
+-  if(g_region_startup_reference_state!=2U){
++  /* 2026-12-17: an approaching source keeps its early arm-out without this gate. */
++  if(g_region_startup_reference_state!=2U &&
++     !(station.kind==APP_ZONE2_SOURCE && AppZone2_StationApproaching())){
+    uint32_t ready;
+    if(g_chassis_auto_active || AppZone2_StationApproaching())return;
+    ready=RegionDispatch_StartupReferencesReady();
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
+index 21167a42..e97a965c 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
+@@ -11,6 +11,10 @@ volatile uint32_t g_stage3_replay_enable,g_stage3_replay_state,g_stage3_replay_s
+ volatile uint32_t g_stage3_integrated_compensation=1U;
+ volatile uint32_t g_stage3_replay_run;
+ static uint32_t s3_replay_expected,s3_replay_previous,s3_replay_session,s3_replay_rejected,s3_replay_lock_cycle;
++/* Bounded retry for a transiently-rejected mission start request (2026-12-17). */
++#define S3_START_RETRY_MS 800U
++static uint32_t s3_start_retry,s3_start_retry_tick;
++uint32_t Stage3_StartPending(void){return s3_start_retry;}
+ #if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE || VEHICLE_STAGE3_STANDALONE_ENABLE
+ volatile float g_stage3_carrier_yaw=VEHICLE_STAGE3_STANDALONE_CARRIER_DEG,g_stage3_pick_depth=VEHICLE_STAGE3_STANDALONE_PICK_PULSES;
+ volatile float g_stage3_target_yaw[3]=VEHICLE_STAGE3_STANDALONE_RING_YAW_DEG;
+@@ -830,6 +834,11 @@ static void Stage3_Service(uint32_t now)
+ {
+  uint32_t request=g_stage3_request;g_stage3_request=0U;
+  S3_ReadActual();
++ if(request==9U)s3_start_retry=0U;
++ if(s3_start_retry){
++  if((int32_t)(now-s3_start_retry_tick)>=S3_START_RETRY_MS){s3_start_retry=0U;g_stage3_rejected++;request=0U;}
++  else request=1U;
++ }
+  if(request){
+   if(s3_teach_pending || g_stage3_teach_request){g_stage3_teach_result=3U;g_stage3_teach_missing=1U;}
+   s3_teach_pending=0U;g_stage3_teach_request=0U;
+@@ -838,10 +847,17 @@ static void Stage3_Service(uint32_t now)
+  if(request==9U && g_stage3_state && g_stage3_state!=6U && g_stage3_state!=9U){S3_Fail(2U);return;}
+  if(request==10U || request==1U){
+ #if VEHICLE_STAGE3_STANDALONE_ENABLE
+-  if(request==1U && !g_stage3_config_ready){g_stage3_rejected++;return;}
++  if(request==1U && !g_stage3_config_ready){
++   if(!s3_start_retry){s3_start_retry=1U;s3_start_retry_tick=now;return;}
++   return;
++  }
+ #endif
+   if((request==10U && g_stage3_state!=0U) || (request==1U && g_stage3_state!=0U && g_stage3_state!=11U && g_stage3_state!=6U) ||
+-     !S3_Platform() || SourceBodyStep_WheelWindow() || g_it_request){g_stage3_rejected++;return;}
++     !S3_Platform() || SourceBodyStep_WheelWindow() || g_it_request){
++   if(request==1U){if(!s3_start_retry){s3_start_retry=1U;s3_start_retry_tick=now;return;}return;}
++   g_stage3_rejected++;return;
++  }
++  if(request==1U)s3_start_retry=0U;
+   if(++g_stage3_run==0U)g_stage3_run=1U;
+   if(request==1U)S3_ReplayBegin();
+   g_stage3_state=request==10U?10U:1U;g_stage3_phase=0U;g_stage3_item=0U;g_stage3_timeout_release=g_stage3_align_done=0U;
+diff --git "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h" "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+index 04124457..f2b7eccf 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/USER/vehicle_parameters.h"
+@@ -87,7 +87,7 @@
+ /* 进站观察准备距离：到程序导航终点的剩余距离，单位mm。
+  * 原料/粗加工/暂存共用；<=300mm触发一次。
+  * 伸缩与4310真实到位后接入新鲜视觉，不等待底盘零速；抓取仍须停车。 */
+-#define VEHICLE_STATION_PREPARE_DISTANCE_MM 400.0f
++#define VEHICLE_STATION_PREPARE_DISTANCE_MM 600.0f
+ #define VEHICLE_SOURCE_PREPARE_DISTANCE_MM VEHICLE_STATION_PREPARE_DISTANCE_MM
+ 
+ #define VEHICLE_EXTENSION_PULSES_PER_MM 315.5f /* 2026-11-08 measured on hardware: 3306.4deg = 93mm -> 35.55 deg/mm; 35.55*3200/360=315.5. Short-stroke points (12/15mm) read 33 deg/mm but carry ~8% ruler error; the 93mm point wins. */
