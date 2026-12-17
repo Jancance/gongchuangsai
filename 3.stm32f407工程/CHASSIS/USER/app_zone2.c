@@ -1471,6 +1471,8 @@ static uint32_t line_zero_wheels_observed(const ChassisZone2CanStatus *can,uint3
     return 1U;
 }
 
+/* 0 pending, 1 estimated inside, 2 outside or unconfirmed. */
+volatile uint32_t g_zone2_return_area_result;
 static uint32_t return_pose_inside(const FusionObservation *pose)
 {
     const float budget=s_config.position_budget_mm;
@@ -1582,6 +1584,14 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
         next=0;
         end=(int32_t)s_trajectory.sections[s_section].duration_ms;
     }
+    /* End of the planned return: no extra XY/yaw batches. Keep normal zero/STOP ACKs. */
+    if(ZONE2_DIRECT_RETURN && return_terminal_section() && next>=end) {
+        if(!submit_zero(can)) { fail(ZONE2_FAULT_BACKEND);return; }
+        s_generation=can->ack_generation+1U;
+        s_proposed=(FusionMotionVector){0};
+        g_zone2_phase=ZONE2_SECTION_ZERO;
+        return;
+    }
     xy_only=sample>=end && (int32_t)(pose->now_ms-s_section_ms)>=end &&
         line_before_stationary_radar_turn();
     if(xy_only && s_trajectory.sections[s_section+1U].terminal && source_to_coarse_fast_turn()) {
@@ -1650,7 +1660,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
             turn=2U;
         } else s_rolling_turn_tail=0U;
     }
-    return_capture=return_terminal_section() && sample>=end;
+    return_capture=!ZONE2_DIRECT_RETURN && return_terminal_section() && sample>=end;
     if(return_capture && !return_pose_inside(pose)) {
         turn=1U;
         turn_target=in.reference.yaw;
@@ -1760,7 +1770,7 @@ static void motion_batch(const ChassisZone2CanStatus *can,const FusionObservatio
     }
 #endif
     if(xy_only) in.reference_complete=0U;
-    if(return_terminal_section() && in.reference_complete &&
+    if(!ZONE2_DIRECT_RETURN && return_terminal_section() && in.reference_complete &&
        (!return_pose_inside(pose) || !measured_quiet(pose)))
         in.reference_complete=0U;
     for (i=0U;i<CHASSIS_WHEEL_COUNT;i++) {
@@ -3031,7 +3041,9 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
         return;
     }
 #if ZONE2_STATION_HANDOFF
-    if(station_uses_visual_handoff()) {
+    if(return_terminal_section()) {
+        g_zone2_return_area_result=return_pose_inside(pose)?1U:2U;
+    } else if(station_uses_visual_handoff()) {
         /* Keep the check for diagnostics, but do not turn it into a station stop. */
         (void)station_terminal_clear(pose,&endpoint);
     } else
@@ -3040,9 +3052,10 @@ static void advance_after_stop(ChassisZone2CanStatus *can,FusionObservation *pos
         s_config.position_tolerance_mm)) {
         reference_fault(__LINE__);return;
     }
-    if(!(fabsf(remainderf(s_live_map_heading_deg-endpoint.yaw/ZONE2_DEG_TO_RAD,360.0f))<=
+    if(!(ZONE2_DIRECT_RETURN && return_terminal_section()) &&
+       (!(fabsf(remainderf(s_live_map_heading_deg-endpoint.yaw/ZONE2_DEG_TO_RAD,360.0f))<=
          (radar_station()?radar_arrival_heading_deg():2.0f)) ||
-       (return_terminal_section() && !return_pose_inside(pose))) {
+       (return_terminal_section() && !return_pose_inside(pose)))) {
         restart_settled_heading(can,pose,&endpoint,now);return;
     }
     pose->stopped=1U;
@@ -3379,6 +3392,7 @@ void AppZone2_Step(void)
             return;
         }
 #endif
+        if(s_schedule.leg+1U==ZONE2_NAV_LEGS)g_zone2_return_area_result=0U;
         s_endpoint_recovery=0U;s_section=0U;g_station_turn_started_ms=0U;
         s_station_stop=0U;
         g_zone2_reference_status=FUSION_TURN_START;
@@ -3541,8 +3555,8 @@ void AppZone2_Step(void)
                     fail(ZONE2_FAULT_BACKEND);
                     return;
                 }
-                if (endpoint_error>1.0f || (return_terminal_section() &&
-                    !return_pose_inside(&pose))) {
+                if (!(ZONE2_DIRECT_RETURN && return_terminal_section()) &&
+                    (endpoint_error>1.0f || (return_terminal_section() && !return_pose_inside(&pose)))) {
 #if !APP_ZONE2_MISSION_ENABLE
                     if (stalled) {
                         fail(ZONE2_FAULT_DEADLINE);

@@ -1,0 +1,28 @@
+{
+  "scope": "Return line fitting, schedule arrival and QR spans; no RTOS/CAN simulation",
+  "checks": 69,
+  "failures": 0,
+  "first_failure": 0,
+  "completed": true,
+  "hardware_accessed": false,
+  "source_sha256": {
+    "unit.c": "f9762dcd2026fd883a32fba03e68f94fcec338dc821dbb5e3cad806d57a93428",
+    "fusion_motion.c": "f8b1ebd2f5e743271ecd7e550f86257f87b9dbca3a6b467453b1011ee2c9b00e",
+    "chassis_odometry.c": "38079f28d76c8a59670976426c5692da0f0877c7836cc1567439565814fffb5e",
+    "chassis_kinematics.c": "6359641dda82eb3bf91ed98e96918ea2c8f57e0c2e1b95929c9c4e311fb7b42a",
+    "zone2_nav_path.c": "4682e08958766c1b13aeb7e43307758ccb9114d7a6ec62a1747ee0f1a874b3bb",
+    "field_map.c": "1e0231bc40d21cd21525520ec46bd29f2eb79794cf75ee2cf85405ec7c620cca",
+    "fusion_reference.c": "400d8662d9c8647df5d8234372017dae281c030f9ae75d5cb26d660d567d4789",
+    "zone2_motion_reference.c": "dbf3947d9ac264ec60438fb6aa88f3b62fb7d26c96a2536574772223cb41d1a8",
+    "zone2_nav_schedule.c": "cba5ddf7071b5a52bf7bbba9d7e4a01c807436014da93686d3a52446594907b6",
+    "fusion_motion.h": "f97ca9ac4b2afffa19a66aef89f6d1205aab4c56c09d97958109a6be26c3fb34",
+    "chassis_odometry.h": "54e49ddd7e7be42f4155db25f4af4f2ceb5e126f153f1cb437eb16c5ce4a29ad",
+    "zone2_motion_reference.h": "491324483f90696bb3d45cba59aac08172b7f0b7758ea528f78c11d9e1f7de38",
+    "zone2_nav_schedule.h": "a760a2c42663065f016e64115dc0333ca5063e4469dcc6a9bd595a9b5830b21e",
+    "zone2_nav_path.h": "4f93f3cb4bd0a78f043ff25568cc42eab407df3c22b83fb72762a20b5a2cec3c",
+    "fusion_reference.h": "3b8fbb539e0f4f269d20a8b154fb2a6805c6877b3f36eda1b3f0cad5ed0db8e5",
+    "app_config.h": "1204b01915c6da198e425eafdb57c8d0591cfb2138f7c686551d026a14683ef7"
+  },
+  "compiled_unit_sha256": "f545dc2d8dde68251eda751a0511ebf7009486ecedc31a985b6aa6e07ea3327e",
+  "failure_lines": []
+}

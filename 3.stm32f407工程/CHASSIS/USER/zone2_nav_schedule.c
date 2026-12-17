@@ -373,7 +373,8 @@ bool Zone2NavSchedule_Arrive(Zone2NavSchedule *s,uint32_t session,bool station_a
     }
     if(session!=s->session || !station_arrived || !fresh_pose(s,pose,now_ms) || pose->stopped!=1U ||
        !same_identity(&pose->identity,&s->plan.input.identity)) return false;
-    if(s->leg+1U==ZONE2_NAV_LEGS &&
+    /* Competition return completes on a verified stop; app_zone2 reports containment separately. */
+    if(!ZONE2_DIRECT_RETURN && s->leg+1U==ZONE2_NAV_LEGS &&
        !Zone2NavPath_InsideReturn(s->start_id,pose->position,pose->heading_deg,s->geometry.config.position_budget_mm,
            s->geometry.config.heading_budget_deg,pose->stopped)) return false;
 #if APP_ZONE2_POSE_TRACE_ENABLE
