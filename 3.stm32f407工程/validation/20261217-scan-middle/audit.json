@@ -1,0 +1,16 @@
+{
+  "project_preexisting_edits_preserved": true,
+  "recovery_phase_17_onward_byte_identical": true,
+  "integration_changes_only_two_placement_references": true,
+  "bare_lf_counts_preserved": true,
+  "diff_check_pass": true,
+  "hardware_accessed": false,
+  "git_commit_or_push": false,
+  "modified_source_files": [
+    "CHASSIS/USER/vehicle_tuning.h",
+    "CHASSIS/USER/zone2_nav_path.h",
+    "CHASSIS/USER/zone2_nav_path.c",
+    "CHASSIS/USER/stage3_cycle.inc",
+    "CHASSIS/USER/integration10_complete.inc"
+  ]
+}

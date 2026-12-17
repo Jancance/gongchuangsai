@@ -1,0 +1,36 @@
+--- before/CHASSIS/USER/vehicle_tuning.h
++++ current/CHASSIS/USER/vehicle_tuning.h
+@@ -20,10 +20,10 @@
+ #define FIELD_START2_X_MM 150.0f
+ #define FIELD_START2_Y_MM 150.0f
+ /* 锟矫伙拷确锟较ｏ拷锟斤拷扫锟斤拷模锟斤拷锟斤拷锟斤拷尾锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷100mm锟斤拷锟斤拷一锟阶讹拷
+- * 锟斤拷前锟斤拷15cm锟斤拷锟斤拷锟斤拷105cm锟斤拷锟斤拷锟斤拷转锟斤拷扫锟斤拷锟轿�锟斤拷锟斤拷锟叫碉拷锟斤拷+Y前锟斤拷150mm锟斤拷
++ * 锟斤拷前锟斤拷20cm锟斤拷锟斤拷锟斤拷105cm锟斤拷锟斤拷锟斤拷转锟斤拷扫锟斤拷锟轿�锟斤拷锟斤拷锟叫碉拷锟斤拷+Y前锟斤拷200mm锟斤拷
+  * 锟睫革拷前锟斤拷锟斤拷锟斤拷锟紽ORWARD_CM锟斤拷锟睫革拷锟斤拷锟狡撅拷锟斤拷傻锟斤拷锟絊CAN_X_MM锟斤拷
+- * 默锟斤拷扫锟斤拷停锟斤拷锟斤拷(1200,300)mm锟斤拷原锟斤拷锟斤拷锟叫碉拷(1200,150)只锟斤拷锟斤拷锟轿参匡拷锟斤拷 */
+-#define VEHICLE_STAGE1_FORWARD_CM 15.0f
++ * 默锟斤拷扫锟斤拷停锟斤拷锟斤拷(1200,350)mm锟斤拷原锟斤拷锟斤拷锟叫碉拷(1200,150)只锟斤拷锟斤拷锟轿参匡拷锟斤拷 */
++#define VEHICLE_STAGE1_FORWARD_CM 20.0f
+ #define FIELD_SCAN_X_MM ((FIELD_START1_X_MM+FIELD_START2_X_MM)*0.5f)
+ #define FIELD_SCAN_Y_MM (FIELD_START1_Y_MM+VEHICLE_STAGE1_FORWARD_CM*10.0f)
+ /* 锟斤拷锟斤拷锟斤拷位默锟斤拷取锟斤拷锟斤拷锟侥ｏ拷锟斤拷锟斤拷锟街筹拷锟节此讹拷锟斤拷锟睫革拷停锟斤拷锟斤拷锟疥。 */
+@@ -45,7 +45,7 @@
+ /* 锟斤拷锟斤拷锟矫伙拷锟斤拷锟杰碉拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷虏锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟斤拷锟�
+  * 扫锟诫窗锟斤拷锟斤拷锟斤拷尾锟斤拷锟捷帮拷锟斤拷锟侥后方半车锟斤拷锟斤拷锟姐；锟斤拷锟�/突锟斤拷锟斤拷锟斤拷锟街筹拷校准锟斤拷
+  * 锟斤拷锟斤拷锟斤拷锟斤拷锟揭撅拷锟叫碉拷X锟斤拷锟斤拷锟斤拷唷ｏ拷锟斤拷锟斤拷锟斤拷没锟饺凤拷锟轿猋=0锟斤拷
+- * 默锟斤拷停锟斤拷Y=300锟斤拷锟斤拷锟藉窗锟斤拷Y=300-141.5=158.5mm锟斤拷锟斤拷锟杰筹拷实锟解。 */
++ * 默锟斤拷停锟斤拷Y=350锟斤拷锟斤拷锟藉窗锟斤拷Y=350-141.5=208.5mm锟斤拷锟斤拷锟杰筹拷实锟解。 */
+ #define VEHICLE_BODY_LENGTH_MM 283.0f
+ #define VEHICLE_BODY_WIDTH_MM 253.0f
+ #define FIELD_SCANNER_REAR_OFFSET_MM (VEHICLE_BODY_LENGTH_MM*0.5f)
+--- before/CHASSIS/USER/zone2_nav_path.h
++++ current/CHASSIS/USER/zone2_nav_path.h
+@@ -65,7 +65,7 @@
+ 
+ uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
+ uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
+-#define ZONE2_QR_Y_MM 300.0f
++#define ZONE2_QR_Y_MM 350.0f
+ #define ZONE2_QR_BLOCKED_CELL 7U
+ #define ZONE2_QR_SPEED_MM_S 400.0f
+ #define ZONE2_QR_STRAIGHT_SIDE_MM 480.0f

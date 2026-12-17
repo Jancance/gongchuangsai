@@ -1,0 +1,210 @@
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/integration10_complete.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/integration10_complete.inc"
+index 45e3c6c4..d4a56d7a 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/integration10_complete.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/integration10_complete.inc"
+@@ -844,7 +844,7 @@ void Integration10_Service(void)
+        ((!ordinary_it3 || (axes&SPF_EXT)) && !(g_it_extension_mm>=0 && g_it_extension_mm<=170)) ||
+        ((!ordinary_it3 || (axes&SPF_LIFT)) && !(g_it_lift_pulses>=0 && g_it_lift_pulses<=(float)lift_limit)) ||
+        (stage3_carry && (!S3_TrayGripElapsed() ||
+-          g_it_extension_mm!=0.0f || g_it_dm_deg!=s3_yaw[s3_positions[g_stage3_item]-1U] ||
++          g_it_extension_mm!=0.0f || g_it_dm_deg!=s3_place_yaw[s3_positions[g_stage3_item]-1U] ||
+           g_it_lift_pulses!=S3_SafeTopPulses())) ||
+        (stage3_recover && (g_it_extension_mm!=0.0f || g_it_dm_deg!=s3_carrier ||
+                           g_it_lift_pulses!=S3_SafeTopPulses())) ||
+@@ -919,7 +919,7 @@ void Integration10_Service(void)
+       it_stage3_place=it_command;it_stage3_place.kind=SPF_CMD_STAGE3_CARRY_PLACE;
+       it_command.lift_rpm=SPF_STAGE3_CARRY_RISE_LIFT_RPM;
+       it_stage3_place.axes_mask=SPF_EXT|SPF_LIFT;
+-      it_stage3_place.goal.extension_mm=s3_x[ring];it_stage3_place.goal.lift_pulses=s3_depth[ring];
++      it_stage3_place.goal.extension_mm=s3_place_x[ring];it_stage3_place.goal.lift_pulses=s3_depth[ring];
+      }
+      if(!Stage3_PositionChainActive() && !g_dm_posvel_holding){it_dm_cycle=g_dm_can2_read_cycle;g_dm_can2_read_request=2U;it_phase=1U;}
+      else it_phase=2U;
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
+index 21167a42..e60ff7a7 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/stage3_cycle.inc"
+@@ -77,6 +77,7 @@ static uint32_t s3_pending,s3_wait_tick,s3_loader_slot,s3_loader_dwell,s3_step_s
+ static uint32_t s3_valid,s3_seq,s3_rx_tick,s3_age,s3_active,s3_used,s3_last_byte,s3_tx_tick;
+ static uint32_t s3_first,s3_count,s3_colors[3],s3_positions[3],s3_slots[3];
+ static float s3_pick,s3_carrier,s3_yaw[3],s3_x[3],s3_depth[3];
++static float s3_place_yaw[3],s3_place_x[3];
+ /* Rough-ring recovery Z is separate from the loaded ring release Z. */
+ /* 0 three-place baseline; 1 rough round-trip; 2 storage stack. */
+ volatile uint32_t g_stage3_locked_run;
+@@ -250,6 +251,16 @@ static float S3_RingYaw(uint32_t ring,uint32_t storage)
+ #endif
+  return g_stage3_target_yaw[ring];
+ }
++/* Placement only: ring index 1 is physical ring 2, independent of item order.
++ * Old ruler radius candidate 255-94=161mm; left5/up10 => +5.300932mm/-3.447387deg.
++ * Keep the taught rough/storage yaw difference and all recovery coordinates. */
++static void S3_PlaceTarget(uint32_t ring,uint32_t storage,float *yaw,float *x)
++{
++ *yaw=S3_RingYaw(ring,storage);*x=g_stage3_target_x[ring];
++ if(s3_module_run && g_stage3_cycle_mode!=2U && ring==1U){
++  *yaw-=3.4473869f;*x+=5.3009320f;
++ }
++}
+ static float S3_RingDepth(uint32_t ring,uint32_t storage)
+ {
+ #if VEHICLE_STAGE3_PROFILE_PRESET_ENABLE
+@@ -297,6 +308,10 @@ static uint32_t S3_Config(void)
+   j--;
+   if(g_stage3_cycle_mode==1U && !(g_stage3_recovery_depth[j]>=3200.0f &&
+     g_stage3_recovery_depth[j]<=(float)SPF_STAGE3_MAX_LIFT_PULSES))return 0U;
++  float place_yaw,place_x;
++  S3_PlaceTarget(j,storage,&place_yaw,&place_x);
++  if(!(place_yaw>=0.0f && place_yaw<=270.0f) ||
++     !(place_x>=0.0f && place_x<=170.0f))return 0U;
+   const float depth=S3_PlaceDepth(j,g_stage3_cycle_mode,storage);
+   const float ring_depth=S3_RingDepth(j,storage),yaw=S3_RingYaw(j,storage);
+   if(!(depth>=3200.0f && depth<=(float)SPF_STAGE3_MAX_LIFT_PULSES) ||
+@@ -464,6 +479,7 @@ static void S3_LockConfig(void)
+  for(i=0U;i<3U;i++){
+   s3_colors[i]=g_stage3_colors[i];s3_positions[i]=S3_TargetPosition(i);s3_slots[i]=g_stage3_slot_colors[i];
+   s3_yaw[i]=S3_RingYaw(i,storage);s3_x[i]=g_stage3_target_x[i];
++  S3_PlaceTarget(i,storage,&s3_place_yaw[i],&s3_place_x[i]);
+   s3_depth[i]=S3_PlaceDepth(i,s3_cycle_mode,storage);
+   s3_recovery_depth[i]=g_stage3_recovery_depth[i];
+  }
+@@ -1154,23 +1170,23 @@ static void Stage3_Service(uint32_t now)
+   case 7U:
+    if(!S3_AnticipatoryOwned(7U)){S3_Command(4U);break;}
+    if(!g_lift_ruler_controller.top_scale){S3_Fail(12U);break;}
+-   g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;g_it_dm_deg=s3_yaw[target];
++   g_it_axes=SPF_DM|SPF_EXT|SPF_LIFT;g_it_dm_deg=s3_place_yaw[target];
+    g_it_extension_mm=0.0f;g_it_lift_pulses=S3_SafeTopPulses();S3_Command(3U);break;
+   case 8U:
+ #if APP_ZONE2_MISSION_ENABLE
+    if(!S3_MapConfirm(s3_cycle_mode==1U?APP_ZONE2_ROUGH_SLOT_GRIP:APP_ZONE2_STORAGE_SLOT_GRIP))return;
+ #endif
+    if(S3_RotateNeedsRehome()){s3_ext_rehome_pending=1U;S3_Axis(SPF_EXT,0.0f);break;}
+-   S3_Axis(SPF_DM,s3_yaw[target]);break;
++   S3_Axis(SPF_DM,s3_place_yaw[target]);break;
+   case S3_SYNC_PLACE_PHASE:
+ 
+    if(s3_round_trip){
+     if(!S3_PrefetchNextTray(g_stage3_item+1U))return;
+     g_it_axes=SPF_EXT|SPF_LIFT;
+-    g_it_extension_mm=s3_x[target];
++    g_it_extension_mm=s3_place_x[target];
+     g_it_lift_pulses=s3_depth[target];
+     S3_Command(3U);
+-   }else S3_Axis(SPF_EXT,s3_x[target]);
++   }else S3_Axis(SPF_EXT,s3_place_x[target]);
+    break;
+   case 10U:
+    if(s3_round_trip)g_stage3_phase++;
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_tuning.h" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_tuning.h"
+index 7e4c929a..f3c575b4 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_tuning.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/vehicle_tuning.h"
+@@ -20,12 +20,12 @@
+ #define FIELD_START2_X_MM 150.0f
+ #define FIELD_START2_Y_MM 150.0f
+ /* �û�ȷ�ϣ���ɨ��ģ������β��������������100mm����һ�׶�
+- * ��ǰ��15cm������105cm������ת��ɨ���Ϊ�����е���+Yǰ��150mm��
++ * ��ǰ��20cm������105cm������ת��ɨ���Ϊ�����е���+Yǰ��200mm��
+  * �޸�ǰ�������FORWARD_CM���޸����ƾ���ɵ���SCAN_X_MM��
+- * Ĭ��ɨ��ͣ����(1200,300)mm��ԭ�����е�(1200,150)ֻ�����βο��� */
+-#define VEHICLE_STAGE1_FORWARD_CM 15.0f
+-#define FIELD_SCAN_X_MM ((FIELD_START1_X_MM+FIELD_START2_X_MM)*0.5f)
+-#define FIELD_SCAN_Y_MM (FIELD_START1_Y_MM+VEHICLE_STAGE1_FORWARD_CM*10.0f)
++ * Ĭ��ɨ��ͣ����(1200,350)mm��ԭ�����е�(1200,150)ֻ�����βο��� */
++#define FIELD_SCAN_X_MM 1200.0f
++#define FIELD_SCAN_Y_MM 350.0f
++#define VEHICLE_STAGE1_FORWARD_CM ((FIELD_SCAN_Y_MM-FIELD_START1_Y_MM)/10.0f)
+ /* ������λĬ��ȡ�����ģ������ֳ��ڴ˶����޸�ͣ�����ꡣ */
+ #define FIELD_RAW_X_MM 2080.0f
+ #define FIELD_RAW_Y_MM 1220.0f
+@@ -45,7 +45,7 @@
+ /* �����û����ܵ�������������������²���������������
+  * ɨ�봰������β���ݰ����ĺ󷽰복�����㣻���/ͻ�������ֳ�У׼��
+  * ���������Ҿ��е�X������ࡣ�������û�ȷ��ΪY=0��
+- * Ĭ��ͣ��Y=300�����崰��Y=300-141.5=158.5mm�����ܳ�ʵ�⡣ */
++ * Ĭ��ͣ��Y=350�����崰��Y=350-141.5=208.5mm�����ܳ�ʵ�⡣ */
+ #define VEHICLE_BODY_LENGTH_MM 283.0f
+ #define VEHICLE_BODY_WIDTH_MM 253.0f
+ #define FIELD_SCANNER_REAR_OFFSET_MM (VEHICLE_BODY_LENGTH_MM*0.5f)
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.c" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.c"
+index c052e7df..5b2fb89f 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.c"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.c"
+@@ -398,15 +398,14 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
+     const radar_client_path_result_t *approach,const radar_client_path_result_t *departure,
+     const Zone2NavGeometry *geometry,Zone2NavRoute *route,FusionPlan *plan)
+ {
+-    const uint32_t blocked=map->occupied_mask&(1UL<<ZONE2_QR_BLOCKED_CELL);
+-    const FusionPoint scan={FIELD_SCAN_X_MM,blocked?FIELD_SCAN_Y_MM:ZONE2_QR_Y_MM};
++    const FusionPoint scan={FIELD_SCAN_X_MM,FIELD_SCAN_Y_MM};
+     const Zone2NavLeg outbound={2U,14U,90.0f,90.0f};
+     Zone2NavGeometry g=*geometry;
+     Zone2NavLeg inbound;
+     Zone2NavPathResult result;
+     FusionInput *in=&route->reference;
+     FusionPoint first,last,before,after;
+-    uint32_t i,join,attempt,inbound_count,inbound_corners,side_to_north=0U;
++    uint32_t i,join,attempt,inbound_count,inbound_corners;
+     if(startup) {
+         if(!Zone2NavPath_Leg(map->context.start_id,0U,&inbound))return ZONE2_NAV_INPUT;
+         g.terminal=scan;
+@@ -433,18 +432,17 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
+     }
+     if(!Zone2NavPath_GridCenter(departure->waypoints[0],&first))
+         return ZONE2_NAV_FORMAT;
+-    if(startup && scan.y_mm==ZONE2_QR_Y_MM && first.x_mm==scan.x_mm &&
+-       qr_departure.reference.points[1].y_mm>scan.y_mm && in->count>=3U) {
+-        const FusionPoint staging=in->points[in->count-2U];
+-        const FusionPoint side=in->points[in->count-3U];
+-        if(staging.x_mm==scan.x_mm && staging.y_mm==.5f*FIELD_GRID_SIZE_MM &&
+-           side.x_mm!=scan.x_mm && side.y_mm>=staging.y_mm && side.y_mm<=300.0f) {
+-            /* Approach the scan point diagonally from the side lane. */
+-            in->points[in->count-2U]=scan;
+-            in->count--;
+-            side_to_north=1U;
+-        }
++    if(!startup && first.x_mm!=scan.x_mm) {
++        const float side=scan.x_mm-copysignf(160.0f,first.x_mm-scan.x_mm);
++        /* The grid-center resume starts below QR. Turn before QR, then join
++         * the selected lateral departure with the same tangent at the scan. */
++        in->count--;
++        if(!append(in,(FusionPoint){side,geometry->actual.y_mm}) ||
++           !append(in,(FusionPoint){side,scan.y_mm}) ||
++           !append(in,scan))return ZONE2_NAV_CAPACITY;
+     }
++    /* Retain the staging node: finish the local corner before the QR point,
++     * then pass the exact scan coordinate on a continuous straight segment. */
+     inbound_count=in->count;
+     inbound_corners=route->corner_mask;
+     last=in->points[inbound_count-2U];
+@@ -539,7 +537,7 @@ Zone2NavPathResult Zone2NavPath_PrepareQr(const Zone2NavMap *map,uint32_t startu
+             out_length=hypotf(out_x,out_y);
+         }
+         in->speed_mm_s[join-1U]=route->qr_stop ||
+-            (!side_to_north && in_length>=ZONE2_QR_LONG_EDGE_MM)?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
++            (in_length>=ZONE2_QR_LONG_EDGE_MM)?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+         in->speed_mm_s[join]=route->qr_stop ||
+             out_length>=ZONE2_QR_LONG_EDGE_MM?g.speed_mm_s:ZONE2_QR_SPEED_MM_S;
+         if(startup && map->context.start_id==1U) {
+diff --git "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.h" "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.h"
+index e994d9ec..3e554d76 100644
+--- "a/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.h"
++++ "b/3.stm32f407\345\267\245\347\250\213/CHASSIS/USER/zone2_nav_path.h"
+@@ -2,6 +2,7 @@
+ #define ZONE2_NAV_PATH_H
+ 
+ #include "app_config.h"
++#include "vehicle_tuning.h"
+ #include "fusion_reference.h"
+ #if APP_ZONE2_RADAR_NAV_ENABLE
+ #include "radar_observer.h"
+@@ -65,7 +66,7 @@ typedef enum {
+ 
+ uint32_t Zone2NavPath_Leg(uint8_t start_id,uint32_t index,Zone2NavLeg *leg);
+ uint32_t Zone2NavPath_Station(uint8_t grid_id,FusionPoint *point);
+-#define ZONE2_QR_Y_MM 300.0f
++#define ZONE2_QR_Y_MM FIELD_SCAN_Y_MM
+ #define ZONE2_QR_BLOCKED_CELL 7U
+ #define ZONE2_QR_SPEED_MM_S 400.0f
+ #define ZONE2_QR_STRAIGHT_SIDE_MM 480.0f

@@ -1,0 +1,38 @@
+{
+  "CHASSIS/USER/vehicle_tuning.h": {
+    "original_baseline_sha256": "eb54dd302fc787634a7dbb1724a1638955a043654ed4f8c3a7527f6c97a11efb",
+    "previous_candidate_sha256": "093b6a72df1bb27db8e2da5103d0519e2691d095c0f67dd89e4cba201453c21a",
+    "current_sha256": "5977f5202bdf0707649332585b563d5cb60692244938466f4652bab515fedba6",
+    "assertion_passed": true
+  },
+  "CHASSIS/USER/zone2_nav_path.h": {
+    "original_baseline_sha256": "2e14e9cac666adadcb97f45bc4768088d13705429151131205b5d0af8f0624fd",
+    "previous_candidate_sha256": "88dc6308793b3e99946fb860bf1c30a634c13de81ec437bd196790ec1e399b09",
+    "current_sha256": "f45485a039d85d8e5b80f5a24c274dc4ba03983bc56f51876f93e39a1ca2a87e",
+    "assertion_passed": true
+  },
+  "CHASSIS/USER/zone2_nav_path.c": {
+    "original_baseline_sha256": "4682e08958766c1b13aeb7e43307758ccb9114d7a6ec62a1747ee0f1a874b3bb",
+    "previous_candidate_sha256": "09da34131f5a5012fc033a895ae99f5a2b4782b0c12b1a7d509f3c2edefe760c",
+    "current_sha256": "4682e08958766c1b13aeb7e43307758ccb9114d7a6ec62a1747ee0f1a874b3bb",
+    "assertion_passed": true
+  },
+  "CHASSIS/USER/stage3_cycle.inc": {
+    "original_baseline_sha256": "481f4c30a13a2a3ece38ca449d91cd45ab6b9fbce970fcf60ff3fc8235f5c992",
+    "previous_candidate_sha256": "bd9c18a0486ee36b43ca8d05839dc960ba7d71cf696406d3c4f1ed28fc27cc23",
+    "current_sha256": "bd9c18a0486ee36b43ca8d05839dc960ba7d71cf696406d3c4f1ed28fc27cc23",
+    "assertion_passed": true
+  },
+  "CHASSIS/USER/integration10_complete.inc": {
+    "original_baseline_sha256": "1b754f9bf86bba052abf74ee66e2ea1d05bc7af8c74286279d095378e45e5cda",
+    "previous_candidate_sha256": "8665556dc09f450078063767caf9df912d03c0974d0b1c21c430d8f35cb952cc",
+    "current_sha256": "8665556dc09f450078063767caf9df912d03c0974d0b1c21c430d8f35cb952cc",
+    "assertion_passed": true
+  },
+  "gongxun-f407.uvprojx": {
+    "original_baseline_sha256": "a70a9084bce7f433c848230c6b5f1f81c7101f2b742b083a74cd43ca72e8fee8",
+    "previous_candidate_sha256": "a70a9084bce7f433c848230c6b5f1f81c7101f2b742b083a74cd43ca72e8fee8",
+    "current_sha256": "a70a9084bce7f433c848230c6b5f1f81c7101f2b742b083a74cd43ca72e8fee8",
+    "assertion_passed": true
+  }
+}

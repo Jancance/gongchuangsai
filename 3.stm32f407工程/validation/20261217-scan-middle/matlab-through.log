@@ -1,0 +1,2 @@
+PASS checks=16 scan=[1200,350] corner_exit_y=284 pre_scan_straight_mm=66
+Existing limit, acceleration, jerk, sweep and fallback code remains responsible for feasibility. No vehicle motion claim.
