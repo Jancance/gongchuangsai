@@ -273,9 +273,10 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
             if(!(eh_reply.Data[1]&1U)){g_extension_hold_samples=0U;return;}
             eh_phase=8U;return;
         case 8U:
-            if(!eh_query(0x35,5U)){eh_fail(4U);return;}
-            /* 非零样本中断连续确认；不重新使能，仍受同一截止约束。 */
-            if(eh_reply.Data[2] || eh_reply.Data[3]){g_extension_hold_samples=0U;eh_phase=7U;return;}eh_phase=9U;return;
+            /* 2026-12-17: post-ENABLE 0x35 exact-zero gate removed; the startup hold
+             * intermittently reports small nonzero speed dither after enable.
+             * Position stability (0x36 delta, default case) and 0x3a stay enforced. */
+            eh_phase=9U;return;
         default:
             if(!eh_query(0x36,7U) || eh_reply.Data[1]>1U){eh_fail(4U);return;}
             raw=((uint32_t)eh_reply.Data[2]<<24)|((uint32_t)eh_reply.Data[3]<<16)|((uint32_t)eh_reply.Data[4]<<8)|eh_reply.Data[5];

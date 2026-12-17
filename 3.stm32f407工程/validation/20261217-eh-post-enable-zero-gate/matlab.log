@@ -1,0 +1,3 @@
+PASS checks=15 eh_post_enable_zero_gate=removed hold_tol=3.0deg confirm=1 sample timeout=3500ms
+Source/text guard only; no dynamic simulation, no physical acceptance.
+Picked up JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
