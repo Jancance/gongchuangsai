@@ -255,11 +255,8 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         switch(eh_phase){
         case 3U:
             if(!eh_query(0x3a,3U)){eh_fail(4U);return;}
-            if(eh_reply.Data[1]&0x0cU){eh_fail(5U);return;}eh_phase=4U;return;
-        case 4U:
-            if(!eh_query(0x35,5U)){eh_fail(4U);return;}
-            /* 交接允许在配置的截止时间内等待精确零速，不提前放行或使能。 */
-            if(eh_reply.Data[2] || eh_reply.Data[3])return;eh_phase=5U;return;
+            if(eh_reply.Data[1]&0x0cU){eh_fail(5U);return;}eh_phase=5U;return;
+        /* STOP is sent directly; zero speed is confirmed after ENABLE in phase 8. */
         case 5U:
             if(!eh_control(stop,4U)){eh_fail(4U);return;}eh_phase=6U;return;
         case 6U:
@@ -323,13 +320,11 @@ void StartupAxes_Service(uint32_t platform_ready,uint32_t can_guard_ready)
         return;
     }
     if(eh_phase==0U){
+        /* 0x3b home ended (eh_seen=1, Org_SF/Org_CF clear): skip 0x35 zero wait; STOP below stops, phase7/8/9 confirm. */
         if(!eh_query(0x3b,3U)){eh_fail(4U);return;}g_extension_home_flags=eh_reply.Data[1];
         if((g_extension_home_flags&3U)!=3U || (g_extension_home_flags&0x38U)){eh_fail(5U);return;}
         if(g_extension_home_flags&4U)eh_seen=1U;
-        if(!(g_extension_home_flags&0x0cU) && (eh_seen || g_extension_home_done_notice))eh_phase=1U;
-    }else if(eh_phase==1U){
-        if(!eh_query(0x35,5U)){eh_fail(4U);return;}
-        if(eh_reply.Data[2] || eh_reply.Data[3]){eh_phase=0U;return;}eh_phase=2U;
+        if(!(g_extension_home_flags&0x0cU) && (eh_seen || g_extension_home_done_notice))eh_phase=2U;
     }else{
         if(!eh_query(0x36,7U) || eh_reply.Data[1]>1U){eh_fail(4U);return;}
         raw=((uint32_t)eh_reply.Data[2]<<24)|((uint32_t)eh_reply.Data[3]<<16)|((uint32_t)eh_reply.Data[4]<<8)|eh_reply.Data[5];
